@@ -5,18 +5,24 @@ import type { ExtractPageRequest, ExtractPageResponse } from '../shared/messages
 import { SHADOW_CSS } from './styles'
 import { Root } from './ui/Root'
 
-// ---- Floating UI in a Shadow DOM (styles fully isolated from the host page) ----
-const host = document.createElement('div')
-host.id = 'instaexplain-host'
-document.documentElement.appendChild(host)
+try {
+  // ---- Floating UI in a Shadow DOM (styles fully isolated from the host page) ----
+  // Nothing is injected into the page's own stylesheet, and the page's text is
+  // never modified — the extension only ever draws its own floating panels.
+  const host = document.createElement('div')
+  host.id = 'instaexplain-host'
+  document.documentElement.appendChild(host)
 
-const shadow = host.attachShadow({ mode: 'open' })
-const styleEl = document.createElement('style')
-styleEl.textContent = SHADOW_CSS
-const container = document.createElement('div')
-shadow.append(styleEl, container)
+  const shadow = host.attachShadow({ mode: 'open' })
+  const styleEl = document.createElement('style')
+  styleEl.textContent = SHADOW_CSS
+  const container = document.createElement('div')
+  shadow.append(styleEl, container)
 
-createRoot(container).render(createElement(Root, { host }))
+  createRoot(container).render(createElement(Root, { host }))
+} catch (e) {
+  console.error('[InstaExplain] Failed to initialize content script:', e)
+}
 
 // ---- Page extraction for the side panel ("总结当前网页") ----
 chrome.runtime.onMessage.addListener(

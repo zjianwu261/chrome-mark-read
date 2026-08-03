@@ -15,12 +15,6 @@ export function App() {
     getSettings().then(setSettings)
   }, [])
 
-  const openSidePanel = async () => {
-    const win = await chrome.windows.getCurrent()
-    if (win.id != null) await chrome.sidePanel.open({ windowId: win.id })
-    window.close()
-  }
-
   const openSettings = () => chrome.runtime.openOptionsPage()
 
   const needsKey = settings && settings.provider !== 'ollama' && !settings.apiKey
@@ -63,27 +57,19 @@ export function App() {
 
       {needsKey && (
         <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
-          还没有配置 API Key，先到设置页填写后才能在网页里提问。
+          还没有配置 API Key，请先到设置页填写后再使用。
         </div>
       )}
 
-      <div className="flex gap-2">
-        <button
-          onClick={openSidePanel}
-          className="flex-1 rounded-lg bg-[#2563EB] px-3 py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8]"
-        >
-          打开侧边栏
-        </button>
-        <button
-          onClick={openSettings}
-          className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-[13px] font-medium hover:bg-gray-50"
-        >
-          设置
-        </button>
-      </div>
+      <button
+        onClick={openSettings}
+        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-[13px] font-medium hover:bg-gray-50"
+      >
+        打开设置
+      </button>
 
       <p className="mt-3 text-center text-xs text-gray-400">
-        在任意网页选中文字，即可解释 / 翻译 / 总结
+        在任意网页选中文字，即可解释 / 翻译 / 总结 / 追问
       </p>
     </div>
   )

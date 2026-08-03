@@ -18,7 +18,6 @@ const requiredFiles = [
   'manifest.json',
   'popup/index.html',
   'options/index.html',
-  'sidepanel/index.html',
   'content.js',
   'service-worker.js',
   'icons/icon16.png',
@@ -43,7 +42,7 @@ try {
 if (manifest) {
   check('manifest_version === 3', manifest.manifest_version === 3)
   const perms = manifest.permissions ?? []
-  for (const p of ['storage', 'sidePanel', 'activeTab', 'tabs', 'scripting']) {
+  for (const p of ['storage', 'activeTab', 'tabs', 'scripting']) {
     check(`permissions includes "${p}"`, perms.includes(p))
   }
   const hosts = (manifest.host_permissions ?? []).join(' ')
@@ -52,9 +51,9 @@ if (manifest) {
   check('host_permissions includes localhost:11434', hosts.includes('localhost:11434'))
   check('background service worker registered', manifest.background?.service_worker === 'service-worker.js')
   check('content script registered', manifest.content_scripts?.[0]?.js?.includes('content.js'))
-  check('side_panel default_path set', manifest.side_panel?.default_path === 'sidepanel/index.html')
+  check('side_panel removed', !manifest.side_panel)
   check('options_page set', manifest.options_page === 'options/index.html')
-  check('commands has toggle-side-panel', Boolean(manifest.commands?.['toggle-side-panel']))
+  check('commands removed', !manifest.commands)
 }
 
 // content.js must be a self-contained IIFE (no static imports left).

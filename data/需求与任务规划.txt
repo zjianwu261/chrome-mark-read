@@ -1,0 +1,781 @@
+# InstaExplain Chrome 插件开发任务规划
+
+## 一、项目定位
+
+### 项目名称
+
+**InstaExplain**
+
+> Instant Explain with AI
+> 随时随地解释网页内容的 AI 助手
+
+---
+
+## 二、产品目标
+
+开发一个 Chrome 浏览器扩展，实现：
+
+* 用户选中文字 → AI 即时解释
+* 当前网页 → AI 总结分析
+* 网页内容 → AI 问答
+* 支持多种大模型 API
+* 用户自主配置模型
+
+类似：
+
+* Kimi 浏览器助手
+* Monica
+* ChatGPT Sidebar
+* Sider
+
+但区别：
+
+> InstaExplain 不绑定单一模型，用户可以自由选择 DeepSeek 等模型。
+
+---
+
+# 三、技术方案
+
+## 1. 技术栈
+
+### Chrome Extension
+
+采用：
+
+```
+Manifest V3
++
+React
++
+TypeScript
++
+Vite
++
+TailwindCSS
+```
+
+目录：
+
+```
+InstaExplain/
+
+├── src/
+│
+├── background/
+│   └── service-worker.ts
+│
+├── content/
+│   ├── content.ts
+│   └── style.css
+│
+├── popup/
+│   ├── App.tsx
+│   └── index.html
+│
+├── sidebar/
+│   └── Sidebar.tsx
+│
+├── options/
+│   └── Settings.tsx
+│
+├── ai/
+│   ├── deepseek.ts
+│   ├── openai.ts
+│   ├── ollama.ts
+│   └── provider.ts
+│
+└── manifest.json
+```
+
+---
+
+# 四、核心功能规划
+
+# Phase 1：基础插件框架
+
+目标：
+
+完成 Chrome 插件运行。
+
+## Task 1.1
+
+创建项目
+
+要求：
+
+* Vite
+* React
+* TypeScript
+
+实现：
+
+```
+npm run dev
+
+chrome://extensions
+
+加载插件
+```
+
+验收：
+
+打开 Chrome 能看到：
+
+```
+InstaExplain
+```
+
+插件图标。
+
+---
+
+# Phase 2：网页交互能力
+
+## Task 2.1 划词功能
+
+功能：
+
+用户选择文本：
+
+例如：
+
+```
+The irony is just so thick here.
+```
+
+弹出：
+
+```
+Explain
+Translate
+Summarize
+Ask AI
+```
+
+类似：
+
+Kimi：
+
+```
+解释
+```
+
+按钮。
+
+---
+
+## 技术方案
+
+content script:
+
+监听：
+
+```javascript
+mouseup
+```
+
+获取：
+
+```javascript
+window.getSelection()
+```
+
+返回：
+
+```json
+{
+"text":
+"The irony is just so thick here."
+}
+```
+
+---
+
+# Phase 3：AI 服务层设计（核心）
+
+设计统一接口。
+
+## AI Provider
+
+接口：
+
+```typescript
+interface AIProvider {
+
+chat(
+messages:Array<Message>
+):Promise<string>
+
+}
+```
+
+---
+
+支持：
+
+## 1. DeepSeek
+
+API:
+
+```
+https://api.deepseek.com
+```
+
+模型：
+
+```
+deepseek-chat
+
+deepseek-reasoner
+```
+
+配置：
+
+```
+API Key
+
+Model
+
+Temperature
+```
+
+---
+
+## 2. OpenAI
+
+支持：
+
+```
+GPT-5
+GPT-4.1
+```
+
+---
+
+## 3. Ollama
+
+支持本地：
+
+```
+localhost:11434
+```
+
+模型：
+
+```
+deepseek-r1
+qwen
+llama
+```
+
+---
+
+# Phase 4：AI解释窗口
+
+实现浮动窗口。
+
+效果：
+
+网页右侧：
+
+```
+--------------------------------
+
+网页内容
+
+
+              ┌──────────────┐
+              │ InstaExplain │
+              │              │
+              │ AI回答       │
+              │              │
+              └──────────────┘
+
+--------------------------------
+```
+
+功能：
+
+* Markdown
+* 代码高亮
+* LaTeX公式
+
+组件：
+
+```
+react-markdown
+
+highlight.js
+```
+
+---
+
+# Phase 5：首页侧边栏模式
+
+类似：
+
+Kimi：
+
+```
+网页 | AI
+```
+
+增加：
+
+Chrome Side Panel API
+
+实现：
+
+```
+Ctrl+B
+
+打开AI助手
+```
+
+功能：
+
+输入：
+
+```
+总结当前网页
+```
+
+自动读取：
+
+```
+title
+
+url
+
+正文内容
+```
+
+发送：
+
+```
+DeepSeek
+```
+
+---
+
+# Phase 6：网页内容解析
+
+实现网页正文提取。
+
+使用：
+
+```
+@mozilla/readability
+```
+
+流程：
+
+网页：
+
+↓
+
+DOM
+
+↓
+
+Readability
+
+↓
+
+正文
+
+↓
+
+AI
+
+例如：
+
+知乎文章：
+
+提取：
+
+```
+标题
+
+正文
+
+图片描述
+```
+
+---
+
+# Phase 7：Prompt系统
+
+设计 Prompt 模板。
+
+## 解释模式
+
+```
+你是一名优秀的老师。
+
+请解释下面内容：
+
+{text}
+
+要求：
+1. 简单易懂
+2. 举例说明
+3. 给出背景知识
+
+```
+
+---
+
+## 翻译模式
+
+```
+请翻译：
+
+{text}
+
+要求：
+保持专业术语准确。
+```
+
+---
+
+## 总结模式
+
+```
+总结下面文章：
+
+{text}
+
+输出：
+
+1. 核心观点
+2. 关键事实
+3. 结论
+```
+
+---
+
+# Phase 8：模型管理界面
+
+设置页面：
+
+```
+InstaExplain Settings
+
+
+AI Provider:
+
+○ DeepSeek
+
+○ OpenAI
+
+○ Ollama
+
+
+API Key:
+
+********
+
+
+Model:
+
+deepseek-chat
+
+
+Temperature:
+
+0.7
+
+
+Save
+```
+
+---
+
+# Phase 9：数据存储
+
+使用：
+
+Chrome Storage API
+
+保存：
+
+```json
+{
+provider:
+"deepseek",
+
+apikey:
+"xxxx",
+
+model:
+"deepseek-chat"
+}
+```
+
+---
+
+# Phase 10：高级功能
+
+## 10.1 对话历史
+
+保存：
+
+```
+IndexedDB
+```
+
+结构：
+
+```
+网页
+
+↓
+
+问题
+
+↓
+
+回答
+```
+
+---
+
+## 10.2 Prompt市场
+
+用户可以：
+
+导入：
+
+```
+科研助手
+
+论文润色
+
+代码解释
+
+英语学习
+```
+
+---
+
+## 10.3 多模型比较
+
+例如：
+
+一次发送：
+
+```
+DeepSeek
+
+GPT
+
+Claude
+```
+
+显示：
+
+```
+模型A:
+
+回答
+
+
+模型B:
+
+回答
+```
+
+---
+
+# 五、UI设计方案
+
+风格：
+
+参考：
+
+* Kimi
+* Arc Browser
+* Notion
+
+颜色：
+
+```
+#111827
+
+#2563EB
+
+#FFFFFF
+```
+
+Logo:
+
+```
+I
+
++
+
+闪电
+
++
+AI
+```
+
+---
+
+# 六、开发任务拆分（给 K3）
+
+## Sprint 1
+
+目标：
+
+插件跑起来
+
+任务：
+
+```
+创建项目
+
+Manifest V3
+
+React页面
+
+插件加载
+
+```
+
+---
+
+## Sprint 2
+
+目标：
+
+划词解释
+
+任务：
+
+```
+content script
+
+selection监听
+
+浮窗UI
+
+```
+
+---
+
+## Sprint 3
+
+目标：
+
+接入DeepSeek
+
+任务：
+
+```
+AI Provider
+
+API调用
+
+错误处理
+
+```
+
+---
+
+## Sprint 4
+
+目标：
+
+网页总结
+
+任务：
+
+```
+Readability
+
+正文提取
+
+Sidebar
+```
+
+---
+
+## Sprint 5
+
+目标：
+
+产品化
+
+任务：
+
+```
+设置页面
+
+模型管理
+
+历史记录
+
+UI优化
+```
+
+---
+
+# 七、第一版 MVP 范围
+
+不要一开始做太复杂。
+
+V1只做：
+
+✅ Chrome插件
+✅ 划词解释
+✅ DeepSeek API
+✅ 自定义API Key
+✅ AI浮窗
+✅ 网页总结
+
+完成后就是一个可用产品。
+
+---
+
+# 八、给 K3 的总任务描述（直接复制）
+
+```
+你需要开发一个 Chrome 浏览器插件，名称为 InstaExplain。
+
+目标：
+实现类似 Kimi 浏览器助手的 AI 网页理解功能，但支持用户自定义大模型。
+
+技术要求：
+- Chrome Manifest V3
+- React + TypeScript + Vite
+- TailwindCSS
+
+核心功能：
+1. 用户网页划词后弹出 AI 操作按钮
+2. 支持解释、翻译、总结
+3. 接入 DeepSeek API
+4. 支持用户填写 API Key
+5. 支持未来扩展 OpenAI、Ollama
+6. 实现浏览器右侧 AI Sidebar
+7. 支持读取当前网页正文并总结
+
+代码要求：
+- 模块化设计
+- AI Provider 独立
+- 清晰目录结构
+- 添加 README
+- 每完成一个阶段提交 git commit
+
+开发顺序：
+Phase1 插件框架
+Phase2 划词功能
+Phase3 DeepSeek接入
+Phase4 Sidebar
+Phase5 设置页面
+Phase6 优化UI
+
+优先完成MVP，不提前开发复杂功能。
+```
+

@@ -1,108 +1,174 @@
-import { useEffect, useRef, useState } from 'react'
-import type { ChatMessage } from '../../shared/types'
-import {
-  explainPrompt,
-  translatePrompt,
-  summarizePrompt,
-  selectionContextPrompt,
-} from '../../prompts'
-import { Toolbar, type ToolbarAction } from './Toolbar'
-import { FloatingPanel } from './FloatingPanel'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PromptAction } from '../../shared/types'
+import { getSettings, onSettingsChanged } from '../../shared/storage'
+import { defaultActions } from '../../prompts'
+import { Toolbar } from './Toolbar'
+import { InlineExplanation } from './InlineExplanation'
 
-interface ToolbarState {
-  x: number
-  y: number
+const TOOLBAR_WIDTH = 260
+const MIN_SELECTION_LEN = 1
+
+/** The selection the toolbar / panel is currently attached to. */
+interface ActiveSelection {
+  id: number
+  range: Range
   text: string
-}
-
-interface PanelState {
-  title: string
-  messages: ChatMessage[]
+  context: string
 }
 
 interface Props {
-  /** The shadow host element, used to tell "click inside our UI" from "click outside". */
   host: HTMLElement
 }
 
-export function Root({ host }: Props) {
-  const [toolbar, setToolbar] = useState<ToolbarState | null>(null)
-  const [panel, setPanel] = useState<PanelState | null>(null)
-  const selectedTextRef = useRef('')
+/** Don't hijack selections made inside inputs / editors. */
+function isEditableTarget(node: Node | null): boolean {
+  let el: Element | null =
+    node && node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element | null)
+  while (el) {
+    const tag = el.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || (el as HTMLElement).isContentEditable) return true
+    el = el.parentElement
+  }
+  return false
+}
 
+/** Get surrounding text from the range's container for AI context. */
+function extractSurroundingContext(range: Range): string {
+  try {
+    let node: Node | null = range.commonAncestorContainer
+    if (node.nodeType === Node.TEXT_NODE) node = node.parentElement
+    const blockTags = ['P', 'DIV', 'SECTION', 'ARTICLE', 'LI', 'TD', 'TH', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'MAIN', 'ASIDE', 'FOOTER', 'HEADER']
+    let el = node as Element | null
+    while (el && !blockTags.includes(el.tagName)) el = el.parentElement
+    const fullText = el?.textContent ?? ''
+    if (fullText.length <= 2000) return fullText.trim()
+    return fullText.slice(0, 2000).trim() + '…'
+  } catch {
+    return ''
+  }
+}
+
+/** Rects of a range, filtered to drop zero-size fragments. */
+function usableRects(range: Range): DOMRect[] {
+  try {
+    return Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0)
+  } catch {
+    return []
+  }
+}
+
+/** Toolbar position (page coords), clamped to the viewport. */
+function rangeMenuPos(range: Range): { x: number; y: number } {
+  const rects = usableRects(range)
+  if (rects.length === 0) {
+    return { x: window.scrollX + 32, y: window.scrollY + 120 }
+  }
+  const last = rects[rects.length - 1]
+  const maxX = window.scrollX + window.innerWidth - TOOLBAR_WIDTH - 12
+  return {
+    x: Math.max(window.scrollX + 8, Math.min((last.left + last.right) / 2 + window.scrollX - TOOLBAR_WIDTH / 2, maxX)),
+    y: last.bottom + window.scrollY + 8,
+  }
+}
+
+export function Root({ host }: Props) {
+  const [selection, setSelection] = useState<ActiveSelection | null>(null)
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null)
+  const [explanation, setExplanation] = useState<PromptAction | null>(null)
+  const [actions, setActions] = useState<PromptAction[]>(defaultActions)
+  const idRef = useRef(0)
+  // Set when a toolbar button is pressed, so the mouseup that follows is ignored.
+  const skipNextMouseUpRef = useRef(false)
+
+  // ---- Toolbar buttons come from settings, and follow edits live ----
+  useEffect(() => {
+    let alive = true
+    getSettings()
+      .then((s) => { if (alive) setActions(s.actions) })
+      .catch(() => { /* keep defaults */ })
+    const off = onSettingsChanged((s) => setActions(s.actions))
+    return () => { alive = false; off() }
+  }, [])
+
+  const dismiss = useCallback(() => {
+    setMenuPos(null)
+    setExplanation(null)
+    setSelection(null)
+  }, [])
+
+  // ---- Selection handling ----
   useEffect(() => {
     const onMouseUp = (e: MouseEvent) => {
+      // Clicks inside our own UI never count as "clicking elsewhere".
       if (e.composedPath().includes(host)) return
-      // Let the selection settle before reading it.
+      if (skipNextMouseUpRef.current) {
+        skipNextMouseUpRef.current = false
+        return
+      }
+
+      // Let the browser settle the selection before reading it.
       setTimeout(() => {
         const sel = window.getSelection()
         const text = sel?.toString().trim() ?? ''
-        if (!sel || sel.isCollapsed || text.length < 2) {
-          setToolbar(null)
+
+        // Selected some text → show the toolbar next to it.
+        // NOTE: the selection is deliberately left intact so the page's own
+        // copy / right-click / drag behaviour keeps working.
+        if (sel && !sel.isCollapsed && text.length >= MIN_SELECTION_LEN && sel.rangeCount > 0) {
+          const range = sel.getRangeAt(0).cloneRange()
+          if (usableRects(range).length === 0) return
+          if (isEditableTarget(range.commonAncestorContainer)) return
+
+          setSelection({
+            id: ++idRef.current,
+            range,
+            text,
+            context: extractSurroundingContext(range),
+          })
+          setMenuPos(rangeMenuPos(range))
+          setExplanation(null)
           return
         }
-        selectedTextRef.current = text
-        const rect = sel.getRangeAt(0).getBoundingClientRect()
-        setToolbar({
-          x: Math.max(8, rect.left + window.scrollX),
-          y: rect.bottom + window.scrollY + 8,
-          text,
-        })
+
+        // Clicked elsewhere → put everything away.
+        dismiss()
       }, 0)
     }
 
-    const onMouseDown = (e: MouseEvent) => {
-      if (!e.composedPath().includes(host)) setToolbar(null)
-    }
+    document.addEventListener('mouseup', onMouseUp, true)
+    return () => document.removeEventListener('mouseup', onMouseUp, true)
+  }, [host, dismiss])
 
+  // ---- Keyboard ----
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setToolbar(null)
-        setPanel(null)
-      }
+      if (e.key !== 'Escape') return
+      // Esc peels one layer off: panel first, then the toolbar.
+      if (explanation) setExplanation(null)
+      else dismiss()
     }
-
-    document.addEventListener('mouseup', onMouseUp)
-    document.addEventListener('mousedown', onMouseDown)
     document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mouseup', onMouseUp)
-      document.removeEventListener('mousedown', onMouseDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [host])
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [explanation, dismiss])
 
-  const onAction = (action: ToolbarAction) => {
-    const text = selectedTextRef.current || toolbar?.text || ''
-    setToolbar(null)
-    if (!text) return
-    switch (action) {
-      case 'explain':
-        setPanel({ title: '解释', messages: [{ role: 'user', content: explainPrompt(text) }] })
-        break
-      case 'translate':
-        setPanel({ title: '翻译', messages: [{ role: 'user', content: translatePrompt(text) }] })
-        break
-      case 'summary':
-        setPanel({ title: '总结', messages: [{ role: 'user', content: summarizePrompt(text) }] })
-        break
-      case 'ask':
-        setPanel({
-          title: '问 AI',
-          messages: [
-            { role: 'system', content: selectionContextPrompt(text) },
-            { role: 'assistant', content: `已选中一段内容，想问我什么？\n\n> ${text.length > 200 ? text.slice(0, 200) + '…' : text}` },
-          ],
-        })
-        break
-    }
-  }
+  const onAction = useCallback((action: PromptAction) => {
+    skipNextMouseUpRef.current = true
+    setMenuPos(null)
+    setExplanation(action)
+  }, [])
 
   return (
     <>
-      {toolbar && <Toolbar x={toolbar.x} y={toolbar.y} onAction={onAction} />}
-      {panel && (
-        <FloatingPanel title={panel.title} initialMessages={panel.messages} onClose={() => setPanel(null)} />
+      {menuPos && selection && (
+        <Toolbar x={menuPos.x} y={menuPos.y} actions={actions} onAction={onAction} />
+      )}
+
+      {explanation && selection && (
+        <InlineExplanation
+          key={`${selection.id}-${explanation.id}`}
+          highlight={{ ...selection, action: explanation }}
+          onClose={() => setExplanation(null)}
+        />
       )}
     </>
   )

@@ -19,9 +19,6 @@
     },
     "default_title": "InstaExplain"
   },
-  "side_panel": {
-    "default_path": "sidepanel/index.html"
-  },
   "options_page": "options/index.html",
   "background": {
     "service_worker": "service-worker.js",
@@ -34,19 +31,10 @@
       "run_at": "document_idle"
     }
   ],
-  "permissions": ["storage", "sidePanel", "activeTab", "tabs", "scripting"],
+  "permissions": ["storage", "activeTab", "tabs", "scripting"],
   "host_permissions": [
     "https://api.deepseek.com/*",
     "https://api.openai.com/*",
     "http://localhost:11434/*"
-  ],
-  "commands": {
-    "toggle-side-panel": {
-      "suggested_key": {
-        "default": "Ctrl+B",
-        "mac": "Command+B"
-      },
-      "description": "打开 InstaExplain 侧边栏"
-    }
-  }
+  ]
 }

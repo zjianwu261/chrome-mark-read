@@ -3,6 +3,9 @@ import { fileURLToPath } from 'node:url'
 
 // Background service worker: self-contained IIFE single file.
 export default defineConfig({
+  define: {
+    'process.env.NODE_ENV': '"production"',
+  },
   build: {
     outDir: fileURLToPath(new URL('./dist', import.meta.url)),
     emptyOutDir: false,

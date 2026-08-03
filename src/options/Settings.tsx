@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { getSettings, saveSettings } from '../shared/storage'
-import type { ProviderId, Settings as SettingsType } from '../shared/types'
+import type { ProviderId, PromptAction, Settings as SettingsType } from '../shared/types'
+import { defaultActions } from '../prompts'
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODELS } from '../ai/deepseek'
 import { OPENAI_BASE_URL, OPENAI_MODELS } from '../ai/openai'
 import { OLLAMA_BASE_URL, OLLAMA_MODELS } from '../ai/ollama'
 
 const PROVIDERS: { id: ProviderId; name: string; desc: string; models: string[]; defaultModel: string }[] = [
-  { id: 'deepseek', name: 'DeepSeek', desc: '高性价比云端模型', models: DEEPSEEK_MODELS, defaultModel: 'deepseek-chat' },
+  { id: 'deepseek', name: 'DeepSeek', desc: '高性价比云端模型', models: DEEPSEEK_MODELS, defaultModel: 'deepseek-v4-flash' },
   { id: 'openai', name: 'OpenAI', desc: 'GPT 系列云端模型', models: OPENAI_MODELS, defaultModel: 'gpt-4.1' },
   { id: 'ollama', name: 'Ollama', desc: '本地运行，隐私友好', models: OLLAMA_MODELS, defaultModel: 'deepseek-r1' },
 ]
@@ -20,6 +21,7 @@ const DEFAULT_BASE_URL: Record<ProviderId, string> = {
 export function Settings() {
   const [settings, setSettings] = useState<SettingsType | null>(null)
   const [saved, setSaved] = useState(false)
+  const [expanded, setExpanded] = useState<number | null>(null)
 
   useEffect(() => {
     getSettings().then(setSettings)
@@ -49,6 +51,47 @@ export function Settings() {
     await saveSettings({ ...settings, model: settings.model.trim() })
     setSaved(true)
     setTimeout(() => setSaved(false), 2500)
+  }
+
+  // ---- toolbar action editing ----
+  const patchAction = (i: number, patch: Partial<PromptAction>) => {
+    // Touching the wording opts this action out of future built-in updates;
+    // just showing/hiding it does not.
+    const marksEdited = 'label' in patch || 'prompt' in patch || 'mode' in patch
+    const next = settings.actions.map((a, idx) =>
+      idx === i ? { ...a, ...patch, ...(marksEdited ? { edited: true } : null) } : a,
+    )
+    update({ actions: next })
+  }
+
+  const moveAction = (i: number, dir: -1 | 1) => {
+    const j = i + dir
+    if (j < 0 || j >= settings.actions.length) return
+    const next = [...settings.actions]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    update({ actions: next })
+  }
+
+  const removeAction = (i: number) => {
+    update({ actions: settings.actions.filter((_, idx) => idx !== i) })
+    if (expanded === i) setExpanded(null)
+  }
+
+  const addAction = () => {
+    const action: PromptAction = {
+      id: `custom-${Date.now().toString(36)}`,
+      label: '新按钮',
+      mode: 'run',
+      enabled: true,
+      prompt: '请针对下面的内容作答：\n\n{{text}}\n\n【上下文】\n{{context}}',
+    }
+    update({ actions: [...settings.actions, action] })
+    setExpanded(settings.actions.length)
+  }
+
+  const resetActions = () => {
+    update({ actions: defaultActions() })
+    setExpanded(null)
   }
 
   return (
@@ -180,6 +223,110 @@ export function Settings() {
             <span>0 · 严谨</span>
             <span>2 · 发散</span>
           </div>
+        </section>
+
+        {/* Toolbar actions + prompts */}
+        <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-5">
+          <div className="mb-1 flex items-center justify-between">
+            <h2 className="text-sm font-semibold">划词工具栏</h2>
+            <button onClick={resetActions} className="text-xs text-gray-500 hover:text-[#2563EB]">
+              恢复默认
+            </button>
+          </div>
+          <p className="mb-3 text-xs text-gray-500">
+            自定义划词后弹出的按钮和它们的提示词。占位符：
+            <code className="mx-1 rounded bg-gray-100 px-1 py-0.5 text-[11px]">{'{{text}}'}</code>
+            选中文字、
+            <code className="mx-1 rounded bg-gray-100 px-1 py-0.5 text-[11px]">{'{{context}}'}</code>
+            所在段落（取不到上下文时，含该占位符的整个段落会自动省略）。
+          </p>
+
+          <div className="space-y-2">
+            {settings.actions.map((a, i) => (
+              <div key={a.id} className="rounded-xl border border-gray-200">
+                <div className="flex items-center gap-2 p-2.5">
+                  <input
+                    type="checkbox"
+                    checked={a.enabled}
+                    onChange={(e) => patchAction(i, { enabled: e.target.checked })}
+                    title={a.enabled ? '显示在工具栏' : '已隐藏'}
+                    className="h-4 w-4 accent-[#2563EB]"
+                  />
+                  <input
+                    value={a.label}
+                    onChange={(e) => patchAction(i, { label: e.target.value })}
+                    placeholder="按钮名称"
+                    className="w-28 rounded-lg border border-gray-300 px-2 py-1 text-sm outline-none focus:border-[#2563EB]"
+                  />
+                  <select
+                    value={a.mode}
+                    onChange={(e) => patchAction(i, { mode: e.target.value as PromptAction['mode'] })}
+                    className="rounded-lg border border-gray-300 px-2 py-1 text-xs outline-none focus:border-[#2563EB]"
+                  >
+                    <option value="run">直接生成</option>
+                    <option value="chat">先问我</option>
+                  </select>
+
+                  <span className="flex-1" />
+
+                  <button
+                    onClick={() => moveAction(i, -1)}
+                    disabled={i === 0}
+                    title="上移"
+                    className="rounded px-1.5 py-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-30 disabled:hover:bg-transparent"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    onClick={() => moveAction(i, 1)}
+                    disabled={i === settings.actions.length - 1}
+                    title="下移"
+                    className="rounded px-1.5 py-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-30 disabled:hover:bg-transparent"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    onClick={() => setExpanded(expanded === i ? null : i)}
+                    className="rounded px-2 py-0.5 text-xs text-[#2563EB] hover:bg-[#EFF4FE]"
+                  >
+                    {expanded === i ? '收起' : '提示词'}
+                  </button>
+                  <button
+                    onClick={() => removeAction(i)}
+                    title="删除"
+                    className="rounded px-1.5 py-0.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {expanded === i && (
+                  <div className="border-t border-gray-100 p-2.5">
+                    <textarea
+                      value={a.prompt}
+                      onChange={(e) => patchAction(i, { prompt: e.target.value })}
+                      rows={10}
+                      spellCheck={false}
+                      placeholder={a.mode === 'chat' ? '作为对话的系统提示词，可留空' : '提示词模板'}
+                      className="w-full resize-y rounded-lg border border-gray-300 p-2.5 font-mono text-xs leading-relaxed outline-none focus:border-[#2563EB]"
+                    />
+                    <p className="mt-1.5 text-xs text-gray-400">
+                      {a.mode === 'chat'
+                        ? '“先问我”：面板打开后不自动请求，这段作为系统提示词，等你输入问题。'
+                        : '“直接生成”：点击按钮后立即把这段提示词发给模型并流式显示。'}
+                    </p>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <button
+            onClick={addAction}
+            className="mt-3 w-full rounded-lg border border-dashed border-gray-300 py-2 text-sm text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB]"
+          >
+            + 添加按钮
+          </button>
         </section>
 
         <div className="flex items-center gap-3">

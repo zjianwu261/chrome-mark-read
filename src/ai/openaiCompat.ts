@@ -8,7 +8,9 @@ export async function chatCompletions(opts: {
   temperature: number
   messages: { role: string; content: string }[]
   signal?: AbortSignal
+  onDelta?: (chunk: string) => void
 }): Promise<string> {
+  const stream = typeof opts.onDelta === 'function'
   const url = `${opts.baseUrl.replace(/\/+$/, '')}/chat/completions`
   let res: Response
   try {
@@ -22,7 +24,7 @@ export async function chatCompletions(opts: {
         model: opts.model,
         messages: opts.messages,
         temperature: opts.temperature,
-        stream: false,
+        stream,
       }),
       signal: opts.signal,
     })
@@ -36,12 +38,60 @@ export async function chatCompletions(opts: {
     throw new AIError(friendlyHttpError(res.status, body))
   }
 
+  if (stream) return readSseStream(res, opts.onDelta!)
+
   const data = await res.json().catch(() => null)
   const text = data?.choices?.[0]?.message?.content
   if (typeof text !== 'string' || text.length === 0) {
     throw new AIError('API 返回了无法解析的响应。')
   }
   return text
+}
+
+/**
+ * Read an OpenAI-style SSE stream ("data: {json}\n\n", terminated by
+ * "data: [DONE]") and emit `choices[0].delta.content` chunks as they arrive.
+ */
+async function readSseStream(res: Response, onDelta: (chunk: string) => void): Promise<string> {
+  if (!res.body) throw new AIError('API 未返回流式响应体。')
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let full = ''
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+
+      // SSE events are separated by a blank line; keep the trailing partial.
+      const events = buffer.split('\n\n')
+      buffer = events.pop() ?? ''
+
+      for (const event of events) {
+        for (const line of event.split('\n')) {
+          const trimmed = line.trim()
+          if (!trimmed.startsWith('data:')) continue
+          const payload = trimmed.slice(5).trim()
+          if (!payload || payload === '[DONE]') continue
+          try {
+            const delta = JSON.parse(payload)?.choices?.[0]?.delta
+            const chunk: unknown = delta?.content
+            if (typeof chunk === 'string' && chunk.length > 0) {
+              full += chunk
+              onDelta(chunk)
+            }
+          } catch { /* skip malformed chunk */ }
+        }
+      }
+    }
+  } finally {
+    try { reader.releaseLock() } catch { /* ignore */ }
+  }
+
+  if (full.length === 0) throw new AIError('API 返回了空的流式响应。')
+  return full
 }
 
 export function friendlyHttpError(status: number, body: string): string {

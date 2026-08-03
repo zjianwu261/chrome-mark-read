@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url'
 // CSS is injected into a Shadow DOM at runtime (see src/content/styles.ts),
 // so no .css imports exist in this entry.
 export default defineConfig({
+  define: {
+    'process.env.NODE_ENV': '"production"',
+  },
   build: {
     outDir: fileURLToPath(new URL('./dist', import.meta.url)),
     emptyOutDir: false,
