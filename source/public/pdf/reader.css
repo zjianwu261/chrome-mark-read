@@ -1,0 +1,10 @@
+body { margin: 0; background: #dce0e5; font: 14px system-ui, sans-serif; color: #192432; }
+header { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 48px; background: white; }
+header strong { flex: 1; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+header label, header a { white-space: nowrap; }
+input { width: 4em; }
+a { color: #245ca7; }
+#container { position: absolute; inset: 48px 0 0; overflow: auto; }
+#status { position: fixed; top: 55px; left: 16px; right: 16px; background: white; padding: 12px; }
+
+::highlight(insta-pdf-mark) { background-color: rgb(255 203 0 / 48%); }

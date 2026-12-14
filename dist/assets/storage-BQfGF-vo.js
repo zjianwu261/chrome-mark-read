@@ -1,0 +1,117 @@
+const PLACEHOLDER_TEXT = "{{text}}";
+const PLACEHOLDER_CONTEXT = "{{context}}";
+function renderPrompt(template, text, context) {
+  const ctx = (context ?? "").trim();
+  const body = ctx ? template : template.split(/\n\s*\n/).filter((block) => !block.includes(PLACEHOLDER_CONTEXT)).join("\n\n");
+  return body.split(PLACEHOLDER_CONTEXT).join(ctx).split(PLACEHOLDER_TEXT).join(text).trim();
+}
+const PROMPTS_VERSION = 5;
+const NO_PREAMBLE = `直接给出结果，不要复述我选中的内容，不要"下面我来…""这段话的意思是…"之类的开场白和收尾话。`;
+const DEFAULT_ACTIONS = [
+  {
+    id: "explain",
+    label: "解释",
+    mode: "run",
+    enabled: true,
+    prompt: `用清晰的中文解释选中文字在给定上下文中的具体含义。
+
+{{text}}
+
+【上下文（这段内容在网页中周围的文字，帮助你理解它的语境）】
+{{context}}
+
+要求：
+1. ${NO_PREAMBLE}
+2. 简单易懂，必要时举例说明
+3. 补充有用的背景知识
+4. 先说明它在原文中指什么或起什么作用
+5. 如果选中的只是一个单词或短语，请务必简短（几行以内），给出它在这里的含义，必要时补充读音或简短例句。不要展开词源、语义演变或长篇背景。`
+  },
+  {
+    id: "dictionary",
+    label: "词典",
+    kind: "dictionary",
+    mode: "run",
+    enabled: true,
+    // Unused: this button calls the dictionary API instead of the model.
+    prompt: ""
+  }
+];
+const BUILTIN_IDS = new Set(DEFAULT_ACTIONS.map((a) => a.id));
+function defaultActions() {
+  return DEFAULT_ACTIONS.map((a) => ({ ...a }));
+}
+const SETTINGS_KEY = "settings";
+const DEFAULT_SETTINGS = {
+  provider: "deepseek",
+  apiKey: "",
+  model: "deepseek-v4-flash",
+  temperature: 0.7,
+  actions: defaultActions()
+};
+function upgradeBuiltinPrompts(actions, storedVersion) {
+  if (storedVersion === PROMPTS_VERSION) return actions;
+  const refreshed = actions.map((a) => {
+    if (a.edited || !BUILTIN_IDS.has(a.id)) return a;
+    const fresh = DEFAULT_ACTIONS.find((d) => d.id === a.id);
+    if (!fresh) return a;
+    return { ...a, label: fresh.label, prompt: fresh.prompt, mode: fresh.mode, kind: fresh.kind };
+  });
+  const present = new Set(refreshed.map((a) => a.id));
+  const missing = DEFAULT_ACTIONS.filter((d) => !present.has(d.id));
+  return missing.length > 0 ? [...refreshed, ...missing.map((d) => ({ ...d }))] : refreshed;
+}
+function normalizeActions(raw) {
+  if (!Array.isArray(raw)) return defaultActions();
+  const clean = raw.filter((a) => !!a && typeof a === "object").map((a, i) => ({
+    id: typeof a.id === "string" && a.id ? a.id : `action-${i}`,
+    label: typeof a.label === "string" ? a.label.trim() : "",
+    prompt: typeof a.prompt === "string" ? a.prompt : "",
+    mode: a.mode === "chat" ? "chat" : "run",
+    enabled: a.enabled !== false,
+    edited: a.edited === true,
+    ...a.kind === "dictionary" ? { kind: "dictionary" } : null
+  })).filter((a) => !["translate", "summary", "ask"].includes(a.id)).filter((a) => a.label.length > 0 && (a.mode === "chat" || a.kind === "dictionary" || a.prompt.trim().length > 0));
+  return clean.length > 0 ? clean : defaultActions();
+}
+async function getSettings() {
+  const res = await chrome.storage.sync.get(SETTINGS_KEY);
+  const stored = res[SETTINGS_KEY] ?? {};
+  return {
+    provider: stored.provider ?? DEFAULT_SETTINGS.provider,
+    apiKey: stored.apiKey ?? DEFAULT_SETTINGS.apiKey,
+    model: stored.model ?? DEFAULT_SETTINGS.model,
+    baseUrl: stored.baseUrl,
+    temperature: typeof stored.temperature === "number" ? stored.temperature : DEFAULT_SETTINGS.temperature,
+    actions: upgradeBuiltinPrompts(normalizeActions(stored.actions), stored.promptsVersion),
+    promptsVersion: PROMPTS_VERSION,
+    autoSaveHistory: stored.autoSaveHistory !== false
+  };
+}
+async function saveSettings(settings) {
+  await chrome.storage.sync.set({
+    [SETTINGS_KEY]: {
+      ...settings,
+      actions: normalizeActions(settings.actions),
+      promptsVersion: PROMPTS_VERSION
+    }
+  });
+}
+function onSettingsChanged(cb) {
+  const listener = (changes, area) => {
+    if (area !== "sync" || !changes[SETTINGS_KEY]) return;
+    void getSettings().then(cb);
+  };
+  chrome.storage.onChanged.addListener(listener);
+  return () => chrome.storage.onChanged.removeListener(listener);
+}
+export {
+  DEFAULT_ACTIONS as D,
+  PLACEHOLDER_TEXT as P,
+  PLACEHOLDER_CONTEXT as a,
+  defaultActions as d,
+  getSettings as g,
+  onSettingsChanged as o,
+  renderPrompt as r,
+  saveSettings as s
+};

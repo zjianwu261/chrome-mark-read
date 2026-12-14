@@ -1,0 +1,310 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PromptAction } from '../../shared/types'
+import { getSettings, onSettingsChanged } from '../../shared/storage'
+import type { ExplainSelectionRequest } from '../../shared/messages'
+import { DEFAULT_ACTIONS, defaultActions } from '../../prompts'
+import { Toolbar } from './Toolbar'
+import { InlineExplanation } from './InlineExplanation'
+import { NoteEditor } from './NoteEditor'
+import type { ExplainEntry } from '../../shared/sync'
+import { webHighlights } from '../webHighlights'
+import { removeExtensionListener } from '../extensionContext'
+
+const TOOLBAR_WIDTH = 350
+const MIN_SELECTION_LEN = 1
+
+/** The selection the toolbar / panel is currently attached to. */
+export interface HighlightAction {
+  label: string
+  apply: () => Promise<void>
+  /** Current note of the mark this selection sits in (if any). */
+  note?: string
+  /** Present when the host can store notes: saves the note, creating the mark if needed. */
+  setNote?: (text: string) => Promise<void>
+  /** Saved explanations on the mark, and ways to add (highlighting first if needed) / remove one. */
+  explains?: ExplainEntry[]
+  addExplain?: (entry: ExplainEntry) => Promise<void>
+  removeExplain?: (index: number) => Promise<void>
+}
+
+declare global {
+  interface Window {
+    pdfHighlightAction?: (range: Range) => HighlightAction | undefined
+  }
+}
+
+interface ActiveSelection {
+  highlightAction?: HighlightAction
+  id: number
+  range: Range
+  text: string
+  context: string
+}
+
+interface Props {
+  host: HTMLElement
+  isPdf: boolean
+  checkContext: () => boolean
+  /**
+   * Host-provided highlight action (the reading-mode side panel). When set, Root
+   * does not run the page's own web highlighter.
+   */
+  getHighlightAction?: (range: Range) => HighlightAction | undefined
+  /** Only selections for which this returns true get a toolbar. */
+  acceptRange?: (range: Range) => boolean
+  /** Highlight (and its action) under a plain click, for the reader view. Pages use the built-in one. */
+  getMarkAtPoint?: (x: number, y: number) => HighlightAction | undefined
+  /** Page the selection belongs to, for the lookup history (the reader shows an article, not its own URL). */
+  getSource?: () => { url: string; title: string }
+}
+
+/** Don't hijack selections made inside inputs / editors. */
+function isEditableTarget(node: Node | null): boolean {
+  let el: Element | null =
+    node && node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element | null)
+  while (el) {
+    const tag = el.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || (el as HTMLElement).isContentEditable) return true
+    el = el.parentElement
+  }
+  return false
+}
+
+/** Get surrounding text from the range's container for AI context. */
+function extractSurroundingContext(range: Range): string {
+  try {
+    let node: Node | null = range.commonAncestorContainer
+    if (node.nodeType === Node.TEXT_NODE) node = node.parentElement
+    const blockTags = ['P', 'DIV', 'SECTION', 'ARTICLE', 'LI', 'TD', 'TH', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'MAIN', 'ASIDE', 'FOOTER', 'HEADER']
+    let el = node as Element | null
+    while (el && !blockTags.includes(el.tagName)) el = el.parentElement
+    if (!el) return ''
+    const before = document.createRange()
+    before.selectNodeContents(el)
+    before.setEnd(range.startContainer, range.startOffset)
+    const after = document.createRange()
+    after.selectNodeContents(el)
+    after.setStart(range.endContainer, range.endOffset)
+    const read = (part: Range) => {
+      if (!el.closest('.textLayer')) return part.toString()
+      const fragment = part.cloneContents()
+      fragment.querySelectorAll('br').forEach((br) => br.replaceWith('\n'))
+      return fragment.textContent ?? ''
+    }
+    const prefix = read(before)
+    const suffix = read(after)
+    return [
+      prefix.length > 1000 ? '…' + prefix.slice(-1000) : prefix,
+      read(range),
+      suffix.length > 1000 ? suffix.slice(0, 1000) + '…' : suffix,
+    ].join('').trim()
+  } catch {
+    return ''
+  }
+}
+
+/** Rects of a range, filtered to drop zero-size fragments. */
+function usableRects(range: Range): DOMRect[] {
+  try {
+    return Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0)
+  } catch {
+    return []
+  }
+}
+
+/** Toolbar position (page coords), clamped to the viewport. */
+function rangeMenuPos(range: Range): { x: number; y: number } {
+  const rects = usableRects(range)
+  if (rects.length === 0) {
+    return { x: window.scrollX + 32, y: window.scrollY + 120 }
+  }
+  const last = rects[rects.length - 1]
+  const maxX = window.scrollX + window.innerWidth - TOOLBAR_WIDTH - 12
+  return {
+    x: Math.max(window.scrollX + 8, Math.min((last.left + last.right) / 2 + window.scrollX - TOOLBAR_WIDTH / 2, maxX)),
+    y: last.bottom + window.scrollY + 8,
+  }
+}
+
+export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getMarkAtPoint, getSource }: Props) {
+  const [selection, setSelection] = useState<ActiveSelection | null>(null)
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null)
+  const [explanation, setExplanation] = useState<PromptAction | null>(null)
+  const [noteEdit, setNoteEdit] = useState<{ x: number; y: number; action: HighlightAction } | null>(null)
+  const [actions, setActions] = useState<PromptAction[]>(defaultActions)
+  const idRef = useRef(0)
+  const [status, setStatus] = useState('')
+  const webInk = useRef<ReturnType<typeof webHighlights>>(undefined)
+  useEffect(() => {
+    if (isPdf || getHighlightAction || !checkContext()) return
+    webInk.current = webHighlights()
+    return () => webInk.current?.dispose()
+  }, [isPdf, checkContext, getHighlightAction])
+  const explain = actions.find((action) => action.id === 'explain') ?? DEFAULT_ACTIONS[0]
+
+  // ---- Toolbar buttons come from settings, and follow edits live ----
+  useEffect(() => {
+    if (!checkContext()) return
+    let alive = true
+    getSettings()
+      .then((s) => { if (alive) setActions(s.actions) })
+      .catch(() => { /* keep defaults */ })
+    const off = onSettingsChanged((s) => setActions(s.actions))
+    return () => {
+      alive = false
+      removeExtensionListener(off)
+    }
+  }, [checkContext])
+
+  const dismiss = useCallback(() => {
+    ++idRef.current
+    setMenuPos(null)
+    setExplanation(null)
+    setSelection(null)
+    setNoteEdit(null)
+  }, [])
+
+  useEffect(() => {
+    if (!checkContext()) return
+    const onExplain = (msg: ExplainSelectionRequest, _sender: chrome.runtime.MessageSender,
+      respond: (result: { opened: boolean }) => void) => {
+      if (msg?.type !== 'EXPLAIN_SELECTION') return
+      const sel = window.getSelection()
+      const range = sel?.rangeCount && sel.toString().trim() === msg.text
+        ? sel.getRangeAt(0).cloneRange() : null
+      if (!host.isConnected || document.contentType === 'application/pdf' || !range || !usableRects(range).length) {
+        respond({ opened: false })
+        return
+      }
+      setSelection({
+        id: ++idRef.current,
+        range,
+        text: msg.text,
+        context: !isEditableTarget(range.commonAncestorContainer) ? extractSurroundingContext(range) : '',
+        highlightAction: isPdf ? undefined : getHighlightAction ? getHighlightAction(range) : webInk.current?.action(range),
+      })
+      setMenuPos(null)
+      setExplanation({ ...explain, label: '解释', mode: 'run', kind: undefined })
+      respond({ opened: true })
+    }
+    chrome.runtime.onMessage.addListener(onExplain)
+    return () => removeExtensionListener(() => chrome.runtime.onMessage.removeListener(onExplain))
+  }, [explain, host, checkContext, isPdf, getHighlightAction])
+
+  // ---- Selection handling ----
+  useEffect(() => {
+    const onMouseUp = (e: MouseEvent) => {
+      // Clicks inside our own UI never count as "clicking elsewhere".
+      if (e.button !== 0) return
+      if (e.composedPath().includes(host)) return
+      const { clientX, clientY, pageX, pageY } = e
+      const target = e.target as Element | null
+
+      // Let the browser settle the selection before reading it.
+      setTimeout(() => {
+        if (!checkContext()) return
+        const sel = window.getSelection()
+        const text = sel?.toString().trim() ?? ''
+
+        // Selected some text → show the toolbar next to it.
+        // NOTE: the selection is deliberately left intact so the page's own
+        // copy / right-click / drag behaviour keeps working.
+        if (sel && !sel.isCollapsed && text.length >= MIN_SELECTION_LEN && sel.rangeCount > 0) {
+          const range = sel.getRangeAt(0).cloneRange()
+          if (usableRects(range).length === 0) return
+          if (isEditableTarget(range.commonAncestorContainer)) return
+          if (acceptRange && !acceptRange(range)) { dismiss(); return }
+
+          setSelection({
+            id: ++idRef.current,
+            range,
+            text,
+            context: extractSurroundingContext(range),
+            highlightAction: isPdf ? window.pdfHighlightAction?.(range)
+              : getHighlightAction ? getHighlightAction(range) : webInk.current?.action(range),
+          })
+          setStatus('')
+          setMenuPos(rangeMenuPos(range))
+          setExplanation(null)
+          return
+        }
+
+        // Plain click on a highlight → edit its note.
+        const hit = !isPdf && !target?.closest?.('a,button,input,textarea,select')
+          ? (getMarkAtPoint ?? webInk.current?.at)?.(clientX, clientY) : undefined
+        // Clicked elsewhere → put everything away.
+        dismiss()
+        if (hit?.setNote) setNoteEdit({ x: pageX - 20, y: pageY + 12, action: hit })
+      }, 0)
+    }
+
+    document.addEventListener('mouseup', onMouseUp, true)
+    return () => document.removeEventListener('mouseup', onMouseUp, true)
+  }, [host, dismiss, isPdf, checkContext, getHighlightAction, acceptRange, getMarkAtPoint])
+
+  // ---- Keyboard ----
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // Esc peels one layer off: note editor / panel first, then the toolbar.
+      if (noteEdit) setNoteEdit(null)
+      else if (explanation) setExplanation(null)
+      else dismiss()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [explanation, noteEdit, dismiss])
+
+  return (
+    <>
+      {menuPos && selection && (
+        <Toolbar x={menuPos.x} y={menuPos.y} status={status} actions={actions}
+          onAction={(action) => { setMenuPos(null); setExplanation(action) }}
+          onExplain={() => {
+            setMenuPos(null)
+            setExplanation({ ...explain, label: '解释', mode: 'run', kind: undefined })
+          }}
+          highlightLabel={selection.highlightAction?.label}
+          onNote={selection.highlightAction?.setNote ? () => {
+            setNoteEdit({ x: menuPos.x, y: menuPos.y, action: selection.highlightAction! })
+            setMenuPos(null)
+          } : undefined}
+          onHighlight={async () => {
+            try {
+              await selection.highlightAction?.apply()
+              window.getSelection()?.removeAllRanges()
+              dismiss()
+            } catch {
+              setStatus('未能保存高亮，请重试。')
+            }
+          }}
+        />
+      )}
+
+      {noteEdit && (
+        <NoteEditor key={`${noteEdit.x}-${noteEdit.y}`} explains={noteEdit.action.explains} onRemoveExplain={noteEdit.action.removeExplain} x={noteEdit.x} y={noteEdit.y} initial={noteEdit.action.note ?? ''}
+          onCancel={() => setNoteEdit(null)}
+          onSave={async (text) => {
+            try {
+              await noteEdit.action.setNote?.(text)
+              window.getSelection()?.removeAllRanges()
+              dismiss()
+            } catch {
+              setStatus('未能保存笔记，请重试。')
+            }
+          }} />
+      )}
+
+      {explanation && selection && (
+        <InlineExplanation
+          key={`${selection.id}-${explanation.id}`}
+          highlight={{ ...selection, action: explanation }}
+          onSave={selection.highlightAction?.addExplain}
+          source={getSource?.()}
+          checkContext={checkContext}
+          onClose={() => setExplanation(null)}
+        />
+      )}
+    </>
+  )
+}

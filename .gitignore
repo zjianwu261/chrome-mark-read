@@ -38,7 +38,8 @@ npm-debug.log*
 yarn-error.log*
 
 # ---------------------------------------------------------------
-# 注意：dist/ 是有意提交的。
+# 注意：根目录的 dist/ 是有意提交的（source/ 下 npm run build 的产物）。
 # 这样别人 clone 下来不装 Node 也能直接在 chrome://extensions 加载使用。
-# 改完源码记得 npm run build 后把 dist/ 一并提交。
+# 改完源码记得在 source/ 里 npm run build 后把 dist/ 一并提交。
 # ---------------------------------------------------------------
+keys/

@@ -1,0 +1,87 @@
+{
+  "manifest_version": 3,
+  "name": "MarkRead",
+  "version": "0.5.0",
+  "description": "稍后读 + 划词解释：网页高亮、笔记、查词，阅读模式一键保存正文到 Google Drive，高亮与笔记随 Google 账户同步。支持 DeepSeek / OpenAI / Ollama。",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup/index.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    },
+    "default_title": "MarkRead"
+  },
+  "options_page": "options/index.html",
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "web-highlights.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "webRequest",
+    "webNavigation",
+    "contextMenus",
+    "storage",
+    "activeTab",
+    "tabs",
+    "scripting",
+    "downloads",
+    "sidePanel",
+    "unlimitedStorage",
+    "identity",
+    "alarms"
+  ],
+  "commands": {
+    "open-reader": {
+      "suggested_key": {
+        "default": "Alt+Shift+R"
+      },
+      "description": "打开阅读模式侧边栏"
+    },
+    "save-page": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "保存当前网页正文到 Google Drive"
+    }
+  },
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*",
+    "file:///*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "oauth2": {
+    "client_id": "447167454630-28eiuvs3fjhr04e7nmous8kibqq3qoj6.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/drive.file"
+    ]
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx8/CnvUmgbiAtPhT5008pwkDLGFo2y4jGdtVfJVjmb5ivz5p0f3/eZ+Y2NbUxoTIdX1kCvwc4m665m/JQUmlremkKhPgth0dMHBOCq4mTHiM/SkaPKOYWler92DTtQKLz4mVGAwQJdrdW2+L20QRH8F+DwGmFu4DJluIB1YGRKQq5bYcKRhTmk8s95MKyyF032i2U2dXwzNBz61AQpy7V4rYT8LjRu1in3nrGwU8/ZizBp2Nj5pny8qp8JyFA0mrdVfnKJBj8+KwUGlRGyX1Vp7Vehty1taKEifIy2RRtEli9Fq3XGnrwduYK6mui96+2RnDhEzY50U7KQV9EsDBXQIDAQAB",
+  "side_panel": {
+    "default_path": "reader/index.html"
+  }
+}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF · MarkRead</title>
+  <link rel="stylesheet" href="vendor/web/pdf_viewer.css">
+  <link rel="stylesheet" href="reader.css">
+  <script type="module" src="reader.js"></script>
+  <script defer src="../content.js"></script>
+</head>
+<body>
+  <header>
+    <strong id="title">PDF</strong>
+    <label>页码 <input id="page" type="number" min="1" value="1" disabled></label>
+    <span id="count"></span>
+    <select id="scale" aria-label="缩放">
+      <option value="auto">自动缩放</option>
+      <option value="page-width">适合宽度</option>
+      <option value="page-fit">整页</option>
+      <option value="1">100%</option>
+      <option value="1.5">150%</option>
+      <option value="2">200%</option>
+    </select>
+    <button type="button" id="download-highlights" disabled>下载带高亮的 PDF</button>
+    <a id="original" hidden>用 Chrome 阅读器打开</a>
+  </header>
+  <div id="container" role="main"><div class="pdfViewer"></div></div>
+  <p id="status" role="status">正在加载 PDF…</p>
+</body>
+</html>
