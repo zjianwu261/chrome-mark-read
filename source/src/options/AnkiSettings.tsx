@@ -58,7 +58,7 @@ export function AnkiSettings({ settings, update }: { settings: Settings; update:
         </button>
       </div>
       <p className="mb-3 text-xs leading-relaxed text-gray-500">
-        划词工具栏的「Anki」按钮会高亮选中文字，并按下面的设置新建一张卡片。需要电脑上开着 Anki，并安装
+        划词工具栏的「Anki」按钮会高亮选中文字，并按下面的设置新建一张卡片（只放选中的文字和来源，不调用 AI）。需要电脑上开着 Anki，并安装
         {' '}<a className="text-[#2563EB] hover:underline" href="https://ankiweb.net/shared/info/2055492159" target="_blank" rel="noreferrer">AnkiConnect</a>{' '}
         插件（Anki → 工具 → 插件 → 获取插件，代码 <code className="rounded bg-gray-100 px-1">2055492159</code>，装完重启 Anki）。
       </p>
@@ -112,7 +112,7 @@ export function AnkiSettings({ settings, update }: { settings: Settings; update:
           )}
         </div>
         {!connected ? (
-          <p className="text-xs text-gray-400">连接 Anki 后，可以在这里给笔记类型的每个字段设置内容。默认：第一个字段放选中的文字，第二个字段放释义、原文句子和来源。</p>
+          <p className="text-xs text-gray-400">连接 Anki 后，可以在这里给笔记类型的每个字段设置内容。默认：叫 Content / Source 的字段分别放选中的文字和来源；没有这两个名字时，第一个字段放选中的文字，第二个字段放来源。</p>
         ) : !fields.length ? (
           <p className="text-xs text-gray-400">读取字段中…</p>
         ) : (
@@ -129,7 +129,7 @@ export function AnkiSettings({ settings, update }: { settings: Settings; update:
         )}
         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-500">
           {ANKI_PLACEHOLDERS.map(([k, desc]) => (
-            <span key={k} title={desc}><code className="rounded bg-gray-100 px-1 text-[#2563EB]">{k}</code> {desc.split('：')[0]}</span>
+            <span key={k}><code className="rounded bg-gray-100 px-1 text-[#2563EB]">{k}</code> {desc}</span>
           ))}
           <span>可以写 HTML，如 <code className="rounded bg-gray-100 px-1">&lt;hr&gt;</code> <code className="rounded bg-gray-100 px-1">&lt;br&gt;</code></span>
         </div>

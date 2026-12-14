@@ -306,7 +306,7 @@ export function Settings() {
                   {a.kind === 'anki' ? (
                     <span
                       className="rounded-lg border border-dashed border-gray-300 px-2 py-1 text-xs text-gray-400"
-                      title="高亮选中文字，并在 Anki 里新建一张卡片（设置见下方「Anki」一节）"
+                      title="高亮选中文字，并在 Anki 里新建一张卡片：选中的文字 + 来源（设置见上方「Anki」一节）"
                     >
                       高亮 + 加入 Anki
                     </span>

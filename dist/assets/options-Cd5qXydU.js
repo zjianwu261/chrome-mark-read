@@ -3,23 +3,21 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
-import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-DmM-4b2G.js";
+import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-CiWLKbAX.js";
 const DEFAULT_DECK = "MarkRead";
 const DEFAULT_TAGS = "MarkRead";
-const DEFAULT_FRONT = "{{text}}";
-const DEFAULT_BACK = "{{meaning}}<hr>{{context}}<br><br><small>{{source}}</small>";
+const DEFAULT_FRONT = "{{Content}}";
+const DEFAULT_BACK = "{{Source}}";
 const ANKI_PLACEHOLDERS = [
-  ["{{text}}", "选中的文字"],
-  ["{{meaning}}", "释义：单个英文单词查词典，其他内容用「解释」的提示词问 AI"],
-  ["{{context}}", "原文句子，选中部分加粗"],
-  ["{{source}}", "来源链接（显示网页标题）"],
-  ["{{title}}", "网页标题"],
-  ["{{url}}", "网址"]
+  ["{{Content}}", "选中的文字"],
+  ["{{Source}}", "来源：网页标题，链接到原网页"]
 ];
 function fieldTemplates(settings, model, fields) {
   var _a;
   const saved = ((_a = settings.ankiFields) == null ? void 0 : _a[model]) ?? {};
-  return Object.fromEntries(fields.map((f, i) => [f, saved[f] ?? (i === 0 ? DEFAULT_FRONT : i === 1 ? DEFAULT_BACK : "")]));
+  const byName = (f) => /^content$/i.test(f) ? DEFAULT_FRONT : /^source$/i.test(f) ? DEFAULT_BACK : void 0;
+  const named = fields.some((f) => byName(f));
+  return Object.fromEntries(fields.map((f, i) => [f, saved[f] ?? (named ? byName(f) ?? "" : i === 0 ? DEFAULT_FRONT : i === 1 ? DEFAULT_BACK : "")]));
 }
 const input = "rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]";
 function AnkiSettings({ settings, update }) {
@@ -78,7 +76,7 @@ function AnkiSettings({ settings, update }) {
       )
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mb-3 text-xs leading-relaxed text-gray-500", children: [
-      "划词工具栏的「Anki」按钮会高亮选中文字，并按下面的设置新建一张卡片。需要电脑上开着 Anki，并安装",
+      "划词工具栏的「Anki」按钮会高亮选中文字，并按下面的设置新建一张卡片（只放选中的文字和来源，不调用 AI）。需要电脑上开着 Anki，并安装",
       " ",
       /* @__PURE__ */ jsxRuntimeExports.jsx("a", { className: "text-[#2563EB] hover:underline", href: "https://ankiweb.net/shared/info/2055492159", target: "_blank", rel: "noreferrer", children: "AnkiConnect" }),
       " ",
@@ -167,7 +165,7 @@ function AnkiSettings({ settings, update }) {
         /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
         model && ((_c = settings.ankiFields) == null ? void 0 : _c[model]) && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: resetTemplates, className: "text-xs text-gray-500 hover:text-[#2563EB]", children: "恢复默认" })
       ] }),
-      !connected ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-gray-400", children: "连接 Anki 后，可以在这里给笔记类型的每个字段设置内容。默认：第一个字段放选中的文字，第二个字段放释义、原文句子和来源。" }) : !fields.length ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-gray-400", children: "读取字段中…" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "space-y-2", children: fields.map((f, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+      !connected ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-gray-400", children: "连接 Anki 后，可以在这里给笔记类型的每个字段设置内容。默认：叫 Content / Source 的字段分别放选中的文字和来源；没有这两个名字时，第一个字段放选中的文字，第二个字段放来源。" }) : !fields.length ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-gray-400", children: "读取字段中…" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "space-y-2", children: fields.map((f, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "mb-0.5 block text-xs text-gray-600", children: [
           f,
           i === 0 ? "（卡片正面，不能为空）" : ""
@@ -184,10 +182,10 @@ function AnkiSettings({ settings, update }) {
         )
       ] }, f)) }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-500", children: [
-        ANKI_PLACEHOLDERS.map(([k, desc]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { title: desc, children: [
+        ANKI_PLACEHOLDERS.map(([k, desc]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "rounded bg-gray-100 px-1 text-[#2563EB]", children: k }),
           " ",
-          desc.split("：")[0]
+          desc
         ] }, k)),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
           "可以写 HTML，如 ",
@@ -490,7 +488,7 @@ function Settings() {
             "span",
             {
               className: "rounded-lg border border-dashed border-gray-300 px-2 py-1 text-xs text-gray-400",
-              title: "高亮选中文字，并在 Anki 里新建一张卡片（设置见下方「Anki」一节）",
+              title: "高亮选中文字，并在 Anki 里新建一张卡片：选中的文字 + 来源（设置见上方「Anki」一节）",
               children: "高亮 + 加入 Anki"
             }
           ) : a.kind === "dictionary" ? /* @__PURE__ */ jsxRuntimeExports.jsx(

@@ -1,6 +1,6 @@
 import { c as clientExports, j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
-import { S as SHADOW_CSS, I as InlineExplanation } from "./styles-im1jkW5V.js";
-import { g as getSettings, D as DEFAULT_ACTIONS } from "./storage-DmM-4b2G.js";
+import { S as SHADOW_CSS, I as InlineExplanation } from "./styles-ByKSRI0W.js";
+import { g as getSettings, D as DEFAULT_ACTIONS } from "./storage-CiWLKbAX.js";
 import { r as recordHistory } from "./markdownCss-BE-SdGgQ.js";
 const root = clientExports.createRoot(document.getElementById("root"));
 const key = location.hash.slice(1);

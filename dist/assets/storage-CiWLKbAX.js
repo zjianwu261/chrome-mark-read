@@ -42,7 +42,7 @@ const DEFAULT_ACTIONS = [
     kind: "anki",
     mode: "run",
     enabled: true,
-    // Unused: the card's back is the dictionary entry (single English word) or the 解释 answer.
+    // Unused: the card holds the selected text (Content) and its source page (Source); no model call.
     prompt: ""
   }
 ];

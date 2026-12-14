@@ -1,6 +1,6 @@
 import { r as reactExports, j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
 import { s as streamAiChat, l as lookupWord, r as recordHistory, M as Markdown, a as MARKDOWN_CSS } from "./markdownCss-BE-SdGgQ.js";
-import { P as PLACEHOLDER_TEXT, a as PLACEHOLDER_CONTEXT, r as renderPrompt } from "./storage-DmM-4b2G.js";
+import { P as PLACEHOLDER_TEXT, a as PLACEHOLDER_CONTEXT, r as renderPrompt } from "./storage-CiWLKbAX.js";
 const MIN_WIDTH = 300;
 const MIN_HEIGHT = 200;
 const PREFS_KEY = "panelPrefs";
