@@ -13,24 +13,13 @@ import { Markdown } from '../shared/Markdown'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { fetchRemoteArticle } from './remote'
 import { rangeAtPoint } from '../shared/caret'
+import { DEFAULT_PREFS, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 
 const OPEN_SAVED_KEY = 'readerOpenSaved'
 
-type Theme = 'light' | 'sepia' | 'dark'
-type Font = 'sans' | 'serif'
-type Width = 'narrow' | 'medium' | 'wide' | 'full'
-interface Prefs { theme: Theme; font: Font; size: number; width: Width; sidebar: boolean }
-
-/** Article column width in the full-tab reader (the side panel is narrow anyway). */
-const WIDTHS: Record<Width, { label: string; max: number | 'none' }> = {
-  narrow: { label: '窄', max: 640 }, medium: { label: '中', max: 800 }, wide: { label: '宽', max: 1000 }, full: { label: '全宽', max: 'none' },
-}
-/** Annotations column appears from this viewport width on (tab mode). */
+/** Annotations column appears from this viewport width on (tab mode; narrower when embedded). */
 const SIDEBAR_MIN_VIEWPORT = 1100
-
-const PREFS_KEY = 'readerPrefs'
-const DEFAULT_PREFS: Prefs = { theme: 'light', font: 'sans', size: 17, width: 'medium', sidebar: true }
-const SIZE = { min: 13, max: 26 }
+const SIDEBAR_MIN_EMBED = 900
 
 type View =
   | { kind: 'loading'; message?: string }
@@ -79,6 +68,8 @@ const PARAM_URL = params.get('url') ?? ''
 const PARAM_TITLE = params.get('title') ?? ''
 const PARAM_HL = params.get('hl') ?? ''
 const TAB_MODE = !!(PARAM_SAVED || PARAM_URL)
+// Embedded in the 稍后阅读 page: that page owns the controls, so no top/bottom bars here.
+const EMBED = params.get('embed') === '1'
 
 export function Reader() {
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS)
@@ -101,12 +92,13 @@ export function Reader() {
   marksRef.current = marks
 
   useEffect(() => {
-    void chrome.storage.local.get(PREFS_KEY).then((d) => d[PREFS_KEY] && setPrefs({ ...DEFAULT_PREFS, ...d[PREFS_KEY] }))
+    void loadPrefs().then(setPrefs)
+    return onPrefsChanged(setPrefs)
   }, [])
   const updatePrefs = (patch: Partial<Prefs>) => {
     const next = { ...prefs, ...patch }
     setPrefs(next)
-    void chrome.storage.local.set({ [PREFS_KEY]: next })
+    void savePrefs(next)
   }
 
   const load = useCallback(async (tab: chrome.tabs.Tab | undefined) => {
@@ -399,11 +391,11 @@ export function Reader() {
     return () => window.removeEventListener('resize', onResize)
   }, [])
   useLayoutEffect(() => {
-    const top = topBar.current?.offsetHeight ?? 45
+    const top = topBar.current?.offsetHeight ?? 0
     setBars((b) => (b.top === top ? b : { ...b, top }))
   })
 
-  const sidebarVisible = TAB_MODE && vw >= SIDEBAR_MIN_VIEWPORT && prefs.sidebar && view.kind === 'ready'
+  const sidebarVisible = TAB_MODE && vw >= (EMBED ? SIDEBAR_MIN_EMBED : SIDEBAR_MIN_VIEWPORT) && prefs.sidebar && view.kind === 'ready'
   /** Scroll the article to a mark and flash it. */
   const flashMark = (id: string) => {
     const r = painted.current.get(id)
@@ -469,7 +461,7 @@ export function Reader() {
   return (
     <div className="reader flex min-h-screen flex-col" data-theme={prefs.theme}>
       {/* Typography toolbar, like Chrome's own reading mode */}
-      <div ref={topBar} className="bar sticky top-0 z-20 flex flex-none items-center gap-1 border-b px-3 py-2 text-[13px]">
+      {!EMBED && <div ref={topBar} className="bar sticky top-0 z-20 flex flex-none items-center gap-1 border-b px-3 py-2 text-[13px]">
         <button className="chip rounded-md px-2 py-1" aria-pressed={prefs.font === 'sans'} onClick={() => updatePrefs({ font: 'sans' })}>无衬线</button>
         <button className="chip rounded-md px-2 py-1" aria-pressed={prefs.font === 'serif'} onClick={() => updatePrefs({ font: 'serif' })} style={{ fontFamily: 'serif' }}>衬线</button>
         <span className="mx-1" />
@@ -494,18 +486,17 @@ export function Reader() {
         <span className="mx-1" />
         {(['light', 'sepia', 'dark'] as Theme[]).map((t) => (
           <button key={t} onClick={() => updatePrefs({ theme: t })} aria-pressed={prefs.theme === t}
-            title={{ light: '浅色', sepia: '米色', dark: '深色' }[t]}
-            aria-label={{ light: '浅色', sepia: '米色', dark: '深色' }[t]}
+            title={THEMES[t].label} aria-label={THEMES[t].label}
             className="h-6 w-6 rounded-full border-2"
             style={{
-              background: { light: '#ffffff', sepia: '#f4ecd8', dark: '#1e1f22' }[t],
+              background: THEMES[t].swatch,
               borderColor: prefs.theme === t ? '#2563eb' : '#c7c7cc',
             }} />
         ))}
         <span className="mx-1" />
         <button onClick={openOptions} className="chip rounded-lg px-2 py-1 text-[15px] leading-none" title="设置" aria-label="设置">⚙</button>
         <button onClick={openManager} className="chip rounded-lg px-2.5 py-1 text-[13px]">管理</button>
-      </div>
+      </div>}
 
       <div className="flex flex-1 items-start">
       <div className="min-w-0 flex-1 px-5 py-6">

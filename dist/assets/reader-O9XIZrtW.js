@@ -1,5 +1,5 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
-import { N as NOTE_MAX, e as editHighlights, L as LOCAL_HL_PREFIX } from "./sync-Dtn4N5-B.js";
+import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, L as LOCAL_HL_PREFIX, s as savePrefs } from "./readerPrefs-PuAB9eOK.js";
 import { M as Markdown, g as getArticle, p as putArticle, a as MARKDOWN_CSS } from "./markdownCss-DpfKa_Aj.js";
 import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-tq7m_Jyb.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-BQfGF-vo.js";
@@ -612,16 +612,8 @@ async function fetchRemoteArticle(url, titleHint) {
   }
 }
 const OPEN_SAVED_KEY = "readerOpenSaved";
-const WIDTHS = {
-  narrow: { label: "窄", max: 640 },
-  medium: { label: "中", max: 800 },
-  wide: { label: "宽", max: 1e3 },
-  full: { label: "全宽", max: "none" }
-};
 const SIDEBAR_MIN_VIEWPORT = 1100;
-const PREFS_KEY = "readerPrefs";
-const DEFAULT_PREFS = { theme: "light", font: "sans", size: 17, width: "medium", sidebar: true };
-const SIZE = { min: 13, max: 26 };
+const SIDEBAR_MIN_EMBED = 900;
 const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
 function sanitize(html) {
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -655,6 +647,7 @@ const PARAM_URL = params.get("url") ?? "";
 const PARAM_TITLE = params.get("title") ?? "";
 const PARAM_HL = params.get("hl") ?? "";
 const TAB_MODE = !!(PARAM_SAVED || PARAM_URL);
+const EMBED = params.get("embed") === "1";
 function Reader() {
   const [prefs, setPrefs] = reactExports.useState(DEFAULT_PREFS);
   const [view, setView] = reactExports.useState({ kind: "loading" });
@@ -676,12 +669,13 @@ function Reader() {
   const marksRef = reactExports.useRef(marks);
   marksRef.current = marks;
   reactExports.useEffect(() => {
-    void chrome.storage.local.get(PREFS_KEY).then((d) => d[PREFS_KEY] && setPrefs({ ...DEFAULT_PREFS, ...d[PREFS_KEY] }));
+    void loadPrefs().then(setPrefs);
+    return onPrefsChanged(setPrefs);
   }, []);
   const updatePrefs = (patch) => {
     const next = { ...prefs, ...patch };
     setPrefs(next);
-    void chrome.storage.local.set({ [PREFS_KEY]: next });
+    void savePrefs(next);
   };
   const load = reactExports.useCallback(async (tab) => {
     if (savedRef.current) return;
@@ -993,10 +987,10 @@ function Reader() {
   }, []);
   reactExports.useLayoutEffect(() => {
     var _a;
-    const top = ((_a = topBar.current) == null ? void 0 : _a.offsetHeight) ?? 45;
+    const top = ((_a = topBar.current) == null ? void 0 : _a.offsetHeight) ?? 0;
     setBars((b) => b.top === top ? b : { ...b, top });
   });
-  const sidebarVisible = TAB_MODE && vw >= SIDEBAR_MIN_VIEWPORT && prefs.sidebar && view.kind === "ready";
+  const sidebarVisible = TAB_MODE && vw >= (EMBED ? SIDEBAR_MIN_EMBED : SIDEBAR_MIN_VIEWPORT) && prefs.sidebar && view.kind === "ready";
   const flashMark = (id) => {
     var _a;
     const r = painted.current.get(id);
@@ -1098,7 +1092,7 @@ function Reader() {
   const openOptions = () => chrome.runtime.openOptionsPage();
   const openManager = () => chrome.tabs.create({ url: chrome.runtime.getURL("saved/index.html") });
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "reader flex min-h-screen flex-col", "data-theme": prefs.theme, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: topBar, className: "bar sticky top-0 z-20 flex flex-none items-center gap-1 border-b px-3 py-2 text-[13px]", children: [
+    !EMBED && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: topBar, className: "bar sticky top-0 z-20 flex flex-none items-center gap-1 border-b px-3 py-2 text-[13px]", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-1", "aria-pressed": prefs.font === "sans", onClick: () => updatePrefs({ font: "sans" }), children: "无衬线" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-1", "aria-pressed": prefs.font === "serif", onClick: () => updatePrefs({ font: "serif" }), style: { fontFamily: "serif" }, children: "衬线" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "mx-1" }),
@@ -1136,11 +1130,11 @@ function Reader() {
         {
           onClick: () => updatePrefs({ theme: t }),
           "aria-pressed": prefs.theme === t,
-          title: { light: "浅色", sepia: "米色", dark: "深色" }[t],
-          "aria-label": { light: "浅色", sepia: "米色", dark: "深色" }[t],
+          title: THEMES[t].label,
+          "aria-label": THEMES[t].label,
           className: "h-6 w-6 rounded-full border-2",
           style: {
-            background: { light: "#ffffff", sepia: "#f4ecd8", dark: "#1e1f22" }[t],
+            background: THEMES[t].swatch,
             borderColor: prefs.theme === t ? "#2563eb" : "#c7c7cc"
           }
         },

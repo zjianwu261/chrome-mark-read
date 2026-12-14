@@ -7,6 +7,7 @@ import { putHistory, type HistoryRecord } from '../shared/history'
 import type { DriveState } from '../background/drive'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { deleteArticle, getArticle } from '../shared/idb'
+import { ReaderControls } from './ReaderControls'
 import { LOCAL_HL_PREFIX, editHighlights, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 
 interface PageHighlights { url: string; marks: { id: string; text: string; note?: string; explain?: ExplainEntry[] }[] }
@@ -55,6 +56,8 @@ export function SavedPages() {
   const [drive, setDrive] = useState<DriveState>({ connected: false, status: '未连接' })
   const [highlights, setHighlights] = useState<PageHighlights[]>([])
   const [syncUsed, setSyncUsed] = useState(0)
+  /** What the right-hand reader shows; undefined = the newest saved page. */
+  const [sel, setSel] = useState<{ key: string; src: string }>()
 
   useEffect(() => {
     const load = async () => {
@@ -79,6 +82,7 @@ export function SavedPages() {
   // the sync trashes the Drive file.
   const remove = async (p: SavedPageEntry) => {
     if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return
+    setSel((cur) => (cur?.key === p.id ? undefined : cur))
     await editPages((list) => list.map((x) => x.id === p.id ? { ...x, deleted: true, pending: false, updatedAt: Date.now() } : x))
     await deleteArticle(p.id).catch(() => {})
     void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
@@ -88,13 +92,15 @@ export function SavedPages() {
     if (confirm('删除这个网页上的全部高亮？其他设备上也会一起删除。')) await editHighlights(url, (saved) => { for (const k of Object.keys(saved)) delete saved[k] })
   }
 
-  // Entries open in the reader as a full browser tab. The reader takes the article from the local
+  // Entries open in the embedded reader on the right. The reader takes the article from the local
   // cache, else from Google Drive, and only as a last resort re-extracts the original page.
-  const openReader = async (url: string, title: string, id?: string, hl?: string) => {
+  const readerSrc = (url: string, title: string, id?: string, hl?: string) => {
     const cand = id ?? (pages ?? []).find((p) => p.url === url)?.id
     const q = cand ? `saved=${encodeURIComponent(cand)}` : `url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`
-    void chrome.tabs.create({ url: chrome.runtime.getURL(`reader/index.html?${q}${hl ? `&hl=${encodeURIComponent(hl)}` : ''}`) })
+    return chrome.runtime.getURL(`reader/index.html?${q}&embed=1${hl ? `&hl=${encodeURIComponent(hl)}` : ''}`)
   }
+  const openReader = (url: string, title: string, id?: string, hl?: string) =>
+    setSel({ key: id ?? url, src: readerSrc(url, title, id, hl) })
 
   const q = search.trim().toLowerCase()
   const shown = (pages ?? []).filter((p) =>
@@ -103,143 +109,135 @@ export function SavedPages() {
   const shownHighlights = highlights.filter((h) =>
     !q || (h.url ?? '').toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? '', m.note ?? ''].some((t) => t.toLowerCase().includes(q))))
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
+  const first = pages?.[0]
+  const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : undefined)
   const tabClass = (on: boolean) =>
-    `rounded-lg px-3 py-1.5 text-sm ${on ? 'bg-white font-medium shadow-sm' : 'text-gray-500 hover:text-gray-800'}`
+    `flex-1 rounded-lg px-2 py-1 text-[13px] ${on ? 'bg-white font-medium shadow-sm' : 'text-gray-500 hover:text-gray-800'}`
+
+  const btn = 'rounded-md border border-gray-200 px-2 py-0.5 text-[11px] text-gray-500 hover:bg-gray-50'
+  const delBtn = 'rounded-md border border-gray-200 px-2 py-0.5 text-[11px] text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600'
 
   return (
-    <div className="min-h-screen bg-[#F6F7F9] py-10 text-[#111827]">
-      <div className="mx-auto max-w-[820px] px-4">
-        <div className="mb-6 flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563EB] text-lg font-bold text-white">I</span>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-semibold">已保存的正文</h1>
-            <p className="truncate text-[13px] text-gray-500">
-              共 {pages?.length ?? 0} 篇 · {formatSize(totalSize)}
-            </p>
-            <p className="text-[12px] text-gray-400" title="高亮的精简副本通过 Chrome 登录的 Google 账户同步；需在 Chrome 设置 → 同步 中开启「扩展程序」。">
-              Google 账户同步空间已用 {syncPercent}%（{formatSize(syncUsed)} / 100 KB）
-            </p>
-            <p className="text-[12px] text-gray-400" data-drive-status
-              title={drive.lastError ?? ''}>
-              Google Drive：{drive.status}{drive.lastSync ? ` · 上次同步 ${formatDate(drive.lastSync)}` : ''}{drive.lastError ? ` · ${drive.lastError}` : ''}
-            </p>
+    <div className="flex h-screen overflow-hidden bg-[#F6F7F9] text-[#111827]">
+      {/* Left: list, search, tabs, reading controls, settings */}
+      <aside className="flex w-[360px] flex-none flex-col border-r border-gray-200 bg-[#F6F7F9]">
+        <div className="flex-none px-4 pb-2 pt-4">
+          <div className="mb-3 flex items-center gap-2.5">
+            <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-[#2563EB] text-base font-bold text-white">I</span>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[15px] font-semibold leading-tight">稍后阅读</h1>
+              <p className="truncate text-[11px] text-gray-500" data-drive-status
+                title={[`Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, drive.lastError ?? ''].filter(Boolean).join('\n')}>
+                共 {pages?.length ?? 0} 篇 · {formatSize(totalSize)} · Drive：{drive.status}{drive.lastSync ? ` · ${formatDate(drive.lastSync)}` : ''}
+              </p>
+            </div>
           </div>
-          <button onClick={() => chrome.runtime.openOptionsPage()}
-            className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs hover:bg-gray-50">
-            Google Drive 设置
-          </button>
+
+          <input type="search" placeholder="搜索标题、网址或站点…" value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[13px] outline-none focus:border-[#2563EB]" />
+
+          <div className="flex gap-1 rounded-xl bg-gray-200/70 p-1">
+            <button className={tabClass(tab === 'pages')} onClick={() => setTab('pages')}>正文 {pages?.length ?? 0}</button>
+            <button className={tabClass(tab === 'highlights')} onClick={() => setTab('highlights')}>高亮 {highlights.length}</button>
+            <button className={tabClass(tab === 'history')} onClick={() => setTab('history')}>查询记录</button>
+          </div>
+
+          {notice && (
+            <div className="mt-2 flex items-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <span className="flex-1">{notice}</span>
+              <button onClick={() => setNotice('')} className="px-1">✕</button>
+            </div>
+          )}
         </div>
 
-        <input type="search" placeholder="搜索标题、网址或站点…" value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="mb-3 w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-[#2563EB]" />
-
-        <div className="mb-3 inline-flex gap-1 rounded-xl bg-gray-200/70 p-1">
-          <button className={tabClass(tab === 'pages')} onClick={() => setTab('pages')}>
-            保存的正文 {pages?.length ?? 0}
-          </button>
-          <button className={tabClass(tab === 'highlights')} onClick={() => setTab('highlights')}>
-            高亮 {highlights.length}
-          </button>
-          <button className={tabClass(tab === 'history')} onClick={() => setTab('history')}>
-            查询记录
-          </button>
-        </div>
-
-        {notice && (
-          <div className="mb-3 flex items-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            <span className="flex-1">{notice}</span>
-            <button onClick={() => setNotice('')} className="px-1">✕</button>
-          </div>
-        )}
-
-        {tab === 'history' ? (
-          <HistoryTab q={q} openReader={(u, t) => void openReader(u, t || u)} />
-        ) : tab === 'highlights' ? (
-          shownHighlights.length === 0 ? (
-            <div className="py-20 text-center text-sm text-gray-400">
-              {q ? '没有匹配的结果' : '还没有高亮。在网页上选中文字，点工具栏里的「高亮」。'}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+          {tab === 'history' ? (
+            <HistoryTab q={q} openReader={(u, t) => openReader(u, t || u)} />
+          ) : tab === 'highlights' ? (
+            shownHighlights.length === 0 ? (
+              <div className="py-16 text-center text-[13px] text-gray-400">
+                {q ? '没有匹配的结果' : '还没有高亮。在网页上选中文字，点工具栏里的「高亮」。'}
+              </div>
+            ) : (
+              <ul className="space-y-2">
+                <style>{MARKDOWN_CSS}</style>
+                {shownHighlights.map((h) => (
+                  <li key={h.url} className={`rounded-xl border bg-white p-3 ${current?.key === h.url ? 'border-[#2563EB]' : 'border-gray-200'}`}>
+                    <div className="mb-2 flex items-center gap-1.5">
+                      <button onClick={() => openReader(h.url, h.url)} title={h.url}
+                        className="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[#2563EB] hover:underline">{h.url}</button>
+                      <button onClick={() => clearHighlights(h.url)} className={delBtn}>删除</button>
+                    </div>
+                    <ul className="space-y-1.5">
+                      {h.marks.map((m) => (
+                        <li key={m.id} className="border-l-[3px] border-yellow-300 bg-yellow-50 px-2 py-1 text-[12px] leading-relaxed">
+                          <button className="block text-left hover:text-[#2563EB]" title="在右侧定位到这条高亮"
+                            onClick={() => openReader(h.url, h.url, undefined, m.id)}>{m.text}</button>
+                          {m.note && <div className="mt-1 whitespace-pre-wrap border-t border-yellow-200 pt-1 text-gray-600" data-note>{m.note}</div>}
+                          {m.explain?.map((e, i) => (
+                            <details key={i} className="group mt-1 text-gray-600">
+                              <summary className="cursor-pointer">{e.action}<span className="group-open:hidden"> · {(e.text ?? '').replace(/\s+/g, ' ').slice(0, 30)}…</span> <span className="text-[#2563EB] group-open:hidden">展开</span><span className="hidden text-[#2563EB] group-open:inline">收起</span></summary>
+                              <Markdown text={e.text} />
+                            </details>
+                          ))}
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : pages === null ? (
+            <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>
+          ) : shown.length === 0 ? (
+            <div className="py-16 text-center text-[13px] leading-relaxed text-gray-400">
+              {q ? '没有匹配的结果' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
             </div>
           ) : (
-            <ul className="space-y-2">
-              <style>{MARKDOWN_CSS}</style>
-              {shownHighlights.map((h) => (
-                <li key={h.url} className="rounded-xl border border-gray-200 bg-white p-4">
-                  <div className="mb-2 flex items-center gap-2">
-                    <a href={h.url} target="_blank" rel="noreferrer" title="打开原网页"
-                      className="min-w-0 flex-1 truncate text-sm font-medium text-[#2563EB] hover:underline">{h.url}</a>
-                    <button onClick={() => void openReader(h.url, h.url)}
-                      className="flex-none rounded-lg border border-gray-200 px-2.5 py-1 text-xs hover:bg-gray-50">阅读</button>
-                    <button onClick={() => clearHighlights(h.url)}
-                      className="flex-none rounded-lg border border-gray-200 px-2.5 py-1 text-xs text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600">
-                      删除高亮
-                    </button>
-                  </div>
-                  <ul className="space-y-1.5">
-                    {h.marks.map((m) => (
-                      <li key={m.id} className="border-l-[3px] border-yellow-300 bg-yellow-50 px-2 py-1 text-[13px] leading-relaxed">
-                        <button className="block text-left hover:text-[#2563EB]" title="在阅读模式中定位到这条高亮"
-                          onClick={() => void openReader(h.url, h.url, undefined, m.id)}>{m.text}</button>
-                        {m.note && <div className="mt-1 whitespace-pre-wrap border-t border-yellow-200 pt-1 text-gray-600" data-note>{m.note}</div>}
-                        {m.explain?.map((e, i) => (
-                          <details key={i} open className="group mt-1 text-gray-600">
-                            <summary className="cursor-pointer">{e.action}<span className="group-open:hidden"> · {(e.text ?? '').replace(/\s+/g, ' ').slice(0, 50)}…</span> <span className="text-[#2563EB] group-open:hidden">展开</span><span className="hidden text-[#2563EB] group-open:inline">收起</span></summary>
-                            <Markdown text={e.text} />
-                          </details>
-                        ))}
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-          )
-        ) : pages === null ? (
-          <div className="py-20 text-center text-sm text-gray-400">加载中…</div>
-        ) : shown.length === 0 ? (
-          <div className="py-20 text-center text-sm text-gray-400">
-            {q ? '没有匹配的结果' : '还没有保存任何网页。在网页上点击扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
-          </div>
-        ) : (
-          <ul className="space-y-2">
-            {shown.map((p) => {
-              const onlyElsewhere = !localIds.has(p.id)
-              return (
-                <li key={p.id} className="rounded-xl border border-gray-200 bg-white p-4 hover:border-gray-300" data-page={p.id}>
-                  <div className="flex items-start gap-3">
-                    <div className="min-w-0 flex-1">
-                      <button onClick={() => void openReader(p.url, p.title, p.id)} title="在阅读模式中打开"
-                        className="block max-w-full truncate text-left text-sm font-semibold hover:text-[#2563EB]">
-                        {p.title}
-                      </button>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
-                        {p.siteName && <span>{p.siteName}</span>}
-                        <span>{formatDate(p.savedAt)}</span>
-                        {p.size > 0 && <span>{formatSize(p.size)}</span>}
-                        {p.driveFileId && <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">已上传</span>}
-                        {p.pending && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700" title={p.uploadError}>待上传</span>}
-                        {onlyElsewhere && p.driveFileId && <span className="rounded bg-gray-100 px-1.5 py-0.5">仅其他设备</span>}
-                        {!p.driveFileId && !p.pending && <span className="rounded bg-gray-100 px-1.5 py-0.5" title="Drive 上没有这篇的文件，打开时会重新读取原网页">仅原网页</span>}
-                      </div>
-                      <a href={p.url} target="_blank" rel="noreferrer"
-                        className="mt-1 block truncate text-xs text-[#2563EB] hover:underline">{p.url}</a>
+            <ul className="space-y-1.5">
+              {shown.map((p) => {
+                const onlyElsewhere = !localIds.has(p.id)
+                const active = current?.key === p.id
+                return (
+                  <li key={p.id} data-page={p.id} onClick={() => openReader(p.url, p.title, p.id)}
+                    className={`group cursor-pointer rounded-xl border bg-white px-3 py-2.5 ${active ? 'border-[#2563EB] shadow-sm' : 'border-gray-200 hover:border-gray-300'}`}>
+                    <div className={`line-clamp-2 text-[13px] font-semibold leading-snug ${active ? 'text-[#2563EB]' : ''}`} title={p.title}>{p.title}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500">
+                      {p.siteName && <span className="max-w-[140px] truncate">{p.siteName}</span>}
+                      <span>{formatDate(p.savedAt)}</span>
+                      {p.size > 0 && <span>{formatSize(p.size)}</span>}
+                      {p.driveFileId && <span className="rounded bg-emerald-50 px-1 text-emerald-700">已上传</span>}
+                      {p.pending && <span className="rounded bg-amber-50 px-1 text-amber-700" title={p.uploadError}>待上传</span>}
+                      {onlyElsewhere && p.driveFileId && <span className="rounded bg-gray-100 px-1">仅其他设备</span>}
+                      {!p.driveFileId && !p.pending && <span className="rounded bg-gray-100 px-1" title="Drive 上没有这篇的文件，打开时会重新读取原网页">仅原网页</span>}
                     </div>
-                    <div className="flex flex-none gap-1.5 text-xs">
+                    <div className={`mt-1.5 gap-1.5 ${active ? 'flex' : 'hidden group-hover:flex'}`} onClick={(e) => e.stopPropagation()}>
                       {p.driveFileId && (
-                        <a href={`https://drive.google.com/file/d/${p.driveFileId}/view`} target="_blank" rel="noreferrer"
-                          className="rounded-lg border border-gray-200 px-2.5 py-1.5 hover:bg-gray-50">在 Google Drive 中打开</a>
+                        <a href={`https://drive.google.com/file/d/${p.driveFileId}/view`} target="_blank" rel="noreferrer" className={btn}>在 Drive 中打开</a>
                       )}
-                      <button onClick={() => void remove(p)}
-                        className="rounded-lg border border-gray-200 px-2.5 py-1.5 text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600">删除</button>
+                      <button onClick={() => void remove(p)} className={delBtn}>删除</button>
                     </div>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
 
-      </div>
+        <ReaderControls />
+      </aside>
+
+      {/* Right: the reader itself */}
+      <main className="min-w-0 flex-1 bg-white">
+        {current ? (
+          <iframe key={current.src} src={current.src} title="阅读" className="h-full w-full border-0" />
+        ) : (
+          <div className="flex h-full items-center justify-center text-sm text-gray-400">
+            {pages === null ? '加载中…' : '在左侧选择一篇文章开始阅读'}
+          </div>
+        )}
+      </main>
     </div>
   )
 }

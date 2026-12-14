@@ -36,10 +36,45 @@ async function getSyncedLinks() {
   const all = await chrome.storage.sync.get(null);
   return Object.entries(all).filter(([k]) => k.startsWith(SYNC_LINK_PREFIX)).map(([, v]) => v);
 }
+const WIDTHS = {
+  narrow: { label: "窄", max: 640 },
+  medium: { label: "中", max: 800 },
+  wide: { label: "宽", max: 1e3 },
+  full: { label: "全宽", max: "none" }
+};
+const THEMES = {
+  light: { label: "浅色", swatch: "#ffffff" },
+  sepia: { label: "米色", swatch: "#f4ecd8" },
+  dark: { label: "深色", swatch: "#1e1f22" }
+};
+const PREFS_KEY = "readerPrefs";
+const DEFAULT_PREFS = { theme: "light", font: "sans", size: 17, width: "medium", sidebar: true };
+const SIZE = { min: 13, max: 26 };
+async function loadPrefs() {
+  const d = await chrome.storage.local.get(PREFS_KEY);
+  return { ...DEFAULT_PREFS, ...d[PREFS_KEY] ?? {} };
+}
+function savePrefs(prefs) {
+  return chrome.storage.local.set({ [PREFS_KEY]: prefs });
+}
+function onPrefsChanged(cb) {
+  const listener = (changes, area) => {
+    if (area === "local" && changes[PREFS_KEY]) cb({ ...DEFAULT_PREFS, ...changes[PREFS_KEY].newValue ?? {} });
+  };
+  chrome.storage.onChanged.addListener(listener);
+  return () => chrome.storage.onChanged.removeListener(listener);
+}
 export {
+  DEFAULT_PREFS as D,
   LOCAL_HL_PREFIX as L,
   NOTE_MAX as N,
+  SIZE as S,
+  THEMES as T,
+  WIDTHS as W,
   editHighlights as e,
   getSyncedLinks as g,
+  loadPrefs as l,
+  onPrefsChanged as o,
+  savePrefs as s,
   urlKey as u
 };

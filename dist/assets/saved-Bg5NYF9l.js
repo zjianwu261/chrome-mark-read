@@ -4,7 +4,7 @@ var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "sy
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
 import { g as getArticle, S as SAVED_PAGES_KEY, a as MARKDOWN_CSS, b as softDeleteHistory, c as listHistory, H as HISTORY_REV_KEY, M as Markdown, d as deleteArticle, e as putHistory } from "./markdownCss-DpfKa_Aj.js";
-import { g as getSyncedLinks, u as urlKey, e as editHighlights, L as LOCAL_HL_PREFIX } from "./sync-Dtn4N5-B.js";
+import { g as getSyncedLinks, u as urlKey, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, s as savePrefs, e as editHighlights, L as LOCAL_HL_PREFIX } from "./readerPrefs-PuAB9eOK.js";
 const PAGES_REV_KEY = "pagesRev";
 async function listPages() {
   const stored = (await chrome.storage.local.get(SAVED_PAGES_KEY))[SAVED_PAGES_KEY];
@@ -166,6 +166,76 @@ function HistoryTab({ q, openReader }) {
     ] }, day))
   ] });
 }
+function ReaderControls() {
+  const [prefs, setPrefs] = reactExports.useState(DEFAULT_PREFS);
+  reactExports.useEffect(() => {
+    void loadPrefs().then(setPrefs);
+    return onPrefsChanged(setPrefs);
+  }, []);
+  const update = (patch) => {
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    void savePrefs(next);
+  };
+  const chip = (on) => `border border-gray-200 px-2 py-1 text-[12px] disabled:opacity-40 ${on ? "bg-gray-100 font-medium" : "bg-white hover:bg-gray-50"}`;
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex-none space-y-2 border-t border-gray-200 bg-white px-4 py-3", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "flex", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: `${chip(prefs.font === "sans")} rounded-l-md`, onClick: () => update({ font: "sans" }), children: "无衬线" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: `${chip(prefs.font === "serif")} -ml-px rounded-r-md`, style: { fontFamily: "serif" }, onClick: () => update({ font: "serif" }), children: "衬线" })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: `${chip(false)} w-8 rounded-md`, disabled: prefs.size <= SIZE.min, onClick: () => update({ size: prefs.size - 1 }), title: "缩小", children: "A−" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-6 text-center text-[11px] text-gray-500", children: prefs.size }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: `${chip(false)} w-8 rounded-md`, disabled: prefs.size >= SIZE.max, onClick: () => update({ size: prefs.size + 1 }), title: "放大", children: "A+" })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex", role: "group", "aria-label": "正文宽度", title: "正文宽度", children: Object.keys(WIDTHS).map((w, i, all) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          className: `${chip(prefs.width === w)} ${i === 0 ? "rounded-l-md" : i === all.length - 1 ? "rounded-r-md" : ""} ${i ? "-ml-px" : ""}`,
+          onClick: () => update({ width: w }),
+          children: WIDTHS[w].label
+        },
+        w
+      )) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          className: `${chip(prefs.sidebar)} rounded-md`,
+          title: "显示/隐藏右侧批注栏（窗口足够宽时）",
+          onClick: () => update({ sidebar: !prefs.sidebar }),
+          children: "批注栏"
+        }
+      )
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          onClick: () => chrome.runtime.openOptionsPage(),
+          title: "设置",
+          "aria-label": "设置",
+          className: "rounded-md border border-gray-200 bg-white px-2 py-1 text-[14px] leading-none text-gray-600 hover:bg-gray-50",
+          children: "⚙"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
+      Object.keys(THEMES).map((t) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          onClick: () => update({ theme: t }),
+          title: THEMES[t].label,
+          "aria-label": THEMES[t].label,
+          className: "h-6 w-6 rounded-full border-2",
+          style: { background: THEMES[t].swatch, borderColor: prefs.theme === t ? "#2563eb" : "#c7c7cc" }
+        },
+        t
+      ))
+    ] })
+  ] });
+}
 async function readHighlights() {
   const all = await chrome.storage.local.get(null);
   return Object.entries(all).filter(([k]) => k.startsWith(LOCAL_HL_PREFIX)).map(([k, v]) => ({ url: k.slice(LOCAL_HL_PREFIX.length), marks: Object.entries(v && typeof v === "object" ? v : {}).filter(([, m]) => m && typeof m === "object").map(([id, m]) => ({ id, text: String(m.text ?? ""), note: m.note, explain: Array.isArray(m.explain) ? m.explain.filter((e) => e && typeof e === "object") : void 0 })) })).filter((p) => p.marks.length > 0);
@@ -208,6 +278,7 @@ function SavedPages() {
   const [drive, setDrive] = reactExports.useState({ connected: false, status: "未连接" });
   const [highlights, setHighlights] = reactExports.useState([]);
   const [syncUsed, setSyncUsed] = reactExports.useState(0);
+  const [sel, setSel] = reactExports.useState();
   reactExports.useEffect(() => {
     const load = async () => {
       await migratePages();
@@ -230,6 +301,7 @@ function SavedPages() {
   }, []);
   const remove = async (p) => {
     if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return;
+    setSel((cur) => (cur == null ? void 0 : cur.key) === p.id ? void 0 : cur);
     await editPages((list) => list.map((x) => x.id === p.id ? { ...x, deleted: true, pending: false, updatedAt: Date.now() } : x));
     await deleteArticle(p.id).catch(() => {
     });
@@ -241,203 +313,153 @@ function SavedPages() {
       for (const k of Object.keys(saved)) delete saved[k];
     });
   };
-  const openReader = async (url, title, id, hl) => {
+  const readerSrc = (url, title, id, hl) => {
     var _a;
     const cand = id ?? ((_a = (pages ?? []).find((p) => p.url === url)) == null ? void 0 : _a.id);
     const q2 = cand ? `saved=${encodeURIComponent(cand)}` : `url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`;
-    void chrome.tabs.create({ url: chrome.runtime.getURL(`reader/index.html?${q2}${hl ? `&hl=${encodeURIComponent(hl)}` : ""}`) });
+    return chrome.runtime.getURL(`reader/index.html?${q2}&embed=1${hl ? `&hl=${encodeURIComponent(hl)}` : ""}`);
   };
+  const openReader = (url, title, id, hl) => setSel({ key: id ?? url, src: readerSrc(url, title, id, hl) });
   const q = search.trim().toLowerCase();
   const shown = (pages ?? []).filter((p) => !q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q)));
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0);
   const shownHighlights = highlights.filter((h) => !q || (h.url ?? "").toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? "", m.note ?? ""].some((t) => t.toLowerCase().includes(q))));
   const syncPercent = Math.round(syncUsed / chrome.storage.sync.QUOTA_BYTES * 100);
-  const tabClass = (on) => `rounded-lg px-3 py-1.5 text-sm ${on ? "bg-white font-medium shadow-sm" : "text-gray-500 hover:text-gray-800"}`;
-  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-screen bg-[#F6F7F9] py-10 text-[#111827]", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mx-auto max-w-[820px] px-4", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-6 flex items-center gap-3", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563EB] text-lg font-bold text-white", children: "I" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { className: "text-xl font-semibold", children: "已保存的正文" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "truncate text-[13px] text-gray-500", children: [
-          "共 ",
-          (pages == null ? void 0 : pages.length) ?? 0,
-          " 篇 · ",
-          formatSize(totalSize)
+  const first = pages == null ? void 0 : pages[0];
+  const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : void 0);
+  const tabClass = (on) => `flex-1 rounded-lg px-2 py-1 text-[13px] ${on ? "bg-white font-medium shadow-sm" : "text-gray-500 hover:text-gray-800"}`;
+  const btn = "rounded-md border border-gray-200 px-2 py-0.5 text-[11px] text-gray-500 hover:bg-gray-50";
+  const delBtn = "rounded-md border border-gray-200 px-2 py-0.5 text-[11px] text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600";
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex h-screen overflow-hidden bg-[#F6F7F9] text-[#111827]", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("aside", { className: "flex w-[360px] flex-none flex-col border-r border-gray-200 bg-[#F6F7F9]", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex-none px-4 pb-2 pt-4", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-3 flex items-center gap-2.5", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-[#2563EB] text-base font-bold text-white", children: "I" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { className: "text-[15px] font-semibold leading-tight", children: "稍后阅读" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs(
+              "p",
+              {
+                className: "truncate text-[11px] text-gray-500",
+                "data-drive-status": true,
+                title: [`Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, drive.lastError ?? ""].filter(Boolean).join("\n"),
+                children: [
+                  "共 ",
+                  (pages == null ? void 0 : pages.length) ?? 0,
+                  " 篇 · ",
+                  formatSize(totalSize),
+                  " · Drive：",
+                  drive.status,
+                  drive.lastSync ? ` · ${formatDate(drive.lastSync)}` : ""
+                ]
+              }
+            )
+          ] })
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-[12px] text-gray-400", title: "高亮的精简副本通过 Chrome 登录的 Google 账户同步；需在 Chrome 设置 → 同步 中开启「扩展程序」。", children: [
-          "Google 账户同步空间已用 ",
-          syncPercent,
-          "%（",
-          formatSize(syncUsed),
-          " / 100 KB）"
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs(
-          "p",
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "input",
           {
-            className: "text-[12px] text-gray-400",
-            "data-drive-status": true,
-            title: drive.lastError ?? "",
-            children: [
-              "Google Drive：",
-              drive.status,
-              drive.lastSync ? ` · 上次同步 ${formatDate(drive.lastSync)}` : "",
-              drive.lastError ? ` · ${drive.lastError}` : ""
-            ]
+            type: "search",
+            placeholder: "搜索标题、网址或站点…",
+            value: search,
+            onChange: (e) => setSearch(e.target.value),
+            className: "mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[13px] outline-none focus:border-[#2563EB]"
           }
-        )
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "button",
-        {
-          onClick: () => chrome.runtime.openOptionsPage(),
-          className: "rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs hover:bg-gray-50",
-          children: "Google Drive 设置"
-        }
-      )
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx(
-      "input",
-      {
-        type: "search",
-        placeholder: "搜索标题、网址或站点…",
-        value: search,
-        onChange: (e) => setSearch(e.target.value),
-        className: "mb-3 w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-[#2563EB]"
-      }
-    ),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-3 inline-flex gap-1 rounded-xl bg-gray-200/70 p-1", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tabClass(tab === "pages"), onClick: () => setTab("pages"), children: [
-        "保存的正文 ",
-        (pages == null ? void 0 : pages.length) ?? 0
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tabClass(tab === "highlights"), onClick: () => setTab("highlights"), children: [
-        "高亮 ",
-        highlights.length
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: tabClass(tab === "history"), onClick: () => setTab("history"), children: "查询记录" })
-    ] }),
-    notice && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-3 flex items-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1", children: notice }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => setNotice(""), className: "px-1", children: "✕" })
-    ] }),
-    tab === "history" ? /* @__PURE__ */ jsxRuntimeExports.jsx(HistoryTab, { q, openReader: (u, t) => void openReader(u, t || u) }) : tab === "highlights" ? shownHighlights.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-20 text-center text-sm text-gray-400", children: q ? "没有匹配的结果" : "还没有高亮。在网页上选中文字，点工具栏里的「高亮」。" }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { className: "space-y-2", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: MARKDOWN_CSS }),
-      shownHighlights.map((h) => /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { className: "rounded-xl border border-gray-200 bg-white p-4", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex items-center gap-2", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "a",
-            {
-              href: h.url,
-              target: "_blank",
-              rel: "noreferrer",
-              title: "打开原网页",
-              className: "min-w-0 flex-1 truncate text-sm font-medium text-[#2563EB] hover:underline",
-              children: h.url
-            }
-          ),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "button",
-            {
-              onClick: () => void openReader(h.url, h.url),
-              className: "flex-none rounded-lg border border-gray-200 px-2.5 py-1 text-xs hover:bg-gray-50",
-              children: "阅读"
-            }
-          ),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "button",
-            {
-              onClick: () => clearHighlights(h.url),
-              className: "flex-none rounded-lg border border-gray-200 px-2.5 py-1 text-xs text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600",
-              children: "删除高亮"
-            }
-          )
+        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex gap-1 rounded-xl bg-gray-200/70 p-1", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tabClass(tab === "pages"), onClick: () => setTab("pages"), children: [
+            "正文 ",
+            (pages == null ? void 0 : pages.length) ?? 0
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tabClass(tab === "highlights"), onClick: () => setTab("highlights"), children: [
+            "高亮 ",
+            highlights.length
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: tabClass(tab === "history"), onClick: () => setTab("history"), children: "查询记录" })
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: h.marks.map((m) => {
-          var _a;
-          return /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { className: "border-l-[3px] border-yellow-300 bg-yellow-50 px-2 py-1 text-[13px] leading-relaxed", children: [
+        notice && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-2 flex items-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1", children: notice }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => setNotice(""), className: "px-1", children: "✕" })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 flex-1 overflow-y-auto px-4 pb-3", children: tab === "history" ? /* @__PURE__ */ jsxRuntimeExports.jsx(HistoryTab, { q, openReader: (u, t) => openReader(u, t || u) }) : tab === "highlights" ? shownHighlights.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: q ? "没有匹配的结果" : "还没有高亮。在网页上选中文字，点工具栏里的「高亮」。" }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { className: "space-y-2", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: MARKDOWN_CSS }),
+        shownHighlights.map((h) => /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { className: `rounded-xl border bg-white p-3 ${(current == null ? void 0 : current.key) === h.url ? "border-[#2563EB]" : "border-gray-200"}`, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex items-center gap-1.5", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx(
               "button",
               {
-                className: "block text-left hover:text-[#2563EB]",
-                title: "在阅读模式中定位到这条高亮",
-                onClick: () => void openReader(h.url, h.url, void 0, m.id),
-                children: m.text
+                onClick: () => openReader(h.url, h.url),
+                title: h.url,
+                className: "min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[#2563EB] hover:underline",
+                children: h.url
               }
             ),
-            m.note && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-1 whitespace-pre-wrap border-t border-yellow-200 pt-1 text-gray-600", "data-note": true, children: m.note }),
-            (_a = m.explain) == null ? void 0 : _a.map((e, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { open: true, className: "group mt-1 text-gray-600", children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsxs("summary", { className: "cursor-pointer", children: [
-                e.action,
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "group-open:hidden", children: [
-                  " · ",
-                  (e.text ?? "").replace(/\s+/g, " ").slice(0, 50),
-                  "…"
-                ] }),
-                " ",
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[#2563EB] group-open:hidden", children: "展开" }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "hidden text-[#2563EB] group-open:inline", children: "收起" })
-              ] }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx(Markdown, { text: e.text })
-            ] }, i))
-          ] }, m.id);
-        }) })
-      ] }, h.url))
-    ] }) : pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-20 text-center text-sm text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-20 text-center text-sm text-gray-400", children: q ? "没有匹配的结果" : "还没有保存任何网页。在网页上点击扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-2", children: shown.map((p) => {
-      const onlyElsewhere = !localIds.has(p.id);
-      return /* @__PURE__ */ jsxRuntimeExports.jsx("li", { className: "rounded-xl border border-gray-200 bg-white p-4 hover:border-gray-300", "data-page": p.id, children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-start gap-3", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "button",
-            {
-              onClick: () => void openReader(p.url, p.title, p.id),
-              title: "在阅读模式中打开",
-              className: "block max-w-full truncate text-left text-sm font-semibold hover:text-[#2563EB]",
-              children: p.title
-            }
-          ),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500", children: [
-            p.siteName && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: p.siteName }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatDate(p.savedAt) }),
-            p.size > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatSize(p.size) }),
-            p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700", children: "已上传" }),
-            p.pending && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-amber-50 px-1.5 py-0.5 text-amber-700", title: p.uploadError, children: "待上传" }),
-            onlyElsewhere && p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1.5 py-0.5", children: "仅其他设备" }),
-            !p.driveFileId && !p.pending && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1.5 py-0.5", title: "Drive 上没有这篇的文件，打开时会重新读取原网页", children: "仅原网页" })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => clearHighlights(h.url), className: delBtn, children: "删除" })
           ] }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "a",
-            {
-              href: p.url,
-              target: "_blank",
-              rel: "noreferrer",
-              className: "mt-1 block truncate text-xs text-[#2563EB] hover:underline",
-              children: p.url
-            }
-          )
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-none gap-1.5 text-xs", children: [
-          p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "a",
-            {
-              href: `https://drive.google.com/file/d/${p.driveFileId}/view`,
-              target: "_blank",
-              rel: "noreferrer",
-              className: "rounded-lg border border-gray-200 px-2.5 py-1.5 hover:bg-gray-50",
-              children: "在 Google Drive 中打开"
-            }
-          ),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "button",
-            {
-              onClick: () => void remove(p),
-              className: "rounded-lg border border-gray-200 px-2.5 py-1.5 text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600",
-              children: "删除"
-            }
-          )
-        ] })
-      ] }) }, p.id);
-    }) })
-  ] }) });
+          /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: h.marks.map((m) => {
+            var _a;
+            return /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { className: "border-l-[3px] border-yellow-300 bg-yellow-50 px-2 py-1 text-[12px] leading-relaxed", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "button",
+                {
+                  className: "block text-left hover:text-[#2563EB]",
+                  title: "在右侧定位到这条高亮",
+                  onClick: () => openReader(h.url, h.url, void 0, m.id),
+                  children: m.text
+                }
+              ),
+              m.note && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-1 whitespace-pre-wrap border-t border-yellow-200 pt-1 text-gray-600", "data-note": true, children: m.note }),
+              (_a = m.explain) == null ? void 0 : _a.map((e, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { className: "group mt-1 text-gray-600", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("summary", { className: "cursor-pointer", children: [
+                  e.action,
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "group-open:hidden", children: [
+                    " · ",
+                    (e.text ?? "").replace(/\s+/g, " ").slice(0, 30),
+                    "…"
+                  ] }),
+                  " ",
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[#2563EB] group-open:hidden", children: "展开" }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "hidden text-[#2563EB] group-open:inline", children: "收起" })
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx(Markdown, { text: e.text })
+              ] }, i))
+            ] }, m.id);
+          }) })
+        ] }, h.url))
+      ] }) : pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: shown.map((p) => {
+        const onlyElsewhere = !localIds.has(p.id);
+        const active = (current == null ? void 0 : current.key) === p.id;
+        return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "li",
+          {
+            "data-page": p.id,
+            onClick: () => openReader(p.url, p.title, p.id),
+            className: `group cursor-pointer rounded-xl border bg-white px-3 py-2.5 ${active ? "border-[#2563EB] shadow-sm" : "border-gray-200 hover:border-gray-300"}`,
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: `line-clamp-2 text-[13px] font-semibold leading-snug ${active ? "text-[#2563EB]" : ""}`, title: p.title, children: p.title }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500", children: [
+                p.siteName && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "max-w-[140px] truncate", children: p.siteName }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatDate(p.savedAt) }),
+                p.size > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatSize(p.size) }),
+                p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-emerald-50 px-1 text-emerald-700", children: "已上传" }),
+                p.pending && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-amber-50 px-1 text-amber-700", title: p.uploadError, children: "待上传" }),
+                onlyElsewhere && p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", children: "仅其他设备" }),
+                !p.driveFileId && !p.pending && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", title: "Drive 上没有这篇的文件，打开时会重新读取原网页", children: "仅原网页" })
+              ] }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: `mt-1.5 gap-1.5 ${active ? "flex" : "hidden group-hover:flex"}`, onClick: (e) => e.stopPropagation(), children: [
+                p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("a", { href: `https://drive.google.com/file/d/${p.driveFileId}/view`, target: "_blank", rel: "noreferrer", className: btn, children: "在 Drive 中打开" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => void remove(p), className: delBtn, children: "删除" })
+              ] })
+            ]
+          },
+          p.id
+        );
+      }) }) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(ReaderControls, {})
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("main", { className: "min-w-0 flex-1 bg-white", children: current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" }) })
+  ] });
 }
 class Guard extends reactExports.Component {
   constructor() {
