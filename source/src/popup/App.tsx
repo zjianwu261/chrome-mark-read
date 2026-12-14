@@ -19,7 +19,7 @@ export function App() {
     }
   }
 
-  const openSettings = () => { chrome.runtime.openOptionsPage(); window.close() }
+  const openSettings = () => { void chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS' }).finally(() => window.close()) }
   const openReadLater = () => { void chrome.tabs.create({ url: chrome.runtime.getURL('saved/index.html') }); window.close() }
 
   const savePage = async () => {

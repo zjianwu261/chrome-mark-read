@@ -66,6 +66,13 @@ export function SavedPages() {
   /** What the right-hand reader shows; undefined = the newest saved page. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
   const [importing, setImporting] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  useEffect(() => {
+    if (!settingsOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSettingsOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [settingsOpen])
   const [connecting, setConnecting] = useState(false)
   const connectDrive = async () => {
     setConnecting(true)
@@ -279,8 +286,18 @@ export function SavedPages() {
           </>)}
         </div>
 
-        <ReaderControls />
+        <ReaderControls onOpenSettings={() => setSettingsOpen(true)} />
       </aside>
+      )}
+
+      {settingsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6" onClick={() => setSettingsOpen(false)}>
+          <div className="relative h-full max-h-[880px] w-[640px] overflow-hidden rounded-2xl bg-[#F6F7F9] shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => setSettingsOpen(false)} aria-label="关闭设置" title="关闭（Esc）"
+              className="absolute right-3 top-3 z-10 rounded-md bg-white/80 px-2 py-1 text-gray-500 shadow-sm hover:text-gray-800">✕</button>
+            <iframe src={chrome.runtime.getURL('options/index.html')} title="设置" className="h-full w-full border-0" />
+          </div>
+        </div>
       )}
 
       {importing && (

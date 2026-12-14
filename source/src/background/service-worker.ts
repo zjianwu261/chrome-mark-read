@@ -2,6 +2,7 @@ import './pdf'
 import { getSettings, saveSettings, DEFAULT_SETTINGS } from '../shared/storage'
 import type { ExplainSelectionRequest, AiChatRequest, AiChatResponse, AiStreamStart, AiStreamEvent, DictionaryRequest, SavePageRequest } from '../shared/messages'
 import { savePage, flashBadge } from './savePage'
+import { openSettingsWindow } from './settingsWindow'
 import { AI_STREAM_PORT } from '../shared/messages'
 import { lookupDictionary } from '../ai/dictionary'
 import { getProvider } from '../ai/provider'
@@ -117,7 +118,7 @@ chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | S
     return true
   }
   if (msg?.type === 'OPEN_OPTIONS') {
-    chrome.runtime.openOptionsPage()
+    void openSettingsWindow()
     return false
   }
   if (msg?.type === 'SAVE_PAGE') {

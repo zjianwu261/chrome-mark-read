@@ -460,7 +460,7 @@ export function Reader() {
     </li>
   )
 
-  const openOptions = () => chrome.runtime.openOptionsPage()
+  const openOptions = () => void chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS' })
   const openManager = () => chrome.tabs.create({ url: chrome.runtime.getURL('saved/index.html') })
 
   return (

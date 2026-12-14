@@ -166,7 +166,7 @@ function HistoryTab({ q, openReader }) {
     ] }, day2))
   ] });
 }
-function ReaderControls() {
+function ReaderControls({ onOpenSettings }) {
   const [prefs, setPrefs] = reactExports.useState(DEFAULT_PREFS);
   reactExports.useEffect(() => {
     void loadPrefs().then(setPrefs);
@@ -214,7 +214,7 @@ function ReaderControls() {
       /* @__PURE__ */ jsxRuntimeExports.jsx(
         "button",
         {
-          onClick: () => chrome.runtime.openOptionsPage(),
+          onClick: onOpenSettings,
           title: "设置",
           "aria-label": "设置",
           className: "rounded-md border border-gray-200 bg-white px-2 py-1 text-[14px] leading-none text-gray-600 hover:bg-gray-50",
@@ -421,6 +421,15 @@ function SavedPages() {
   const [syncUsed, setSyncUsed] = reactExports.useState(0);
   const [sel, setSel] = reactExports.useState();
   const [importing, setImporting] = reactExports.useState(false);
+  const [settingsOpen, setSettingsOpen] = reactExports.useState(false);
+  reactExports.useEffect(() => {
+    if (!settingsOpen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setSettingsOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [settingsOpen]);
   const [connecting, setConnecting] = reactExports.useState(false);
   const connectDrive = async () => {
     setConnecting(true);
@@ -669,8 +678,21 @@ function SavedPages() {
           );
         }) })
       ] }) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx(ReaderControls, {})
+      /* @__PURE__ */ jsxRuntimeExports.jsx(ReaderControls, { onOpenSettings: () => setSettingsOpen(true) })
     ] }),
+    settingsOpen && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6", onClick: () => setSettingsOpen(false), children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "relative h-full max-h-[880px] w-[640px] overflow-hidden rounded-2xl bg-[#F6F7F9] shadow-xl", onClick: (e) => e.stopPropagation(), children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          onClick: () => setSettingsOpen(false),
+          "aria-label": "关闭设置",
+          title: "关闭（Esc）",
+          className: "absolute right-3 top-3 z-10 rounded-md bg-white/80 px-2 py-1 text-gray-500 shadow-sm hover:text-gray-800",
+          children: "✕"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: chrome.runtime.getURL("options/index.html"), title: "设置", className: "h-full w-full border-0" })
+    ] }) }),
     importing && /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingListImport, { savedUrls: new Set((pages ?? []).map((p) => p.url.split("#")[0])), onClose: () => setImporting(false) }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "relative min-w-0 flex-1 bg-white", children: [
       layout.leftHidden && /* @__PURE__ */ jsxRuntimeExports.jsx(

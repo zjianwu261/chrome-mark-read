@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { DEFAULT_PREFS, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 
 /** Reading controls for the embedded reader on the right; prefs go through storage, the reader follows. */
-export function ReaderControls() {
+export function ReaderControls({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS)
 
   useEffect(() => {
@@ -45,7 +45,7 @@ export function ReaderControls() {
       </div>
 
       <div className="flex items-center gap-1.5">
-        <button onClick={() => chrome.runtime.openOptionsPage()} title="设置" aria-label="设置"
+        <button onClick={onOpenSettings} title="设置" aria-label="设置"
           className="rounded-md border border-gray-200 bg-white px-2 py-1 text-[14px] leading-none text-gray-600 hover:bg-gray-50">⚙</button>
         <span className="flex-1" />
         {(Object.keys(THEMES) as Theme[]).map((t) => (

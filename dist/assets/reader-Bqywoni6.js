@@ -1026,7 +1026,7 @@ function Reader() {
       ] }, i))
     ] }, m.id);
   };
-  const openOptions = () => chrome.runtime.openOptionsPage();
+  const openOptions = () => void chrome.runtime.sendMessage({ type: "OPEN_OPTIONS" });
   const openManager = () => chrome.tabs.create({ url: chrome.runtime.getURL("saved/index.html") });
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "reader flex min-h-screen flex-col", "data-theme": prefs.theme, children: [
     !EMBED && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: topBar, className: "bar sticky top-0 z-20 flex flex-none items-center gap-1 border-b px-3 py-2 text-[13px]", children: [
