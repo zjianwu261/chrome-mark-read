@@ -1,5 +1,5 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
-import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, L as LOCAL_HL_PREFIX, s as savePrefs } from "./readerPrefs-PuAB9eOK.js";
+import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, R as ResizeHandle, a as NOTES_WIDTH, s as savePrefs, L as LOCAL_HL_PREFIX } from "./readerPrefs-BTycLN2Y.js";
 import { M as Markdown, g as getArticle, p as putArticle, a as MARKDOWN_CSS } from "./markdownCss-DpfKa_Aj.js";
 import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-tq7m_Jyb.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-BQfGF-vo.js";
@@ -990,7 +990,10 @@ function Reader() {
     const top = ((_a = topBar.current) == null ? void 0 : _a.offsetHeight) ?? 0;
     setBars((b) => b.top === top ? b : { ...b, top });
   });
-  const sidebarVisible = TAB_MODE && vw >= (EMBED ? SIDEBAR_MIN_EMBED : SIDEBAR_MIN_VIEWPORT) && prefs.sidebar && view.kind === "ready";
+  const sidebarFits = TAB_MODE && vw >= (EMBED ? SIDEBAR_MIN_EMBED : SIDEBAR_MIN_VIEWPORT) && view.kind === "ready";
+  const sidebarVisible = sidebarFits && prefs.sidebar;
+  const notesMax = Math.max(NOTES_WIDTH.min, Math.min(NOTES_WIDTH.max, vw - 420));
+  const notesWidth = Math.min(prefs.notesWidth, notesMax);
   const flashMark = (id) => {
     var _a;
     const r = painted.current.get(id);
@@ -1182,16 +1185,59 @@ function Reader() {
       sidebarVisible && /* @__PURE__ */ jsxRuntimeExports.jsxs(
         "aside",
         {
-          className: "reader-notes sticky flex-none overflow-y-auto border-l px-4 py-4",
+          className: "reader-notes sticky flex-none border-l",
           "data-notes": true,
-          style: { top: bars.top, height: `calc(100vh - ${bars.top + bars.bottom}px)`, width: 360, borderColor: "var(--line)", fontSize: 14 },
+          style: { top: bars.top, height: `calc(100vh - ${bars.top + bars.bottom}px)`, width: notesWidth, borderColor: "var(--line)", fontSize: 14 },
           children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { className: "mb-3 text-[15px] font-semibold", children: [
-              "本页高亮与解释（",
-              marks.length,
-              "）"
-            ] }),
-            marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，用工具栏的「高亮」「笔记」或「解释」，会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              ResizeHandle,
+              {
+                edge: "left",
+                width: notesWidth,
+                min: NOTES_WIDTH.min,
+                max: notesMax,
+                defaultWidth: DEFAULT_PREFS.notesWidth,
+                onChange: (w) => setPrefs((p) => ({ ...p, notesWidth: w })),
+                onCommit: (w) => setPrefs((p) => {
+                  const next = { ...p, notesWidth: w };
+                  void savePrefs(next);
+                  return next;
+                })
+              }
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "h-full overflow-y-auto px-4 py-4", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-3 flex items-center gap-2", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { className: "min-w-0 flex-1 text-[15px] font-semibold", children: [
+                  "本页高亮与解释（",
+                  marks.length,
+                  "）"
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    className: "muted flex-none rounded px-1.5 text-[15px] leading-none hover:text-[var(--link)]",
+                    title: "隐藏批注栏",
+                    "aria-label": "隐藏批注栏",
+                    onClick: () => updatePrefs({ sidebar: false }),
+                    children: "»"
+                  }
+                )
+              ] }),
+              marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，用工具栏的「高亮」「笔记」或「解释」，会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
+            ] })
+          ]
+        }
+      ),
+      sidebarFits && !prefs.sidebar && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          className: "chip fixed right-0 z-20 rounded-l-md border-r-0 px-1 py-3 text-[12px] leading-tight shadow-sm",
+          style: { top: "50%", writingMode: "vertical-rl" },
+          title: "显示批注栏",
+          onClick: () => updatePrefs({ sidebar: true }),
+          children: [
+            "« 批注",
+            marks.length ? ` ${marks.length}` : ""
           ]
         }
       )

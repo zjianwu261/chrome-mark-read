@@ -2,7 +2,7 @@
 export type Theme = 'light' | 'sepia' | 'dark'
 export type Font = 'sans' | 'serif'
 export type Width = 'narrow' | 'medium' | 'wide' | 'full'
-export interface Prefs { theme: Theme; font: Font; size: number; width: Width; sidebar: boolean }
+export interface Prefs { theme: Theme; font: Font; size: number; width: Width; sidebar: boolean; notesWidth: number }
 
 /** Article column width in the full-tab reader (the side panel is narrow anyway). */
 export const WIDTHS: Record<Width, { label: string; max: number | 'none' }> = {
@@ -13,7 +13,9 @@ export const THEMES: Record<Theme, { label: string; swatch: string }> = {
 }
 
 export const PREFS_KEY = 'readerPrefs'
-export const DEFAULT_PREFS: Prefs = { theme: 'light', font: 'sans', size: 17, width: 'medium', sidebar: true }
+export const DEFAULT_PREFS: Prefs = { theme: 'light', font: 'sans', size: 17, width: 'medium', sidebar: true, notesWidth: 360 }
+/** Bounds for the draggable annotations column. */
+export const NOTES_WIDTH = { min: 240, max: 640 }
 export const SIZE = { min: 13, max: 26 }
 
 export async function loadPrefs(): Promise<Prefs> {

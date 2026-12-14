@@ -4,7 +4,7 @@ var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "sy
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
 import { g as getArticle, S as SAVED_PAGES_KEY, a as MARKDOWN_CSS, b as softDeleteHistory, c as listHistory, H as HISTORY_REV_KEY, M as Markdown, d as deleteArticle, e as putHistory } from "./markdownCss-DpfKa_Aj.js";
-import { g as getSyncedLinks, u as urlKey, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, s as savePrefs, e as editHighlights, L as LOCAL_HL_PREFIX } from "./readerPrefs-PuAB9eOK.js";
+import { g as getSyncedLinks, u as urlKey, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, s as savePrefs, R as ResizeHandle, e as editHighlights, L as LOCAL_HL_PREFIX } from "./readerPrefs-BTycLN2Y.js";
 const PAGES_REV_KEY = "pagesRev";
 async function listPages() {
   const stored = (await chrome.storage.local.get(SAVED_PAGES_KEY))[SAVED_PAGES_KEY];
@@ -240,6 +240,8 @@ async function readHighlights() {
   const all = await chrome.storage.local.get(null);
   return Object.entries(all).filter(([k]) => k.startsWith(LOCAL_HL_PREFIX)).map(([k, v]) => ({ url: k.slice(LOCAL_HL_PREFIX.length), marks: Object.entries(v && typeof v === "object" ? v : {}).filter(([, m]) => m && typeof m === "object").map(([id, m]) => ({ id, text: String(m.text ?? ""), note: m.note, explain: Array.isArray(m.explain) ? m.explain.filter((e) => e && typeof e === "object") : void 0 })) })).filter((p) => p.marks.length > 0);
 }
+const LAYOUT_KEY = "savedLayout";
+const LEFT = { min: 260, max: 640, def: 360 };
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -279,6 +281,15 @@ function SavedPages() {
   const [highlights, setHighlights] = reactExports.useState([]);
   const [syncUsed, setSyncUsed] = reactExports.useState(0);
   const [sel, setSel] = reactExports.useState();
+  const [layout, setLayout] = reactExports.useState({ left: LEFT.def, leftHidden: false });
+  reactExports.useEffect(() => {
+    void chrome.storage.local.get(LAYOUT_KEY).then((d) => d[LAYOUT_KEY] && setLayout((l) => ({ ...l, ...d[LAYOUT_KEY] })));
+  }, []);
+  const saveLayout = (patch) => setLayout((l) => {
+    const next = { ...l, ...patch };
+    void chrome.storage.local.set({ [LAYOUT_KEY]: next });
+    return next;
+  });
   reactExports.useEffect(() => {
     const load = async () => {
       await migratePages();
@@ -331,7 +342,19 @@ function SavedPages() {
   const btn = "rounded-md border border-gray-200 px-2 py-0.5 text-[11px] text-gray-500 hover:bg-gray-50";
   const delBtn = "rounded-md border border-gray-200 px-2 py-0.5 text-[11px] text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600";
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex h-screen overflow-hidden bg-[#F6F7F9] text-[#111827]", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("aside", { className: "flex w-[360px] flex-none flex-col border-r border-gray-200 bg-[#F6F7F9]", children: [
+    !layout.leftHidden && /* @__PURE__ */ jsxRuntimeExports.jsxs("aside", { className: "relative flex flex-none flex-col border-r border-gray-200 bg-[#F6F7F9]", style: { width: layout.left }, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        ResizeHandle,
+        {
+          edge: "right",
+          width: layout.left,
+          min: LEFT.min,
+          max: LEFT.max,
+          defaultWidth: LEFT.def,
+          onChange: (w) => setLayout((l) => ({ ...l, left: w })),
+          onCommit: (w) => saveLayout({ left: w })
+        }
+      ),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex-none px-4 pb-2 pt-4", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-3 flex items-center gap-2.5", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-[#2563EB] text-base font-bold text-white", children: "I" }),
@@ -354,7 +377,17 @@ function SavedPages() {
                 ]
               }
             )
-          ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
+            {
+              onClick: () => saveLayout({ leftHidden: true }),
+              title: "隐藏左栏",
+              "aria-label": "隐藏左栏",
+              className: "flex-none rounded-md px-1.5 py-0.5 text-[15px] leading-none text-gray-400 hover:bg-gray-200/70 hover:text-gray-700",
+              children: "«"
+            }
+          )
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsx(
           "input",
@@ -458,7 +491,19 @@ function SavedPages() {
       }) }) }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(ReaderControls, {})
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("main", { className: "min-w-0 flex-1 bg-white", children: current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" }) })
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "relative min-w-0 flex-1 bg-white", children: [
+      layout.leftHidden && /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          onClick: () => saveLayout({ leftHidden: false }),
+          title: "显示列表",
+          className: "absolute left-0 top-1/2 z-20 rounded-r-md border border-l-0 border-gray-200 bg-white px-1 py-3 text-[12px] leading-tight text-gray-600 shadow-sm hover:bg-gray-50",
+          style: { writingMode: "vertical-rl" },
+          children: "列表 »"
+        }
+      ),
+      current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" })
+    ] })
   ] });
 }
 class Guard extends reactExports.Component {

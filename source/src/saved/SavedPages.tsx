@@ -8,6 +8,7 @@ import type { DriveState } from '../background/drive'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { deleteArticle, getArticle } from '../shared/idb'
 import { ReaderControls } from './ReaderControls'
+import { ResizeHandle } from '../shared/ResizeHandle'
 import { LOCAL_HL_PREFIX, editHighlights, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 
 interface PageHighlights { url: string; marks: { id: string; text: string; note?: string; explain?: ExplainEntry[] }[] }
@@ -19,6 +20,11 @@ async function readHighlights(): Promise<PageHighlights[]> {
     .map(([k, v]) => ({ url: k.slice(LOCAL_HL_PREFIX.length), marks: Object.entries((v && typeof v === 'object' ? v : {}) as HighlightRecord).filter(([, m]) => m && typeof m === 'object').map(([id, m]) => ({ id, text: String(m.text ?? ''), note: m.note, explain: Array.isArray(m.explain) ? m.explain.filter((e) => e && typeof e === 'object') : undefined })) }))
     .filter((p) => p.marks.length > 0)
 }
+
+/** Left column width / visibility of the 稍后阅读 page, remembered across visits. */
+const LAYOUT_KEY = 'savedLayout'
+const LEFT = { min: 260, max: 640, def: 360 }
+interface Layout { left: number; leftHidden: boolean }
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -58,6 +64,15 @@ export function SavedPages() {
   const [syncUsed, setSyncUsed] = useState(0)
   /** What the right-hand reader shows; undefined = the newest saved page. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
+  const [layout, setLayout] = useState<Layout>({ left: LEFT.def, leftHidden: false })
+  useEffect(() => {
+    void chrome.storage.local.get(LAYOUT_KEY).then((d) => d[LAYOUT_KEY] && setLayout((l) => ({ ...l, ...d[LAYOUT_KEY] })))
+  }, [])
+  const saveLayout = (patch: Partial<Layout>) => setLayout((l) => {
+    const next = { ...l, ...patch }
+    void chrome.storage.local.set({ [LAYOUT_KEY]: next })
+    return next
+  })
 
   useEffect(() => {
     const load = async () => {
@@ -120,7 +135,10 @@ export function SavedPages() {
   return (
     <div className="flex h-screen overflow-hidden bg-[#F6F7F9] text-[#111827]">
       {/* Left: list, search, tabs, reading controls, settings */}
-      <aside className="flex w-[360px] flex-none flex-col border-r border-gray-200 bg-[#F6F7F9]">
+      {!layout.leftHidden && (
+      <aside className="relative flex flex-none flex-col border-r border-gray-200 bg-[#F6F7F9]" style={{ width: layout.left }}>
+        <ResizeHandle edge="right" width={layout.left} min={LEFT.min} max={LEFT.max} defaultWidth={LEFT.def}
+          onChange={(w) => setLayout((l) => ({ ...l, left: w }))} onCommit={(w) => saveLayout({ left: w })} />
         <div className="flex-none px-4 pb-2 pt-4">
           <div className="mb-3 flex items-center gap-2.5">
             <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-[#2563EB] text-base font-bold text-white">I</span>
@@ -131,6 +149,8 @@ export function SavedPages() {
                 共 {pages?.length ?? 0} 篇 · {formatSize(totalSize)} · Drive：{drive.status}{drive.lastSync ? ` · ${formatDate(drive.lastSync)}` : ''}
               </p>
             </div>
+            <button onClick={() => saveLayout({ leftHidden: true })} title="隐藏左栏" aria-label="隐藏左栏"
+              className="flex-none rounded-md px-1.5 py-0.5 text-[15px] leading-none text-gray-400 hover:bg-gray-200/70 hover:text-gray-700">«</button>
           </div>
 
           <input type="search" placeholder="搜索标题、网址或站点…" value={search}
@@ -227,9 +247,15 @@ export function SavedPages() {
 
         <ReaderControls />
       </aside>
+      )}
 
       {/* Right: the reader itself */}
-      <main className="min-w-0 flex-1 bg-white">
+      <main className="relative min-w-0 flex-1 bg-white">
+        {layout.leftHidden && (
+          <button onClick={() => saveLayout({ leftHidden: false })} title="显示列表"
+            className="absolute left-0 top-1/2 z-20 rounded-r-md border border-l-0 border-gray-200 bg-white px-1 py-3 text-[12px] leading-tight text-gray-600 shadow-sm hover:bg-gray-50"
+            style={{ writingMode: 'vertical-rl' }}>列表 »</button>
+        )}
         {current ? (
           <iframe key={current.src} src={current.src} title="阅读" className="h-full w-full border-0" />
         ) : (

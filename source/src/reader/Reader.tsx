@@ -13,7 +13,8 @@ import { Markdown } from '../shared/Markdown'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { fetchRemoteArticle } from './remote'
 import { rangeAtPoint } from '../shared/caret'
-import { DEFAULT_PREFS, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
+import { ResizeHandle } from '../shared/ResizeHandle'
+import { DEFAULT_PREFS, NOTES_WIDTH, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 
 const OPEN_SAVED_KEY = 'readerOpenSaved'
 
@@ -395,7 +396,11 @@ export function Reader() {
     setBars((b) => (b.top === top ? b : { ...b, top }))
   })
 
-  const sidebarVisible = TAB_MODE && vw >= (EMBED ? SIDEBAR_MIN_EMBED : SIDEBAR_MIN_VIEWPORT) && prefs.sidebar && view.kind === 'ready'
+  const sidebarFits = TAB_MODE && vw >= (EMBED ? SIDEBAR_MIN_EMBED : SIDEBAR_MIN_VIEWPORT) && view.kind === 'ready'
+  const sidebarVisible = sidebarFits && prefs.sidebar
+  // Never let the notes column squeeze the article below ~420px.
+  const notesMax = Math.max(NOTES_WIDTH.min, Math.min(NOTES_WIDTH.max, vw - 420))
+  const notesWidth = Math.min(prefs.notesWidth, notesMax)
   /** Scroll the article to a mark and flash it. */
   const flashMark = (id: string) => {
     const r = painted.current.get(id)
@@ -535,13 +540,27 @@ export function Reader() {
         )}
       </div>
       {sidebarVisible && (
-        <aside className="reader-notes sticky flex-none overflow-y-auto border-l px-4 py-4" data-notes
-          style={{ top: bars.top, height: `calc(100vh - ${bars.top + bars.bottom}px)`, width: 360, borderColor: 'var(--line)', fontSize: 14 }}>
-          <h2 className="mb-3 text-[15px] font-semibold">本页高亮与解释（{marks.length}）</h2>
-          {marks.length === 0
-            ? <p className="muted text-[13px] leading-relaxed">在正文里选中文字，用工具栏的「高亮」「笔记」或「解释」，会列在这里。</p>
-            : <ul>{orderedMarks.map((m) => markItem(m, true))}</ul>}
+        <aside className="reader-notes sticky flex-none border-l" data-notes
+          style={{ top: bars.top, height: `calc(100vh - ${bars.top + bars.bottom}px)`, width: notesWidth, borderColor: 'var(--line)', fontSize: 14 }}>
+          <ResizeHandle edge="left" width={notesWidth} min={NOTES_WIDTH.min} max={notesMax} defaultWidth={DEFAULT_PREFS.notesWidth}
+            onChange={(w) => setPrefs((p) => ({ ...p, notesWidth: w }))}
+            onCommit={(w) => setPrefs((p) => { const next = { ...p, notesWidth: w }; void savePrefs(next); return next })} />
+          <div className="h-full overflow-y-auto px-4 py-4">
+            <div className="mb-3 flex items-center gap-2">
+              <h2 className="min-w-0 flex-1 text-[15px] font-semibold">本页高亮与解释（{marks.length}）</h2>
+              <button className="muted flex-none rounded px-1.5 text-[15px] leading-none hover:text-[var(--link)]" title="隐藏批注栏" aria-label="隐藏批注栏"
+                onClick={() => updatePrefs({ sidebar: false })}>»</button>
+            </div>
+            {marks.length === 0
+              ? <p className="muted text-[13px] leading-relaxed">在正文里选中文字，用工具栏的「高亮」「笔记」或「解释」，会列在这里。</p>
+              : <ul>{orderedMarks.map((m) => markItem(m, true))}</ul>}
+          </div>
         </aside>
+      )}
+      {sidebarFits && !prefs.sidebar && (
+        <button className="chip fixed right-0 z-20 rounded-l-md border-r-0 px-1 py-3 text-[12px] leading-tight shadow-sm"
+          style={{ top: '50%', writingMode: 'vertical-rl' }} title="显示批注栏"
+          onClick={() => updatePrefs({ sidebar: true })}>« 批注{marks.length ? ` ${marks.length}` : ''}</button>
       )}
       </div>
 
