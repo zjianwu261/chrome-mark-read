@@ -9,6 +9,7 @@ import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { deleteArticle, getArticle, putArticle } from '../shared/idb'
 import { ReaderControls } from './ReaderControls'
 import { ReadingListImport } from './ReadingListImport'
+import { useImportJobs } from './useImportJobs'
 import { ALL, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
 import { getFolders, moveToFolder } from '../shared/folders'
 import { ResizeHandle } from '../shared/ResizeHandle'
@@ -69,6 +70,7 @@ export function SavedPages() {
   /** What the right-hand reader shows; undefined = the newest saved page. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
   const [importing, setImporting] = useState(false)
+  const importJobs = useImportJobs()
   const [settingsOpen, setSettingsOpen] = useState(false)
   useEffect(() => {
     if (!settingsOpen) return
@@ -298,6 +300,25 @@ export function SavedPages() {
               onChange={(e) => { if (e.target.files?.length) void importPdfs(e.target.files); e.target.value = '' }} />
           </div>
           {pdfBusy && <p className="mb-2 truncate text-[11px] text-[#2563EB]">{pdfBusy}</p>}
+          {(() => {
+            const left = importJobs.filter((j) => j.state === 'waiting' || j.state === 'working').length
+            const done = importJobs.filter((j) => j.state === 'done').length
+            const failed = importJobs.filter((j) => j.state === 'failed').length
+            if (!left && !failed) return null
+            return (
+              <div className="mb-2 flex items-center gap-2 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[11px] text-[#2563EB]" data-rl-progress>
+                <span className="min-w-0 flex-1 truncate">
+                  {left ? `阅读清单后台导入中：${done}/${done + left + failed}` : `阅读清单导入完成：${done} 篇成功`}
+                  {failed ? <span className="text-red-600">，{failed} 篇失败</span> : null}
+                </span>
+                <button className="flex-none underline" onClick={() => setImporting(true)}>查看</button>
+                {!left && (
+                  <button className="flex-none text-gray-400 hover:text-gray-700" title="清除导入记录" aria-label="清除导入记录"
+                    onClick={() => void chrome.runtime.sendMessage({ type: 'RL_IMPORT_CLEAR' })}>✕</button>
+                )}
+              </div>
+            )
+          })()}
           {pages !== null && pages.length > 0 && (
             <FolderBar folders={folders} counts={folderCounts} total={pages.length} selected={activeFolder}
               onSelect={(f) => saveLayout({ folder: f })} />

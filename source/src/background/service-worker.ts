@@ -4,6 +4,7 @@ import type { ExplainSelectionRequest, AiChatRequest, AiChatResponse, AiStreamSt
 import { savePage, flashBadge } from './savePage'
 import { openSettingsWindow } from './settingsWindow'
 import { ankiAdd, ankiFields, ankiTest } from './anki'
+import { clearImport, enqueueImport, runImport } from './readingListImport'
 import type { AnkiAddRequest } from '../shared/messages'
 import { AI_STREAM_PORT } from '../shared/messages'
 import { lookupDictionary } from '../ai/dictionary'
@@ -19,6 +20,8 @@ const SAVE_PAGE_MENU_ID = 'save-page'
 const READER_MENU_ID = 'open-reader'
 
 startHighlightSync()
+// Resume a Reading List import that was cut off by a service-worker restart.
+void runImport()
 // The toolbar icon shows the popup; never open the side panel on icon click
 // (this setting persists, so reset it explicitly for older installs).
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {})
@@ -103,9 +106,17 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 })
 
-chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | SavePageRequest | { type: 'OPEN_OPTIONS' } | AnkiAddRequest | { type: 'ANKI_TEST' } | { type: 'ANKI_FIELDS'; model: string } | { type: 'HISTORY_ADD'; input: HistoryInput; force?: boolean } | { type: 'PAGE_DOWNLOAD'; id: string } | { type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW' | 'DRIVE_STATE' }, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | SavePageRequest | { type: 'OPEN_OPTIONS' } | AnkiAddRequest | { type: 'ANKI_TEST' } | { type: 'ANKI_FIELDS'; model: string } | { type: 'RL_IMPORT'; items: { url: string; title: string }[] } | { type: 'RL_IMPORT_CLEAR' } | { type: 'HISTORY_ADD'; input: HistoryInput; force?: boolean } | { type: 'PAGE_DOWNLOAD'; id: string } | { type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW' | 'DRIVE_STATE' }, _sender, sendResponse) => {
   if (msg?.type === 'ANKI_ADD') {
     ankiAdd(msg).then(sendResponse)
+    return true
+  }
+  if (msg?.type === 'RL_IMPORT') {
+    enqueueImport(msg.items).then(() => sendResponse({ ok: true }), (e) => sendResponse({ ok: false, error: String(e) }))
+    return true
+  }
+  if (msg?.type === 'RL_IMPORT_CLEAR') {
+    clearImport().then(() => sendResponse({ ok: true }))
     return true
   }
   if (msg?.type === 'ANKI_FIELDS') {

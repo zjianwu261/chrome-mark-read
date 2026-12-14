@@ -4,7 +4,7 @@ var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "sy
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
 import { g as getArticle, S as SAVED_PAGES_KEY, a as MARKDOWN_CSS, b as softDeleteHistory, c as listHistory, H as HISTORY_REV_KEY, M as Markdown, p as putArticle, d as deleteArticle, e as putHistory } from "./markdownCss-DpfKa_Aj.js";
-import { g as getSyncedLinks, u as urlKey, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, s as savePrefs, f as fetchRemoteArticle, R as ResizeHandle, e as editHighlights, L as LOCAL_HL_PREFIX } from "./readerPrefs-DBxZviuE.js";
+import { g as getSyncedLinks, u as urlKey, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, s as savePrefs, R as ResizeHandle, e as editHighlights, L as LOCAL_HL_PREFIX } from "./readerPrefs-BTycLN2Y.js";
 const PAGES_REV_KEY = "pagesRev";
 async function listPages() {
   const stored = (await chrome.storage.local.get(SAVED_PAGES_KEY))[SAVED_PAGES_KEY];
@@ -242,10 +242,19 @@ async function listReadingList() {
   if (!rl) throw new Error("这个版本的 Chrome 不支持读取阅读清单（需要 Chrome 120 或更新版本）。");
   return (await rl.query({})).sort((a, b) => b.creationTime - a.creationTime);
 }
-async function markRead(url) {
-  var _a;
-  await ((_a = api()) == null ? void 0 : _a.updateEntry({ url, hasBeenRead: true }).catch(() => {
-  }));
+const RL_IMPORT_KEY = "readingListImport";
+function useImportJobs() {
+  const [jobs, setJobs] = reactExports.useState([]);
+  reactExports.useEffect(() => {
+    const show = (v) => setJobs(Array.isArray(v) ? v : []);
+    void chrome.storage.local.get(RL_IMPORT_KEY).then((d) => show(d[RL_IMPORT_KEY]));
+    const listener = (c, area) => {
+      if (area === "local" && c[RL_IMPORT_KEY]) show(c[RL_IMPORT_KEY].newValue);
+    };
+    chrome.storage.onChanged.addListener(listener);
+    return () => chrome.storage.onChanged.removeListener(listener);
+  }, []);
+  return jobs;
 }
 const norm = (url) => url.split("#")[0];
 const host = (url) => {
@@ -260,16 +269,22 @@ function ReadingListImport({ savedUrls, onClose }) {
   const [entries, setEntries] = reactExports.useState(null);
   const [error, setError] = reactExports.useState("");
   const [picked, setPicked] = reactExports.useState(/* @__PURE__ */ new Set());
-  const [state, setState] = reactExports.useState({});
-  const [running, setRunning] = reactExports.useState(false);
+  const jobs = useImportJobs();
+  const jobOf = (url) => jobs.find((j) => j.url === url);
+  const queued = (url) => {
+    var _a;
+    const s = (_a = jobOf(url)) == null ? void 0 : _a.state;
+    return s === "waiting" || s === "working";
+  };
+  const running = jobs.some((j) => j.state === "waiting" || j.state === "working");
   reactExports.useEffect(() => {
     listReadingList().then(setEntries, (e) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
   const isSaved = (e) => {
     var _a;
-    return savedUrls.has(norm(e.url)) || ((_a = state[e.url]) == null ? void 0 : _a.kind) === "done";
+    return savedUrls.has(norm(e.url)) || ((_a = jobOf(e.url)) == null ? void 0 : _a.state) === "done";
   };
-  const selectable = (entries ?? []).filter((e) => !isSaved(e));
+  const selectable = (entries ?? []).filter((e) => !isSaved(e) && !queued(e.url));
   const toggle = (url) => setPicked((s) => {
     const n = new Set(s);
     if (n.has(url)) n.delete(url);
@@ -277,41 +292,20 @@ function ReadingListImport({ savedUrls, onClose }) {
     return n;
   });
   const allPicked = selectable.length > 0 && selectable.every((e) => picked.has(e.url));
-  const run = async () => {
-    const todo = (entries ?? []).filter((e) => picked.has(e.url) && !isSaved(e));
+  const start = async () => {
+    const todo = (entries ?? []).filter((e) => picked.has(e.url) && !isSaved(e) && !queued(e.url));
     if (!todo.length) return;
-    setRunning(true);
-    setState((s) => ({ ...s, ...Object.fromEntries(todo.map((e) => [e.url, { kind: "waiting" }])) }));
-    for (const e of todo) {
-      setState((s) => ({ ...s, [e.url]: { kind: "working" } }));
-      try {
-        const a = await fetchRemoteArticle(e.url, e.title);
-        const res = await chrome.runtime.sendMessage({
-          type: "SAVE_PAGE",
-          article: { title: a.title, content: a.content, byline: a.byline, siteName: a.siteName, url: a.url }
-        });
-        if (!(res == null ? void 0 : res.ok)) throw new Error((res == null ? void 0 : res.error) || "保存失败");
-        await markRead(e.url);
-        setState((s) => ({ ...s, [e.url]: { kind: "done" } }));
-        setPicked((p) => {
-          const n = new Set(p);
-          n.delete(e.url);
-          return n;
-        });
-      } catch (err) {
-        setState((s) => ({ ...s, [e.url]: { kind: "failed", error: err instanceof Error ? err.message : String(err) } }));
-      }
-    }
-    setRunning(false);
+    await chrome.runtime.sendMessage({ type: "RL_IMPORT", items: todo.map((e) => ({ url: e.url, title: e.title })) });
+    setPicked(/* @__PURE__ */ new Set());
   };
   const count = selectable.filter((e) => picked.has(e.url)).length;
-  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6", onClick: () => !running && onClose(), children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex max-h-full w-[560px] flex-col rounded-2xl bg-white shadow-xl", onClick: (e) => e.stopPropagation(), children: [
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6", onClick: onClose, children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex max-h-full w-[560px] flex-col rounded-2xl bg-white shadow-xl", onClick: (e) => e.stopPropagation(), children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 border-b border-gray-100 px-5 py-3", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "text-[15px] font-semibold", children: "从 Chrome 阅读清单导入" }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[12px] text-gray-500", children: "在手机 Chrome 里点 ⋮ →「添加到阅读清单」，同步到这台电脑后会出现在这里。" })
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: onClose, disabled: running, className: "rounded-md px-2 py-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40", "aria-label": "关闭", children: "✕" })
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: onClose, className: "rounded-md px-2 py-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700", "aria-label": "关闭", children: "✕" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-[160px] flex-1 overflow-y-auto px-2 py-2", children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "px-3 py-10 text-center text-[13px] text-red-600", children: error }) : entries === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-10 text-center text-[13px] text-gray-400", children: "读取中…" }) : entries.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "px-3 py-10 text-center text-[13px] leading-relaxed text-gray-400", children: [
       "阅读清单是空的。",
@@ -319,15 +313,15 @@ function ReadingListImport({ savedUrls, onClose }) {
       "确认手机和电脑的 Chrome 登录了同一个 Google 账户，并开启了同步。"
     ] }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: entries.map((e) => {
       const saved = isSaved(e);
-      const st = state[e.url];
+      const st = jobOf(e.url);
       return /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: `flex items-start gap-2.5 rounded-lg px-3 py-2 ${saved ? "opacity-55" : "cursor-pointer hover:bg-gray-50"}`, children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx(
           "input",
           {
             type: "checkbox",
             className: "mt-0.5",
-            disabled: saved || running,
-            checked: saved || picked.has(e.url),
+            disabled: saved || queued(e.url),
+            checked: saved || queued(e.url) || picked.has(e.url),
             onChange: () => toggle(e.url)
           }
         ),
@@ -338,11 +332,12 @@ function ReadingListImport({ savedUrls, onClose }) {
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: day(e.creationTime) }),
             e.hasBeenRead && !saved && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", children: "已读" }),
             saved && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-emerald-50 px-1 text-emerald-700", children: "已保存" }),
-            (st == null ? void 0 : st.kind) === "waiting" && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-gray-400", children: "等待中" }),
-            (st == null ? void 0 : st.kind) === "working" && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[#2563EB]", children: "提取中…" }),
-            (st == null ? void 0 : st.kind) === "failed" && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-red-600", title: st.error, children: [
+            (st == null ? void 0 : st.state) === "waiting" && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-gray-400", children: "排队中" }),
+            (st == null ? void 0 : st.state) === "working" && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[#2563EB]", children: "提取中…" }),
+            (st == null ? void 0 : st.state) === "failed" && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-red-600", title: st.error, children: [
               "失败：",
-              st.error
+              st.error,
+              "（可再勾选重试）"
             ] })
           ] })
         ] })
@@ -354,7 +349,7 @@ function ReadingListImport({ savedUrls, onClose }) {
           "input",
           {
             type: "checkbox",
-            disabled: !selectable.length || running,
+            disabled: !selectable.length,
             checked: allPicked,
             onChange: () => setPicked(allPicked ? /* @__PURE__ */ new Set() : new Set(selectable.map((e) => e.url)))
           }
@@ -362,14 +357,14 @@ function ReadingListImport({ savedUrls, onClose }) {
         "全选未保存的"
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[11px] text-gray-400", children: "保存后会在阅读清单里标为已读" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[11px] text-gray-400", children: running ? "后台导入中，可以关闭这个窗口" : "在后台导入，可随时关闭窗口；保存后标为已读" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(
         "button",
         {
-          onClick: () => void run(),
-          disabled: !count || running,
+          onClick: () => void start(),
+          disabled: !count,
           className: "rounded-lg bg-[#2563EB] px-3 py-1.5 text-[13px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-50",
-          children: running ? "保存中…" : `保存选中${count ? `（${count}）` : ""}`
+          children: `导入选中${count ? `（${count}）` : ""}`
         }
       )
     ] })
@@ -582,6 +577,7 @@ function SavedPages() {
   const [folderList, setFolderList] = reactExports.useState([]);
   const [sel, setSel] = reactExports.useState();
   const [importing, setImporting] = reactExports.useState(false);
+  const importJobs = useImportJobs();
   const [settingsOpen, setSettingsOpen] = reactExports.useState(false);
   reactExports.useEffect(() => {
     if (!settingsOpen) return;
@@ -892,6 +888,33 @@ function SavedPages() {
               )
             ] }),
             pdfBusy && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mb-2 truncate text-[11px] text-[#2563EB]", children: pdfBusy }),
+            (() => {
+              const left = importJobs.filter((j) => j.state === "waiting" || j.state === "working").length;
+              const done = importJobs.filter((j) => j.state === "done").length;
+              const failed = importJobs.filter((j) => j.state === "failed").length;
+              if (!left && !failed) return null;
+              return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex items-center gap-2 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[11px] text-[#2563EB]", "data-rl-progress": true, children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "min-w-0 flex-1 truncate", children: [
+                  left ? `阅读清单后台导入中：${done}/${done + left + failed}` : `阅读清单导入完成：${done} 篇成功`,
+                  failed ? /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-red-600", children: [
+                    "，",
+                    failed,
+                    " 篇失败"
+                  ] }) : null
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "flex-none underline", onClick: () => setImporting(true), children: "查看" }),
+                !left && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    className: "flex-none text-gray-400 hover:text-gray-700",
+                    title: "清除导入记录",
+                    "aria-label": "清除导入记录",
+                    onClick: () => void chrome.runtime.sendMessage({ type: "RL_IMPORT_CLEAR" }),
+                    children: "✕"
+                  }
+                )
+              ] });
+            })(),
             pages !== null && pages.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
               FolderBar,
               {
