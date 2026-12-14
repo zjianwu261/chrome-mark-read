@@ -355,7 +355,8 @@ export function Reader() {
   sourceRef.current = view.kind === 'ready' ? { url: view.url, title: view.title } : { url: '', title: '' }
   const getMarkAtPoint = useCallback((x: number, y: number) => {
     const hit = rangeAtPoint(painted.current, x, y)
-    return hit ? highlightRef.current(hit[1]) : undefined
+    const act = hit && highlightRef.current(hit[1])
+    return act ? { ...act, range: hit[1] } : undefined
   }, [])
   /** Article text, plus the 高亮与解释 column / list (解释 · 词典 · Anki work there; 高亮 / 笔记 only in the article). */
   const acceptRange = useCallback((range: Range) => {

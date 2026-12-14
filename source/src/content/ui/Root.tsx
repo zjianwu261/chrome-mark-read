@@ -25,6 +25,8 @@ export interface HighlightAction {
   explains?: ExplainEntry[]
   addExplain?: (entry: ExplainEntry) => Promise<void>
   removeExplain?: (index: number) => Promise<void>
+  /** Set on a highlight found under a click: its full range, so the toolbar can attach to it. */
+  range?: Range
 }
 
 declare global {
@@ -229,12 +231,25 @@ export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRang
           return
         }
 
-        // Plain click on a highlight → edit its note.
+        // Plain click on a highlight → the toolbar for that highlight (取消高亮 / 笔记 / 解释 / 词典 / Anki …).
         const hit = !isPdf && !target?.closest?.('a,button,input,textarea,select')
           ? (getMarkAtPoint ?? webInk.current?.at)?.(clientX, clientY) : undefined
         // Clicked elsewhere → put everything away.
         dismiss()
-        if (hit?.setNote) setNoteEdit({ x: pageX - 20, y: pageY + 12, action: hit })
+        if (hit?.range && usableRects(hit.range).length) {
+          const range = hit.range.cloneRange()
+          setSelection({
+            id: ++idRef.current,
+            range,
+            text: range.toString().trim(),
+            context: extractSurroundingContext(range),
+            highlightAction: hit,
+          })
+          setStatus('')
+          setMenuPos(rangeMenuPos(range))
+        } else if (hit?.setNote) {
+          setNoteEdit({ x: pageX - 20, y: pageY + 12, action: hit })
+        }
       }, 0)
     }
 

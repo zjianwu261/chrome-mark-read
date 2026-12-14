@@ -282,7 +282,8 @@ function webHighlights() {
   };
   const at = (x, y) => {
     const hit = rangeAtPoint(painted, x, y);
-    return hit ? action(hit[1]) : void 0;
+    const act = hit && action(hit[1]);
+    return act ? { ...act, range: hit[1] } : void 0;
   };
   const onMessage = (msg, _sender, respond) => {
     if ((msg == null ? void 0 : msg.type) !== "HIGHLIGHT_TEXT") return;
@@ -469,7 +470,20 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
         }
         const hit = !isPdf && !((_c2 = target == null ? void 0 : target.closest) == null ? void 0 : _c2.call(target, "a,button,input,textarea,select")) ? (_e = getMarkAtPoint ?? ((_d = webInk.current) == null ? void 0 : _d.at)) == null ? void 0 : _e(clientX, clientY) : void 0;
         dismiss();
-        if (hit == null ? void 0 : hit.setNote) setNoteEdit({ x: pageX - 20, y: pageY + 12, action: hit });
+        if ((hit == null ? void 0 : hit.range) && usableRects(hit.range).length) {
+          const range = hit.range.cloneRange();
+          setSelection({
+            id: ++idRef.current,
+            range,
+            text: range.toString().trim(),
+            context: extractSurroundingContext(range),
+            highlightAction: hit
+          });
+          setStatus("");
+          setMenuPos(rangeMenuPos(range));
+        } else if (hit == null ? void 0 : hit.setNote) {
+          setNoteEdit({ x: pageX - 20, y: pageY + 12, action: hit });
+        }
       }, 0);
     };
     document.addEventListener("mouseup", onMouseUp, true);
@@ -919,7 +933,8 @@ function Reader() {
   sourceRef.current = view.kind === "ready" ? { url: view.url, title: view.title } : { url: "", title: "" };
   const getMarkAtPoint = reactExports.useCallback((x, y) => {
     const hit = rangeAtPoint(painted.current, x, y);
-    return hit ? highlightRef.current(hit[1]) : void 0;
+    const act = hit && highlightRef.current(hit[1]);
+    return act ? { ...act, range: hit[1] } : void 0;
   }, []);
   const acceptRange = reactExports.useCallback((range) => {
     var _a;

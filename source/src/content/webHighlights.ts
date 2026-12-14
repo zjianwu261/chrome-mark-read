@@ -121,7 +121,8 @@ export function webHighlights() {
   /** The highlight under a plain click, as an action (edit note / remove). */
   const at = (x: number, y: number) => {
     const hit = rangeAtPoint(painted, x, y)
-    return hit ? action(hit[1]) : undefined
+    const act = hit && action(hit[1])
+    return act ? { ...act, range: hit[1] } : undefined
   }
 
   // The reading-mode side panel asks the page to highlight a passage it shows.
