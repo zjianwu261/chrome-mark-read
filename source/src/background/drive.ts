@@ -259,7 +259,7 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
     for (const r of merged) {
       const cur = byId.get(r.id)
       if (!cur) byId.set(r.id, r)
-      else if (!cur.pending && r.updatedAt >= cur.updatedAt) byId.set(r.id, { ...cur, ...r }) // never overwrite a newer local edit
+      else if (!cur.pending && r.updatedAt >= cur.updatedAt) byId.set(r.id, { ...cur, ...r, folder: r.folder }) // never overwrite a newer local edit; folder: absent in JSON = 未分类
     }
     return [...byId.values()].sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   })

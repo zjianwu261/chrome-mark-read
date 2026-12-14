@@ -375,6 +375,166 @@ function ReadingListImport({ savedUrls, onClose }) {
     ] })
   ] }) });
 }
+const FOLDERS_KEY = "pageFolders";
+const FOLDER_MAX = 40;
+const cleanFolderName = (name) => name.replace(/\s+/g, " ").trim().slice(0, FOLDER_MAX);
+async function getFolders() {
+  const v = (await chrome.storage.sync.get(FOLDERS_KEY))[FOLDERS_KEY];
+  return Array.isArray(v) ? v.filter((x) => typeof x === "string" && !!x) : [];
+}
+async function setFolders(list) {
+  await chrome.storage.sync.set({ [FOLDERS_KEY]: [...new Set(list)] });
+}
+async function createFolder(name) {
+  const n = cleanFolderName(name);
+  if (!n) return;
+  const list = await getFolders();
+  if (!list.includes(n)) await setFolders([...list, n]);
+  return n;
+}
+async function moveToFolder(ids, folder) {
+  const set = new Set(ids);
+  if (folder) await createFolder(folder);
+  await editPages((list) => list.map((p) => set.has(p.id) && (p.folder || void 0) !== folder ? { ...p, folder, updatedAt: Date.now() } : p));
+}
+async function renameFolder(from, to) {
+  const n = cleanFolderName(to);
+  if (!n || n === from) return;
+  const list = await getFolders();
+  await setFolders(list.includes(n) ? list.filter((f) => f !== from) : list.map((f) => f === from ? n : f));
+  await editPages((pages) => pages.map((p) => p.folder === from ? { ...p, folder: n, updatedAt: Date.now() } : p));
+  return n;
+}
+async function deleteFolder(name) {
+  await setFolders((await getFolders()).filter((f) => f !== name));
+  await editPages((pages) => pages.map((p) => p.folder === name ? { ...p, folder: void 0, updatedAt: Date.now() } : p));
+}
+const ALL = "*";
+const UNFILED = "";
+const PAGE_DRAG_TYPE = "application/x-markread-page";
+function FolderBar({ folders, counts, total, selected, onSelect }) {
+  const [creating, setCreating] = reactExports.useState(false);
+  const [renaming, setRenaming] = reactExports.useState(false);
+  const [draft, setDraft] = reactExports.useState("");
+  const [dropOver, setDropOver] = reactExports.useState();
+  const chip = (on, over) => `max-w-full truncate rounded-full border px-2.5 py-0.5 text-[12px] ${over ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : on ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"}`;
+  const dropProps = (target) => target === ALL ? {} : {
+    onDragOver: (e) => {
+      if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setDropOver(target);
+      }
+    },
+    onDragLeave: () => setDropOver((d) => d === target ? void 0 : d),
+    onDrop: (e) => {
+      e.preventDefault();
+      setDropOver(void 0);
+      const id = e.dataTransfer.getData(PAGE_DRAG_TYPE);
+      if (id) void moveToFolder([id], target || void 0);
+    }
+  };
+  const submitCreate = async () => {
+    const name = await createFolder(draft);
+    setCreating(false);
+    setDraft("");
+    if (name) onSelect(name);
+  };
+  const submitRename = async () => {
+    const name = await renameFolder(selected, draft);
+    setRenaming(false);
+    setDraft("");
+    if (name) onSelect(name);
+  };
+  const remove = async () => {
+    const n = counts[selected] ?? 0;
+    if (!confirm(`删除文件夹「${selected}」？${n ? `里面的 ${n} 篇会移到「未分类」，不会被删除。` : ""}`)) return;
+    await deleteFolder(selected);
+    onSelect(ALL);
+  };
+  const input = (onSubmit, onCancel, placeholder) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+    "input",
+    {
+      autoFocus: true,
+      value: draft,
+      maxLength: FOLDER_MAX,
+      placeholder,
+      onChange: (e) => setDraft(e.target.value),
+      onKeyDown: (e) => {
+        if (e.key === "Enter") onSubmit();
+        else if (e.key === "Escape") onCancel();
+      },
+      onBlur: () => draft.trim() ? onSubmit() : onCancel(),
+      className: "w-28 rounded-full border border-[#2563EB] bg-white px-2.5 py-0.5 text-[12px] outline-none"
+    }
+  );
+  const isFolder = selected !== ALL && selected !== UNFILED;
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-1.5", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: chip(selected === ALL, false), onClick: () => onSelect(ALL), children: [
+        "全部 ",
+        total
+      ] }),
+      (folders.length > 0 || (counts[UNFILED] ?? 0) < total) && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          className: chip(selected === UNFILED, dropOver === UNFILED),
+          onClick: () => onSelect(UNFILED),
+          ...dropProps(UNFILED),
+          title: "没有放进文件夹的文章",
+          children: [
+            "未分类 ",
+            counts[UNFILED] ?? 0
+          ]
+        }
+      ),
+      folders.map((f) => renaming && f === selected ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: input(() => void submitRename(), () => {
+        setRenaming(false);
+        setDraft("");
+      }, "新名称") }, f) : /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          className: chip(selected === f, dropOver === f),
+          onClick: () => onSelect(f),
+          ...dropProps(f),
+          onDoubleClick: () => {
+            onSelect(f);
+            setDraft(f);
+            setRenaming(true);
+          },
+          title: `${f}（双击重命名，可把文章拖到这里）`,
+          children: [
+            f,
+            " ",
+            counts[f] ?? 0
+          ]
+        },
+        f
+      )),
+      creating ? input(() => void submitCreate(), () => {
+        setCreating(false);
+        setDraft("");
+      }, "文件夹名称") : /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          className: "rounded-full border border-dashed border-gray-300 px-2.5 py-0.5 text-[12px] text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB]",
+          onClick: () => {
+            setDraft("");
+            setCreating(true);
+          },
+          children: "＋ 文件夹"
+        }
+      )
+    ] }),
+    isFolder && !renaming && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-1.5 flex gap-3 text-[11px] text-gray-500", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "hover:text-[#2563EB]", onClick: () => {
+        setDraft(selected);
+        setRenaming(true);
+      }, children: "重命名" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "hover:text-red-600", onClick: () => void remove(), children: "删除文件夹" })
+    ] })
+  ] });
+}
 async function readHighlights() {
   const all = await chrome.storage.local.get(null);
   return Object.entries(all).filter(([k]) => k.startsWith(LOCAL_HL_PREFIX)).map(([k, v]) => ({ url: k.slice(LOCAL_HL_PREFIX.length), marks: Object.entries(v && typeof v === "object" ? v : {}).filter(([, m]) => m && typeof m === "object").map(([id, m]) => ({ id, text: String(m.text ?? ""), note: m.note, explain: Array.isArray(m.explain) ? m.explain.filter((e) => e && typeof e === "object") : void 0 })) })).filter((p) => p.marks.length > 0);
@@ -419,6 +579,7 @@ function SavedPages() {
   const [drive, setDrive] = reactExports.useState({ connected: false, status: "未连接" });
   const [highlights, setHighlights] = reactExports.useState([]);
   const [syncUsed, setSyncUsed] = reactExports.useState(0);
+  const [folderList, setFolderList] = reactExports.useState([]);
   const [sel, setSel] = reactExports.useState();
   const [importing, setImporting] = reactExports.useState(false);
   const [settingsOpen, setSettingsOpen] = reactExports.useState(false);
@@ -454,6 +615,7 @@ function SavedPages() {
       await migratePages();
       const list = (await listPages()).filter((p) => !p.deleted).sort((a, b) => (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
       setPages(list);
+      setFolderList(await getFolders());
       setHighlights(await readHighlights());
       setDrive((await chrome.storage.local.get("driveState")).driveState ?? { connected: false, status: "未连接" });
       await migrateExplanations();
@@ -491,7 +653,12 @@ function SavedPages() {
   };
   const openReader = (url, title, id, hl) => setSel({ key: id ?? url, src: readerSrc(url, title, id, hl) });
   const q = search.trim().toLowerCase();
-  const shown = (pages ?? []).filter((p) => !q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q)));
+  const folders = [.../* @__PURE__ */ new Set([...folderList, ...(pages ?? []).map((p) => p.folder).filter((f) => !!f)])];
+  const folderCounts = {};
+  for (const p of pages ?? []) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1;
+  const folder = layout.folder ?? ALL;
+  const activeFolder = folder === ALL || folder === UNFILED || folders.includes(folder) ? folder : ALL;
+  const shown = (pages ?? []).filter((p) => (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder) && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q))));
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0);
   const shownHighlights = highlights.filter((h) => !q || (h.url ?? "").toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? "", m.note ?? ""].some((t) => t.toLowerCase().includes(q))));
   const syncPercent = Math.round(syncUsed / chrome.storage.sync.QUOTA_BYTES * 100);
@@ -648,7 +815,17 @@ function SavedPages() {
             children: "＋ 从 Chrome 阅读清单导入"
           }
         ),
-        pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: shown.map((p) => {
+        pages !== null && pages.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
+          FolderBar,
+          {
+            folders,
+            counts: folderCounts,
+            total: pages.length,
+            selected: activeFolder,
+            onSelect: (f) => saveLayout({ folder: f })
+          }
+        ),
+        pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : activeFolder !== ALL ? "这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: shown.map((p) => {
           const onlyElsewhere = !localIds.has(p.id);
           const active = (current == null ? void 0 : current.key) === p.id;
           return /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -656,10 +833,16 @@ function SavedPages() {
             {
               "data-page": p.id,
               onClick: () => openReader(p.url, p.title, p.id),
+              draggable: true,
+              onDragStart: (e) => {
+                e.dataTransfer.setData(PAGE_DRAG_TYPE, p.id);
+                e.dataTransfer.effectAllowed = "move";
+              },
               className: `group cursor-pointer rounded-xl border bg-white px-3 py-2.5 ${active ? "border-[#2563EB] shadow-sm" : "border-gray-200 hover:border-gray-300"}`,
               children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: `line-clamp-2 text-[13px] font-semibold leading-snug ${active ? "text-[#2563EB]" : ""}`, title: p.title, children: p.title }),
                 /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500", children: [
+                  activeFolder === ALL && p.folder && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "max-w-[120px] truncate rounded bg-blue-50 px-1 text-[#2563EB]", title: "所在文件夹", children: p.folder }),
                   p.siteName && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "max-w-[140px] truncate", children: p.siteName }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatDate(p.savedAt) }),
                   p.size > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatSize(p.size) }),
@@ -669,6 +852,19 @@ function SavedPages() {
                   !p.driveFileId && !p.pending && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", title: "Drive 上没有这篇的文件，打开时会重新读取原网页", children: "仅原网页" })
                 ] }),
                 /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: `mt-1.5 gap-1.5 ${active ? "flex" : "hidden group-hover:flex"}`, onClick: (e) => e.stopPropagation(), children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                    "select",
+                    {
+                      value: p.folder ?? UNFILED,
+                      onChange: (e) => void moveToFolder([p.id], e.target.value || void 0),
+                      title: "移到文件夹",
+                      className: "max-w-[120px] rounded-md border border-gray-200 bg-white px-1 py-0.5 text-[11px] text-gray-500",
+                      children: [
+                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: UNFILED, children: p.folder ? "移出文件夹" : "移到文件夹…" }),
+                        folders.map((f) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: f, children: f }, f))
+                      ]
+                    }
+                  ),
                   p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("a", { href: `https://drive.google.com/file/d/${p.driveFileId}/view`, target: "_blank", rel: "noreferrer", className: btn, children: "在 Drive 中打开" }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => void remove(p), className: delBtn, children: "删除" })
                 ] })

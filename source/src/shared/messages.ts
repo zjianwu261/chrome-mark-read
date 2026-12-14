@@ -115,6 +115,8 @@ export interface SavedPageEntry {
   /** Waiting for an upload (not connected, or the last attempt failed). Local only. */
   pending?: boolean
   uploadError?: string
+  /** 稍后阅读 folder name; absent = 未分类. Shared between devices. */
+  folder?: string
   deleted?: boolean
   /** The Drive file was moved to trash by this device. Local only. */
   fileTrashed?: boolean

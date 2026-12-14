@@ -9,6 +9,8 @@ import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { deleteArticle, getArticle } from '../shared/idb'
 import { ReaderControls } from './ReaderControls'
 import { ReadingListImport } from './ReadingListImport'
+import { ALL, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
+import { getFolders, moveToFolder } from '../shared/folders'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { LOCAL_HL_PREFIX, editHighlights, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 
@@ -25,7 +27,7 @@ async function readHighlights(): Promise<PageHighlights[]> {
 /** Left column width / visibility of the 稍后阅读 page, remembered across visits. */
 const LAYOUT_KEY = 'savedLayout'
 const LEFT = { min: 260, max: 640, def: 360 }
-interface Layout { left: number; leftHidden: boolean }
+interface Layout { left: number; leftHidden: boolean; folder?: string }
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -63,6 +65,7 @@ export function SavedPages() {
   const [drive, setDrive] = useState<DriveState>({ connected: false, status: '未连接' })
   const [highlights, setHighlights] = useState<PageHighlights[]>([])
   const [syncUsed, setSyncUsed] = useState(0)
+  const [folderList, setFolderList] = useState<string[]>([])
   /** What the right-hand reader shows; undefined = the newest saved page. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
   const [importing, setImporting] = useState(false)
@@ -98,6 +101,7 @@ export function SavedPages() {
       await migratePages()
       const list = (await listPages()).filter((p) => !p.deleted).sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
       setPages(list)
+      setFolderList(await getFolders())
       setHighlights(await readHighlights())
       setDrive(((await chrome.storage.local.get('driveState')).driveState as DriveState | undefined) ?? { connected: false, status: '未连接' })
       await migrateExplanations()
@@ -137,8 +141,15 @@ export function SavedPages() {
     setSel({ key: id ?? url, src: readerSrc(url, title, id, hl) })
 
   const q = search.trim().toLowerCase()
+  // Folders: the synced list first, then any that only appear on records (arrived from another device).
+  const folders = [...new Set([...folderList, ...(pages ?? []).map((p) => p.folder).filter((f): f is string => !!f)])]
+  const folderCounts: Record<string, number> = {}
+  for (const p of pages ?? []) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1
+  const folder = layout.folder ?? ALL
+  const activeFolder = folder === ALL || folder === UNFILED || folders.includes(folder) ? folder : ALL
   const shown = (pages ?? []).filter((p) =>
-    !q || [p.title, p.url, p.siteName].some((s) => (s ?? '').toLowerCase().includes(q)))
+    (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder)
+    && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? '').toLowerCase().includes(q))))
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
   const shownHighlights = highlights.filter((h) =>
     !q || (h.url ?? '').toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? '', m.note ?? ''].some((t) => t.toLowerCase().includes(q))))
@@ -248,11 +259,15 @@ export function SavedPages() {
             className="mb-2 w-full rounded-xl border border-dashed border-gray-300 px-3 py-2 text-[12px] text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB]">
             ＋ 从 Chrome 阅读清单导入
           </button>
+          {pages !== null && pages.length > 0 && (
+            <FolderBar folders={folders} counts={folderCounts} total={pages.length} selected={activeFolder}
+              onSelect={(f) => saveLayout({ folder: f })} />
+          )}
           {pages === null ? (
             <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>
           ) : shown.length === 0 ? (
             <div className="py-16 text-center text-[13px] leading-relaxed text-gray-400">
-              {q ? '没有匹配的结果' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
+              {q ? '没有匹配的结果' : activeFolder !== ALL ? '这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
             </div>
           ) : (
             <ul className="space-y-1.5">
@@ -261,9 +276,11 @@ export function SavedPages() {
                 const active = current?.key === p.id
                 return (
                   <li key={p.id} data-page={p.id} onClick={() => openReader(p.url, p.title, p.id)}
+                    draggable onDragStart={(e) => { e.dataTransfer.setData(PAGE_DRAG_TYPE, p.id); e.dataTransfer.effectAllowed = 'move' }}
                     className={`group cursor-pointer rounded-xl border bg-white px-3 py-2.5 ${active ? 'border-[#2563EB] shadow-sm' : 'border-gray-200 hover:border-gray-300'}`}>
                     <div className={`line-clamp-2 text-[13px] font-semibold leading-snug ${active ? 'text-[#2563EB]' : ''}`} title={p.title}>{p.title}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500">
+                      {activeFolder === ALL && p.folder && <span className="max-w-[120px] truncate rounded bg-blue-50 px-1 text-[#2563EB]" title="所在文件夹">{p.folder}</span>}
                       {p.siteName && <span className="max-w-[140px] truncate">{p.siteName}</span>}
                       <span>{formatDate(p.savedAt)}</span>
                       {p.size > 0 && <span>{formatSize(p.size)}</span>}
@@ -273,6 +290,11 @@ export function SavedPages() {
                       {!p.driveFileId && !p.pending && <span className="rounded bg-gray-100 px-1" title="Drive 上没有这篇的文件，打开时会重新读取原网页">仅原网页</span>}
                     </div>
                     <div className={`mt-1.5 gap-1.5 ${active ? 'flex' : 'hidden group-hover:flex'}`} onClick={(e) => e.stopPropagation()}>
+                      <select value={p.folder ?? UNFILED} onChange={(e) => void moveToFolder([p.id], e.target.value || undefined)}
+                        title="移到文件夹" className="max-w-[120px] rounded-md border border-gray-200 bg-white px-1 py-0.5 text-[11px] text-gray-500">
+                        <option value={UNFILED}>{p.folder ? '移出文件夹' : '移到文件夹…'}</option>
+                        {folders.map((f) => <option key={f} value={f}>{f}</option>)}
+                      </select>
                       {p.driveFileId && (
                         <a href={`https://drive.google.com/file/d/${p.driveFileId}/view`} target="_blank" rel="noreferrer" className={btn}>在 Drive 中打开</a>
                       )}
