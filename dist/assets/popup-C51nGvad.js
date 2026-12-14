@@ -2,6 +2,20 @@ import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from ".
 function App() {
   const [saving, setSaving] = reactExports.useState(false);
   const [saveResult, setSaveResult] = reactExports.useState(null);
+  const [offline, setOffline] = reactExports.useState(false);
+  const [connecting, setConnecting] = reactExports.useState(false);
+  const connectDrive = async () => {
+    setConnecting(true);
+    try {
+      const st = await chrome.runtime.sendMessage({ type: "DRIVE_CONNECT" });
+      if (st == null ? void 0 : st.connected) {
+        setOffline(false);
+        setSaveResult({ ok: true, msg: "已连接 Google Drive，正文已开始上传" });
+      } else setSaveResult({ ok: false, msg: (st == null ? void 0 : st.lastError) || "没有完成授权" });
+    } finally {
+      setConnecting(false);
+    }
+  };
   const openSettings = () => {
     chrome.runtime.openOptionsPage();
     window.close();
@@ -15,7 +29,8 @@ function App() {
     setSaveResult(null);
     try {
       const res = await chrome.runtime.sendMessage({ type: "SAVE_PAGE" });
-      setSaveResult(res.ok ? { ok: true, msg: res.message ?? "已保存" } : { ok: false, msg: res.error || "保存失败" });
+      setSaveResult(res.ok ? { ok: true, msg: res.status === "offline" ? "已保存到这台电脑（还没连接 Google Drive）" : res.message ?? "已保存" } : { ok: false, msg: res.error || "保存失败" });
+      setOffline(res.ok && res.status === "offline");
     } catch (e) {
       setSaveResult({ ok: false, msg: e instanceof Error ? e.message : "保存失败" });
     } finally {
@@ -45,6 +60,15 @@ function App() {
       {
         className: `mt-2 break-all rounded-lg px-3 py-2 text-xs ${saveResult.ok ? "border border-emerald-200 bg-emerald-50 text-emerald-700" : "border border-red-200 bg-red-50 text-red-700"}`,
         children: saveResult.msg
+      }
+    ),
+    offline && /* @__PURE__ */ jsxRuntimeExports.jsx(
+      "button",
+      {
+        onClick: () => void connectDrive(),
+        disabled: connecting,
+        className: "mt-2 w-full rounded-lg border border-[#2563EB] px-3 py-1.5 text-[12px] font-medium text-[#2563EB] hover:bg-blue-50 disabled:opacity-60",
+        children: connecting ? "连接中…" : "连接 Google Drive，以后自动上传"
       }
     ),
     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-2 flex", children: /* @__PURE__ */ jsxRuntimeExports.jsx(

@@ -66,6 +66,16 @@ export function SavedPages() {
   /** What the right-hand reader shows; undefined = the newest saved page. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
   const [importing, setImporting] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const connectDrive = async () => {
+    setConnecting(true)
+    try {
+      const st: DriveState = await chrome.runtime.sendMessage({ type: 'DRIVE_CONNECT' })
+      if (st) setDrive(st)
+    } finally {
+      setConnecting(false)
+    }
+  }
   const [layout, setLayout] = useState<Layout>({ left: LEFT.def, leftHidden: false })
   useEffect(() => {
     void chrome.storage.local.get(LAYOUT_KEY).then((d) => d[LAYOUT_KEY] && setLayout((l) => ({ ...l, ...d[LAYOUT_KEY] })))
@@ -127,6 +137,7 @@ export function SavedPages() {
     !q || (h.url ?? '').toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? '', m.note ?? ''].some((t) => t.toLowerCase().includes(q))))
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
   const first = pages?.[0]
+  const pendingCount = (pages ?? []).filter((p) => p.pending).length
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : undefined)
   const tabClass = (on: boolean) =>
     `flex-1 rounded-lg px-2 py-1 text-[13px] ${on ? 'bg-white font-medium shadow-sm' : 'text-gray-500 hover:text-gray-800'}`
@@ -164,6 +175,21 @@ export function SavedPages() {
             <button className={tabClass(tab === 'highlights')} onClick={() => setTab('highlights')}>高亮 {highlights.length}</button>
             <button className={tabClass(tab === 'history')} onClick={() => setTab('history')}>查询记录</button>
           </div>
+
+          {!drive.connected && (
+            <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-800" data-drive-banner>
+              <p>
+                Google Drive {drive.status === '需要重新连接' ? '授权已失效' : '还没连接'}
+                {pendingCount ? `，${pendingCount} 篇只存在这台电脑上（标着「待上传」）` : ''}。
+                连接一次后，以后保存的正文都会自动上传。
+              </p>
+              {drive.lastError && <p className="mt-0.5 text-red-600">{drive.lastError}</p>}
+              <button onClick={() => void connectDrive()} disabled={connecting}
+                className="mt-1.5 rounded-md bg-[#2563EB] px-2.5 py-1 text-[12px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-60">
+                {connecting ? '连接中…（请在弹出的窗口里授权）' : '连接 Google Drive'}
+              </button>
+            </div>
+          )}
 
           {notice && (
             <div className="mt-2 flex items-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -235,7 +261,7 @@ export function SavedPages() {
                       <span>{formatDate(p.savedAt)}</span>
                       {p.size > 0 && <span>{formatSize(p.size)}</span>}
                       {p.driveFileId && <span className="rounded bg-emerald-50 px-1 text-emerald-700">已上传</span>}
-                      {p.pending && <span className="rounded bg-amber-50 px-1 text-amber-700" title={p.uploadError}>待上传</span>}
+                      {p.pending && <span className="rounded bg-amber-50 px-1 text-amber-700" title={drive.connected ? (p.uploadError ? `上传失败，会自动重试：${p.uploadError}` : '等待下次同步上传') : '还没连接 Google Drive，正文只存在这台电脑上；连接后自动上传'}>待上传</span>}
                       {onlyElsewhere && p.driveFileId && <span className="rounded bg-gray-100 px-1">仅其他设备</span>}
                       {!p.driveFileId && !p.pending && <span className="rounded bg-gray-100 px-1" title="Drive 上没有这篇的文件，打开时会重新读取原网页">仅原网页</span>}
                     </div>

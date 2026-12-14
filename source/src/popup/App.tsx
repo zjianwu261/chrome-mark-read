@@ -1,9 +1,23 @@
 import { useState } from 'react'
 import type { SavePageResponse } from '../shared/messages'
+import type { DriveState } from '../background/drive'
 
 export function App() {
   const [saving, setSaving] = useState(false)
   const [saveResult, setSaveResult] = useState<{ ok: boolean; msg: string } | null>(null)
+  const [offline, setOffline] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+
+  const connectDrive = async () => {
+    setConnecting(true)
+    try {
+      const st: DriveState = await chrome.runtime.sendMessage({ type: 'DRIVE_CONNECT' })
+      if (st?.connected) { setOffline(false); setSaveResult({ ok: true, msg: '已连接 Google Drive，正文已开始上传' }) }
+      else setSaveResult({ ok: false, msg: st?.lastError || '没有完成授权' })
+    } finally {
+      setConnecting(false)
+    }
+  }
 
   const openSettings = () => { chrome.runtime.openOptionsPage(); window.close() }
   const openReadLater = () => { void chrome.tabs.create({ url: chrome.runtime.getURL('saved/index.html') }); window.close() }
@@ -13,7 +27,8 @@ export function App() {
     setSaveResult(null)
     try {
       const res: SavePageResponse = await chrome.runtime.sendMessage({ type: 'SAVE_PAGE' })
-      setSaveResult(res.ok ? { ok: true, msg: res.message ?? '已保存' } : { ok: false, msg: res.error || '保存失败' })
+      setSaveResult(res.ok ? { ok: true, msg: res.status === 'offline' ? '已保存到这台电脑（还没连接 Google Drive）' : res.message ?? '已保存' } : { ok: false, msg: res.error || '保存失败' })
+      setOffline(res.ok && res.status === 'offline')
     } catch (e) {
       setSaveResult({ ok: false, msg: e instanceof Error ? e.message : '保存失败' })
     } finally {
@@ -47,6 +62,13 @@ export function App() {
         >
           {saveResult.msg}
         </div>
+      )}
+
+      {offline && (
+        <button onClick={() => void connectDrive()} disabled={connecting}
+          className="mt-2 w-full rounded-lg border border-[#2563EB] px-3 py-1.5 text-[12px] font-medium text-[#2563EB] hover:bg-blue-50 disabled:opacity-60">
+          {connecting ? '连接中…' : '连接 Google Drive，以后自动上传'}
+        </button>
       )}
 
       <div className="mt-2 flex">
