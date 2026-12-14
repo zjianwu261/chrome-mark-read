@@ -4,7 +4,43 @@ header strong { flex: 1; text-overflow: ellipsis; overflow: hidden; white-space:
 header label, header a { white-space: nowrap; }
 input { width: 4em; }
 a { color: #245ca7; }
-#container { position: absolute; inset: 48px 0 0; overflow: auto; }
+#container { position: absolute; inset: 48px var(--notes-w, 340px) 0 0; overflow: auto; }
 #status { position: fixed; top: 55px; left: 16px; right: 16px; background: white; padding: 12px; }
 
 ::highlight(insta-pdf-mark) { background-color: rgb(255 203 0 / 48%); }
+::highlight(insta-pdf-mark-note) { text-decoration: underline dotted rgb(180 130 0); text-underline-offset: 3px; }
+::highlight(insta-pdf-flash) { background-color: rgb(37 99 235 / 35%); }
+
+header button { font: inherit; padding: 3px 10px; border: 1px solid #d0d5dd; border-radius: 6px; background: white; cursor: pointer; }
+header button:disabled { opacity: .5; cursor: default; }
+#notes-toggle[aria-pressed="true"] { background: #eef2f7; }
+
+#notes { position: absolute; top: 48px; right: 0; bottom: 0; width: var(--notes-w, 340px); box-sizing: border-box;
+  background: white; border-left: 1px solid #d0d5dd; display: flex; flex-direction: column; font-size: 13.5px; line-height: 1.6; }
+#notes[hidden] { display: none; }
+.notes-handle { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; }
+.notes-handle:hover { background: linear-gradient(to right, transparent 3px, rgb(37 99 235 / 60%) 3px, rgb(37 99 235 / 60%) 5px, transparent 5px); }
+.notes-head { display: flex; align-items: center; padding: 12px 14px 6px; }
+.notes-head h2 { flex: 1; margin: 0; font-size: 14.5px; }
+.notes-head button { border: 0; background: none; font-size: 16px; color: #6b7280; cursor: pointer; padding: 0 4px; }
+.notes-head button:hover { color: #2563eb; }
+#notes ul { list-style: none; margin: 0; padding: 4px 14px 16px; overflow-y: auto; flex: 1; }
+#notes li { margin-bottom: 14px; }
+#notes .row { display: flex; align-items: flex-start; gap: 4px; }
+#notes .mark-text { flex: 1; min-width: 0; background: rgb(250 204 21 / 28%); border-radius: 3px; padding: 0 4px; cursor: pointer;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+#notes .row button { border: 0; background: none; color: #9ca3af; cursor: pointer; padding: 0 3px; }
+#notes .row button:hover { color: #2563eb; }
+#notes .row button[data-act="del-mark"]:hover { color: #dc2626; }
+#notes .page-no { font-size: 11px; color: #9ca3af; margin: 1px 0 0 4px; }
+#notes .note-text { white-space: pre-wrap; color: #4b5563; border-left: 2px solid #e5e7eb; padding-left: 8px; margin-top: 4px; }
+#notes .note-edit textarea { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid #d0d5dd; border-radius: 6px; padding: 5px; margin-top: 4px; }
+#notes .note-edit button { font: inherit; font-size: 12px; margin-right: 6px; padding: 2px 10px; border: 1px solid #d0d5dd; border-radius: 6px; background: white; cursor: pointer; }
+#notes details { margin-top: 6px; color: #374151; }
+#notes summary { cursor: pointer; color: #6b7280; }
+#notes details[open] .fold-hint::after { content: '收起'; color: #2563eb; }
+#notes details:not([open]) .fold-hint::after { content: '展开'; color: #2563eb; }
+#notes .md { margin: 4px 0 2px; overflow-wrap: anywhere; }
+#notes .link-danger { border: 0; background: none; color: #9ca3af; font-size: 12px; padding: 0; cursor: pointer; }
+#notes .link-danger:hover { color: #dc2626; }
+.notes-empty { color: #9ca3af; font-size: 13px; }

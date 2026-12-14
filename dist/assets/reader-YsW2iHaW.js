@@ -468,7 +468,7 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
           setExplanation(null);
           return;
         }
-        const hit = !isPdf && !((_c2 = target == null ? void 0 : target.closest) == null ? void 0 : _c2.call(target, "a,button,input,textarea,select")) ? (_e = getMarkAtPoint ?? ((_d = webInk.current) == null ? void 0 : _d.at)) == null ? void 0 : _e(clientX, clientY) : void 0;
+        const hit = !((_c2 = target == null ? void 0 : target.closest) == null ? void 0 : _c2.call(target, "a,button,input,textarea,select,summary")) ? (_e = isPdf ? window.pdfMarkAtPoint : getMarkAtPoint ?? ((_d = webInk.current) == null ? void 0 : _d.at)) == null ? void 0 : _e(clientX, clientY) : void 0;
         dismiss();
         if ((hit == null ? void 0 : hit.range) && usableRects(hit.range).length) {
           const range = hit.range.cloneRange();

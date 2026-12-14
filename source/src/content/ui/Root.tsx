@@ -32,6 +32,8 @@ export interface HighlightAction {
 declare global {
   interface Window {
     pdfHighlightAction?: (range: Range) => HighlightAction | undefined
+    /** PDF reader: the highlight under a plain click (with its range). */
+    pdfMarkAtPoint?: (x: number, y: number) => HighlightAction | undefined
   }
 }
 
@@ -232,8 +234,8 @@ export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRang
         }
 
         // Plain click on a highlight → the toolbar for that highlight (取消高亮 / 笔记 / 解释 / 词典 / Anki …).
-        const hit = !isPdf && !target?.closest?.('a,button,input,textarea,select')
-          ? (getMarkAtPoint ?? webInk.current?.at)?.(clientX, clientY) : undefined
+        const hit = !target?.closest?.('a,button,input,textarea,select,summary')
+          ? (isPdf ? window.pdfMarkAtPoint : getMarkAtPoint ?? webInk.current?.at)?.(clientX, clientY) : undefined
         // Clicked elsewhere → put everything away.
         dismiss()
         if (hit?.range && usableRects(hit.range).length) {

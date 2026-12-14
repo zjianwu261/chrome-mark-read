@@ -176,7 +176,7 @@ async function showPdf(docSource, source, params) {
   }
   scale.onchange = () => { viewer.currentScaleValue = scale.value }
   await rememberPosition(pdf, eventBus, viewer, linkService, params)
-  await enableHighlights(pdf, eventBus, document.title)
+  await enableHighlights(pdf, eventBus, document.title, viewer)
   viewer.setDocument(pdf)
 }
 
