@@ -1,3 +1,4 @@
+import { g as getArticle, e as putArticle } from "./markdownCss-BE-SdGgQ.js";
 import { j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
 const LOCAL_HL_PREFIX = "web-highlights:";
 const SYNC_LINK_PREFIX = "sv:";
@@ -36,6 +37,72 @@ async function urlKey(url) {
 async function getSyncedLinks() {
   const all = await chrome.storage.sync.get(null);
   return Object.entries(all).filter(([k]) => k.startsWith(SYNC_LINK_PREFIX)).map(([, v]) => v);
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const textLength = (html) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, "").length;
+const MIN_TEXT = 300;
+const remoteKey = (url) => `url:${url}`;
+function waitComplete(tabId, timeout) {
+  return new Promise((resolve) => {
+    const done = () => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      clearTimeout(timer);
+      resolve();
+    };
+    const listener = (id, change) => {
+      if (id === tabId && change.status === "complete") done();
+    };
+    const timer = setTimeout(done, timeout);
+    chrome.tabs.onUpdated.addListener(listener);
+    void chrome.tabs.get(tabId).then((t) => {
+      if (t.status === "complete") done();
+    }, done);
+  });
+}
+async function fetchRemoteArticle(url, titleHint) {
+  const cached = await getArticle(remoteKey(url)).catch(() => void 0);
+  if (cached) return cached;
+  const tab = await chrome.tabs.create({ url, active: false });
+  try {
+    if (tab.id == null) throw new Error("无法打开原网页。");
+    await waitComplete(tab.id, 3e4);
+    await sleep(1500);
+    const started = Date.now();
+    let best;
+    let lastError = "";
+    for (; ; ) {
+      try {
+        const res = await chrome.tabs.sendMessage(tab.id, { type: "EXTRACT_ARTICLE" }, { frameId: 0 });
+        if ((res == null ? void 0 : res.ok) && res.content) {
+          if (!best || textLength(res.content) > textLength(best.content ?? "")) best = res;
+          if (textLength(res.content) >= MIN_TEXT) break;
+        } else lastError = (res == null ? void 0 : res.error) ?? "";
+      } catch (e) {
+        lastError = e instanceof Error ? e.message : String(e);
+      }
+      if (Date.now() - started > 8e3) break;
+      await sleep(1500);
+    }
+    if (!(best == null ? void 0 : best.content) || textLength(best.content) < 20) {
+      const unreachable = !lastError || /Receiving end|Could not establish|Cannot access|connection/i.test(lastError);
+      throw new Error(unreachable ? "无法读取原网页（页面没有加载成功，或浏览器不允许扩展访问它）。" : lastError);
+    }
+    const article = {
+      id: remoteKey(url),
+      title: best.title || titleHint || url,
+      url,
+      siteName: best.siteName || new URL(url).hostname,
+      byline: best.byline || "",
+      content: best.content,
+      savedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    await putArticle(article).catch(() => {
+    });
+    return article;
+  } finally {
+    if (tab.id != null) void chrome.tabs.remove(tab.id).catch(() => {
+    });
+  }
 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(v)));
 function ResizeHandle({ width, min, max, defaultWidth, edge, onChange, onCommit, style }) {
@@ -131,6 +198,7 @@ export {
   WIDTHS as W,
   NOTES_WIDTH as a,
   editHighlights as e,
+  fetchRemoteArticle as f,
   getSyncedLinks as g,
   loadPrefs as l,
   onPrefsChanged as o,

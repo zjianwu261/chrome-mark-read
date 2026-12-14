@@ -8,6 +8,7 @@ import type { DriveState } from '../background/drive'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { deleteArticle, getArticle } from '../shared/idb'
 import { ReaderControls } from './ReaderControls'
+import { ReadingListImport } from './ReadingListImport'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { LOCAL_HL_PREFIX, editHighlights, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 
@@ -64,6 +65,7 @@ export function SavedPages() {
   const [syncUsed, setSyncUsed] = useState(0)
   /** What the right-hand reader shows; undefined = the newest saved page. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
+  const [importing, setImporting] = useState(false)
   const [layout, setLayout] = useState<Layout>({ left: LEFT.def, leftHidden: false })
   useEffect(() => {
     void chrome.storage.local.get(LAYOUT_KEY).then((d) => d[LAYOUT_KEY] && setLayout((l) => ({ ...l, ...d[LAYOUT_KEY] })))
@@ -208,7 +210,12 @@ export function SavedPages() {
                 ))}
               </ul>
             )
-          ) : pages === null ? (
+          ) : (<>
+          <button onClick={() => setImporting(true)} title="导入在手机等其他设备上加入 Chrome 阅读清单的网页"
+            className="mb-2 w-full rounded-xl border border-dashed border-gray-300 px-3 py-2 text-[12px] text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB]">
+            ＋ 从 Chrome 阅读清单导入
+          </button>
+          {pages === null ? (
             <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>
           ) : shown.length === 0 ? (
             <div className="py-16 text-center text-[13px] leading-relaxed text-gray-400">
@@ -243,10 +250,15 @@ export function SavedPages() {
               })}
             </ul>
           )}
+          </>)}
         </div>
 
         <ReaderControls />
       </aside>
+      )}
+
+      {importing && (
+        <ReadingListImport savedUrls={new Set((pages ?? []).map((p) => p.url.split('#')[0]))} onClose={() => setImporting(false)} />
       )}
 
       {/* Right: the reader itself */}

@@ -75,6 +75,7 @@
     --color-gray-600: oklch(44.6% .03 256.802);
     --color-gray-700: oklch(37.3% .034 259.733);
     --color-gray-800: oklch(27.8% .033 256.848);
+    --color-black: #000;
     --color-white: #fff;
     --spacing: .25rem;
     --container-xl: 36rem;
@@ -380,6 +381,10 @@
     position: sticky;
   }
 
+  .inset-0 {
+    inset: 0;
+  }
+
   .top-0 {
     top: 0;
   }
@@ -402,6 +407,10 @@
 
   .z-30 {
     z-index: 30;
+  }
+
+  .z-50 {
+    z-index: 50;
   }
 
   .container {
@@ -576,8 +585,16 @@
     height: 100vh;
   }
 
+  .max-h-full {
+    max-height: 100%;
+  }
+
   .min-h-0 {
     min-height: 0;
+  }
+
+  .min-h-\[160px\] {
+    min-height: 160px;
   }
 
   .min-h-screen {
@@ -620,12 +637,20 @@
     width: 240px;
   }
 
+  .w-\[560px\] {
+    width: 560px;
+  }
+
   .w-full {
     width: 100%;
   }
 
   .max-w-\[140px\] {
     max-width: 140px;
+  }
+
+  .max-w-\[260px\] {
+    max-width: 260px;
   }
 
   .max-w-\[320px\] {
@@ -904,6 +929,16 @@
     background-color: var(--color-amber-50);
   }
 
+  .bg-black\/30 {
+    background-color: #0000004d;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .bg-black\/30 {
+      background-color: color-mix(in oklab, var(--color-black) 30%, transparent);
+    }
+  }
+
   .bg-emerald-50 {
     background-color: var(--color-emerald-50);
   }
@@ -960,6 +995,10 @@
 
   .p-5 {
     padding: calc(var(--spacing) * 5);
+  }
+
+  .p-6 {
+    padding: calc(var(--spacing) * 6);
   }
 
   .p-8 {
@@ -1243,8 +1282,17 @@
     accent-color: #2563eb;
   }
 
+  .opacity-55 {
+    opacity: .55;
+  }
+
   .shadow, .shadow-sm {
     --tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, #0000001a), 0 1px 2px -1px var(--tw-shadow-color, #0000001a);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+
+  .shadow-xl {
+    --tw-shadow: 0 20px 25px -5px var(--tw-shadow-color, #0000001a), 0 8px 10px -6px var(--tw-shadow-color, #0000001a);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
 
@@ -1393,235 +1441,6 @@
       background-color: #0000;
     }
   }
-}
-
-html, body {
-  margin: 0;
-}
-
-#root {
-  min-height: 100vh;
-}
-
-.reader {
-  --bg: #fff;
-  --fg: #1f2328;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --panel: #f6f7f8;
-  --link: #2563eb;
-}
-
-.reader[data-theme="sepia"] {
-  --bg: #f4ecd8;
-  --fg: #433422;
-  --muted: #7a6a55;
-  --line: #e0d4b8;
-  --panel: #ebe0c6;
-  --link: #8a5a1c;
-}
-
-.reader[data-theme="dark"] {
-  --bg: #1e1f22;
-  --fg: #e3e3e6;
-  --muted: #9a9aa2;
-  --line: #34353a;
-  --panel: #2a2b30;
-  --link: #7ab4ff;
-}
-
-.reader {
-  background: var(--bg);
-  color: var(--fg);
-}
-
-.reader .muted {
-  color: var(--muted);
-}
-
-.reader .bar {
-  background: var(--bg);
-  border-color: var(--line);
-}
-
-.reader .chip {
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--fg);
-}
-
-.reader .chip:hover:not(:disabled), .reader .chip[aria-pressed="true"] {
-  background: var(--panel);
-}
-
-.reader .chip:disabled {
-  opacity: .4;
-}
-
-.reader-article {
-  overflow-wrap: anywhere;
-  line-height: 1.75;
-}
-
-.reader-article[data-font="serif"] {
-  font-family: Noto Serif CJK SC, Songti SC, Georgia, Times New Roman, serif;
-}
-
-.reader-article[data-font="sans"] {
-  font-family: -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif;
-}
-
-.reader-article h1 {
-  margin: 0 0 .4em;
-  font-size: 1.55em;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.reader-article h2 {
-  margin: 1.6em 0 .5em;
-  font-size: 1.3em;
-  font-weight: 650;
-}
-
-.reader-article h3 {
-  margin: 1.3em 0 .4em;
-  font-size: 1.12em;
-  font-weight: 650;
-}
-
-.reader-article p {
-  margin: .85em 0;
-}
-
-.reader-article a {
-  color: var(--link);
-  text-underline-offset: 2px;
-  text-decoration: underline;
-}
-
-.reader-article img, .reader-article video {
-  border-radius: 6px;
-  max-width: 100%;
-  height: auto;
-  margin: .6em auto;
-  display: block;
-}
-
-.reader-article figure {
-  margin: 1.2em 0;
-}
-
-.reader-article figcaption {
-  color: var(--muted);
-  text-align: center;
-  font-size: .85em;
-}
-
-.reader-article blockquote {
-  border-left: 3px solid var(--line);
-  color: var(--muted);
-  margin: 1em 0;
-  padding: .3em 1em;
-}
-
-.reader-article ul {
-  margin: .7em 0;
-  padding-left: 1.5em;
-  list-style: outside;
-}
-
-.reader-article ol {
-  margin: .7em 0;
-  padding-left: 1.5em;
-  list-style: decimal;
-}
-
-.reader-article pre {
-  background: var(--panel);
-  border-radius: 6px;
-  padding: 10px 12px;
-  font-size: .85em;
-  line-height: 1.5;
-  overflow-x: auto;
-}
-
-.reader-article code {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: .9em;
-}
-
-.reader-article table {
-  border-collapse: collapse;
-  margin: 1em 0;
-  font-size: .9em;
-  display: block;
-  overflow-x: auto;
-}
-
-.reader-article th, .reader-article td {
-  border: 1px solid var(--line);
-  padding: 4px 8px;
-}
-
-.reader-article hr {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 1.5em 0;
-}
-
-.reader-article ::highlight(reader-mark) {
-  color: inherit;
-  background: #facc1573;
-}
-
-::highlight(reader-mark) {
-  color: inherit;
-  background: #facc1573;
-}
-
-.reader[data-theme="dark"] ::highlight(reader-mark) {
-  background: #facc1559;
-}
-
-.reader-article ::highlight(reader-mark-note) {
-  text-underline-offset: 3px;
-  -webkit-text-decoration: underline dotted #b45309;
-  text-decoration: underline dotted #b45309;
-  text-decoration-thickness: 2px;
-}
-
-::highlight(reader-mark-note) {
-  text-underline-offset: 3px;
-  -webkit-text-decoration: underline dotted #b45309;
-  text-decoration: underline dotted #b45309;
-  text-decoration-thickness: 2px;
-}
-
-::highlight(reader-mark-flash) {
-  background: #f973168c;
-}
-
-.reader .ie-md {
-  color: inherit;
-  font-size: .95em;
-}
-
-.reader .ie-md pre {
-  background: var(--panel);
-}
-
-.reader .reader-notes {
-  background: var(--bg);
-  color: var(--fg);
-}
-
-.reader .reader-notes .ie-md {
-  font-size: .95em;
-}
-
-.reader .chip[aria-pressed="true"] {
-  font-weight: 600;
 }
 
 @property --tw-rotate-x {

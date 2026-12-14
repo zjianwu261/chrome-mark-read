@@ -1,7 +1,7 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
-import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, R as ResizeHandle, a as NOTES_WIDTH, s as savePrefs, L as LOCAL_HL_PREFIX } from "./readerPrefs-BTycLN2Y.js";
-import { M as Markdown, g as getArticle, p as putArticle, a as MARKDOWN_CSS } from "./markdownCss-DpfKa_Aj.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-tq7m_Jyb.js";
+import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, f as fetchRemoteArticle, S as SIZE, W as WIDTHS, T as THEMES, R as ResizeHandle, a as NOTES_WIDTH, s as savePrefs, L as LOCAL_HL_PREFIX } from "./readerPrefs-pKF5coXf.js";
+import { M as Markdown, g as getArticle, a as MARKDOWN_CSS } from "./markdownCss-BE-SdGgQ.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-CC5GcoEW.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-BQfGF-vo.js";
 const SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA"]);
 const squash = (s) => s.replace(/\s+/g, "");
@@ -544,72 +544,6 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
       `${selection.id}-${explanation.id}`
     )
   ] });
-}
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const textLength = (html) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, "").length;
-const MIN_TEXT = 300;
-const remoteKey = (url) => `url:${url}`;
-function waitComplete(tabId, timeout) {
-  return new Promise((resolve2) => {
-    const done = () => {
-      chrome.tabs.onUpdated.removeListener(listener);
-      clearTimeout(timer);
-      resolve2();
-    };
-    const listener = (id, change) => {
-      if (id === tabId && change.status === "complete") done();
-    };
-    const timer = setTimeout(done, timeout);
-    chrome.tabs.onUpdated.addListener(listener);
-    void chrome.tabs.get(tabId).then((t) => {
-      if (t.status === "complete") done();
-    }, done);
-  });
-}
-async function fetchRemoteArticle(url, titleHint) {
-  const cached = await getArticle(remoteKey(url)).catch(() => void 0);
-  if (cached) return cached;
-  const tab = await chrome.tabs.create({ url, active: false });
-  try {
-    if (tab.id == null) throw new Error("无法打开原网页。");
-    await waitComplete(tab.id, 3e4);
-    await sleep(1500);
-    const started = Date.now();
-    let best;
-    let lastError = "";
-    for (; ; ) {
-      try {
-        const res = await chrome.tabs.sendMessage(tab.id, { type: "EXTRACT_ARTICLE" }, { frameId: 0 });
-        if ((res == null ? void 0 : res.ok) && res.content) {
-          if (!best || textLength(res.content) > textLength(best.content ?? "")) best = res;
-          if (textLength(res.content) >= MIN_TEXT) break;
-        } else lastError = (res == null ? void 0 : res.error) ?? "";
-      } catch (e) {
-        lastError = e instanceof Error ? e.message : String(e);
-      }
-      if (Date.now() - started > 8e3) break;
-      await sleep(1500);
-    }
-    if (!(best == null ? void 0 : best.content) || textLength(best.content) < 20) {
-      const unreachable = !lastError || /Receiving end|Could not establish|Cannot access|connection/i.test(lastError);
-      throw new Error(unreachable ? "无法读取原网页（页面没有加载成功，或浏览器不允许扩展访问它）。" : lastError);
-    }
-    const article = {
-      id: remoteKey(url),
-      title: best.title || titleHint || url,
-      url,
-      siteName: best.siteName || new URL(url).hostname,
-      byline: best.byline || "",
-      content: best.content,
-      savedAt: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    await putArticle(article).catch(() => {
-    });
-    return article;
-  } finally {
-    if (tab.id != null) void chrome.tabs.remove(tab.id).catch(() => {
-    });
-  }
 }
 const OPEN_SAVED_KEY = "readerOpenSaved";
 const SIDEBAR_MIN_VIEWPORT = 1100;

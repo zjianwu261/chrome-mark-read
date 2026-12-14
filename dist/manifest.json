@@ -50,7 +50,8 @@
     "sidePanel",
     "unlimitedStorage",
     "identity",
-    "alarms"
+    "alarms",
+    "readingList"
   ],
   "commands": {
     "open-reader": {

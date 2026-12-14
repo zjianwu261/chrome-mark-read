@@ -1,7 +1,7 @@
 import { c as clientExports, j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
-import { S as SHADOW_CSS, I as InlineExplanation } from "./styles-tq7m_Jyb.js";
+import { S as SHADOW_CSS, I as InlineExplanation } from "./styles-CC5GcoEW.js";
 import { g as getSettings, D as DEFAULT_ACTIONS } from "./storage-BQfGF-vo.js";
-import { r as recordHistory } from "./markdownCss-DpfKa_Aj.js";
+import { r as recordHistory } from "./markdownCss-BE-SdGgQ.js";
 const root = clientExports.createRoot(document.getElementById("root"));
 const key = location.hash.slice(1);
 async function openExplanation() {
