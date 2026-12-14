@@ -170,7 +170,7 @@ function AnkiSettings({ settings, update }) {
       !connected ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-gray-400", children: "连接 Anki 后，可以在这里给笔记类型的每个字段设置内容。默认：第一个字段放选中的文字，第二个字段放释义、原文句子和来源。" }) : !fields.length ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-gray-400", children: "读取字段中…" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "space-y-2", children: fields.map((f, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "mb-0.5 block text-xs text-gray-600", children: [
           f,
-          i === 0 ? "（正面，不能为空）" : ""
+          i === 0 ? "（卡片正面，不能为空）" : ""
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsx(
           "textarea",

@@ -119,7 +119,7 @@ export function AnkiSettings({ settings, update }: { settings: Settings; update:
           <div className="space-y-2">
             {fields.map((f, i) => (
               <div key={f}>
-                <label className="mb-0.5 block text-xs text-gray-600">{f}{i === 0 ? '（正面，不能为空）' : ''}</label>
+                <label className="mb-0.5 block text-xs text-gray-600">{f}{i === 0 ? '（卡片正面，不能为空）' : ''}</label>
                 <textarea rows={f === fields[0] ? 1 : 2} value={templates[f] ?? ''} onChange={(e) => setTemplate(f, e.target.value)}
                   placeholder="留空则这个字段不填"
                   className="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 font-mono text-[12px] outline-none focus:border-[#2563EB]" />
