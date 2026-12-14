@@ -43,7 +43,7 @@ export function renderPrompt(template: string, text: string, context?: string): 
  * Bump this whenever the built-in prompts below change. Actions the user has
  * never edited are refreshed to the new wording; edited ones are left alone.
  */
-export const PROMPTS_VERSION = 5
+export const PROMPTS_VERSION = 6
 
 /** Rule shared by every built-in prompt: answer, don't announce. */
 const NO_PREAMBLE = `直接给出结果，不要复述我选中的内容，不要"下面我来…""这段话的意思是…"之类的开场白和收尾话。`
@@ -76,6 +76,15 @@ export const DEFAULT_ACTIONS: PromptAction[] = [
     mode: 'run',
     enabled: true,
     // Unused: this button calls the dictionary API instead of the model.
+    prompt: '',
+  },
+  {
+    id: 'anki',
+    label: 'Anki',
+    kind: 'anki',
+    mode: 'run',
+    enabled: true,
+    // Unused: the card's back is the dictionary entry (single English word) or the 解释 answer.
     prompt: '',
   },
 ]

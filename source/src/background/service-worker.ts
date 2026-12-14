@@ -3,6 +3,8 @@ import { getSettings, saveSettings, DEFAULT_SETTINGS } from '../shared/storage'
 import type { ExplainSelectionRequest, AiChatRequest, AiChatResponse, AiStreamStart, AiStreamEvent, DictionaryRequest, SavePageRequest } from '../shared/messages'
 import { savePage, flashBadge } from './savePage'
 import { openSettingsWindow } from './settingsWindow'
+import { ankiAdd, ankiTest } from './anki'
+import type { AnkiAddRequest } from '../shared/messages'
 import { AI_STREAM_PORT } from '../shared/messages'
 import { lookupDictionary } from '../ai/dictionary'
 import { getProvider } from '../ai/provider'
@@ -101,7 +103,15 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 })
 
-chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | SavePageRequest | { type: 'OPEN_OPTIONS' } | { type: 'HISTORY_ADD'; input: HistoryInput; force?: boolean } | { type: 'PAGE_DOWNLOAD'; id: string } | { type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW' | 'DRIVE_STATE' }, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | SavePageRequest | { type: 'OPEN_OPTIONS' } | AnkiAddRequest | { type: 'ANKI_TEST' } | { type: 'HISTORY_ADD'; input: HistoryInput; force?: boolean } | { type: 'PAGE_DOWNLOAD'; id: string } | { type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW' | 'DRIVE_STATE' }, _sender, sendResponse) => {
+  if (msg?.type === 'ANKI_ADD') {
+    ankiAdd(msg).then(sendResponse)
+    return true
+  }
+  if (msg?.type === 'ANKI_TEST') {
+    ankiTest().then(sendResponse)
+    return true
+  }
   if (msg?.type === 'PAGE_DOWNLOAD') {
     downloadPage(msg.id).then(sendResponse)
     return true

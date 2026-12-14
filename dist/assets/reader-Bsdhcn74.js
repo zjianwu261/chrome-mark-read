@@ -1,8 +1,8 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
 import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, f as fetchRemoteArticle, S as SIZE, W as WIDTHS, T as THEMES, R as ResizeHandle, a as NOTES_WIDTH, s as savePrefs, L as LOCAL_HL_PREFIX } from "./readerPrefs-pKF5coXf.js";
 import { M as Markdown, g as getArticle, a as MARKDOWN_CSS } from "./markdownCss-BE-SdGgQ.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-CC5GcoEW.js";
-import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-BQfGF-vo.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-DTtUTA3b.js";
+import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-BqQ-JXtd.js";
 const SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA"]);
 const squash = (s) => s.replace(/\s+/g, "");
 function findTextRange(root, text, prefix = "") {
@@ -60,7 +60,15 @@ function Toolbar(props) {
         props.highlightLabel && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onHighlight, children: props.highlightLabel }),
         props.highlightLabel && props.onNote && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onNote, children: "笔记" }),
         dictionary.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => props.onAction(action), title: "查词典（不需要 API Key）", children: action.label }, action.id)),
-        others.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => props.onAction(action), children: action.label }, action.id)),
+        others.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            onClick: () => props.onAction(action),
+            title: action.kind === "anki" ? "高亮并加入 Anki（需要打开 Anki 并安装 AnkiConnect）" : void 0,
+            children: action.label
+          },
+          action.id
+        )),
         props.status && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "ie-toolbar-status", role: "status", children: props.status })
       ]
     }
@@ -477,6 +485,34 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [explanation, noteEdit, dismiss]);
+  const addToAnki = async (sel) => {
+    var _a2;
+    const id = idRef.current;
+    setStatus("正在加入 Anki…");
+    try {
+      if (((_a2 = sel.highlightAction) == null ? void 0 : _a2.label) === "高亮") await sel.highlightAction.apply();
+    } catch {
+    }
+    const src = (getSource == null ? void 0 : getSource()) ?? { url: location.href, title: document.title };
+    let res;
+    try {
+      res = await chrome.runtime.sendMessage({ type: "ANKI_ADD", text: sel.text, context: sel.context, url: src.url, title: src.title });
+    } catch {
+      res = { ok: false, error: "扩展已更新，请刷新页面后重试。" };
+    }
+    if (id !== idRef.current) return;
+    if (res == null ? void 0 : res.ok) {
+      setStatus(res.message ?? "已加入 Anki ✓");
+      setTimeout(() => {
+        var _a3;
+        if (id !== idRef.current) return;
+        (_a3 = window.getSelection()) == null ? void 0 : _a3.removeAllRanges();
+        dismiss();
+      }, 1500);
+    } else {
+      setStatus((res == null ? void 0 : res.error) ?? "加入 Anki 失败");
+    }
+  };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
     menuPos && selection && /* @__PURE__ */ jsxRuntimeExports.jsx(
       Toolbar,
@@ -486,6 +522,10 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
         status,
         actions,
         onAction: (action) => {
+          if (action.kind === "anki") {
+            void addToAnki(selection);
+            return;
+          }
           setMenuPos(null);
           setExplanation(action);
         },

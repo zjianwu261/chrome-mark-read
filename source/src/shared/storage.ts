@@ -47,11 +47,11 @@ function normalizeActions(raw: unknown): PromptAction[] {
       mode: a.mode === 'chat' ? ('chat' as const) : ('run' as const),
       enabled: a.enabled !== false,
       edited: a.edited === true,
-      ...(a.kind === 'dictionary' ? { kind: 'dictionary' as const } : null),
+      ...(a.kind === 'dictionary' || a.kind === 'anki' ? { kind: a.kind } : null),
     }))
     .filter((a) => !['translate', 'summary', 'ask'].includes(a.id))
     .filter((a) => a.label.length > 0
-      && (a.mode === 'chat' || a.kind === 'dictionary' || a.prompt.trim().length > 0))
+      && (a.mode === 'chat' || a.kind === 'dictionary' || a.kind === 'anki' || a.prompt.trim().length > 0))
   return clean.length > 0 ? clean : defaultActions()
 }
 
@@ -68,6 +68,8 @@ export async function getSettings(): Promise<Settings> {
     actions: upgradeBuiltinPrompts(normalizeActions(stored.actions), stored.promptsVersion),
     promptsVersion: PROMPTS_VERSION,
     autoSaveHistory: stored.autoSaveHistory !== false,
+    ankiDeck: typeof stored.ankiDeck === 'string' ? stored.ankiDeck : undefined,
+    ankiModel: typeof stored.ankiModel === 'string' ? stored.ankiModel : undefined,
   }
 }
 

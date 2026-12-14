@@ -29,7 +29,8 @@ export function Toolbar(props: Props) {
         </button>
       ))}
       {others.map((action) => (
-        <button key={action.id} onClick={() => props.onAction(action)}>{action.label}</button>
+        <button key={action.id} onClick={() => props.onAction(action)}
+          title={action.kind === 'anki' ? '高亮并加入 Anki（需要打开 Anki 并安装 AnkiConnect）' : undefined}>{action.label}</button>
       ))}
       {props.status && <div className="ie-toolbar-status" role="status">{props.status}</div>}
     </div>

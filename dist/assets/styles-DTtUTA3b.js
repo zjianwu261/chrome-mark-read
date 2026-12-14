@@ -1,6 +1,6 @@
 import { r as reactExports, j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
 import { s as streamAiChat, l as lookupWord, r as recordHistory, M as Markdown, a as MARKDOWN_CSS } from "./markdownCss-BE-SdGgQ.js";
-import { P as PLACEHOLDER_TEXT, a as PLACEHOLDER_CONTEXT, r as renderPrompt } from "./storage-BQfGF-vo.js";
+import { P as PLACEHOLDER_TEXT, a as PLACEHOLDER_CONTEXT, r as renderPrompt } from "./storage-BqQ-JXtd.js";
 const MIN_WIDTH = 300;
 const MIN_HEIGHT = 200;
 const PREFS_KEY = "panelPrefs";
@@ -624,7 +624,7 @@ ${MARKDOWN_CSS}
 .ie-toolbar { max-width: calc(100vw - 16px); flex-wrap: nowrap; }
 .ie-toolbar button { padding: 5px 8px; font-size: 12.5px; }
 .ie-toolbar .ie-toolbar-status {
-  position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; min-width: 260px;
   padding: 5px 8px; white-space: normal; font-size: 12px; text-align: center;
   background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 8px;
   box-shadow: 0 6px 24px rgba(17, 24, 39, 0.14); color: #374151;

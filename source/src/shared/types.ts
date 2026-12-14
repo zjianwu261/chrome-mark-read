@@ -19,8 +19,9 @@ export interface PromptAction {
    * What the button does.
    * 'ai' (default) – send the prompt to the configured model
    * 'dictionary'  – look the word up in the built-in dictionary, no model call
+   * 'anki'        – highlight the selection and add it to Anki as a card (AnkiConnect)
    */
-  kind?: 'ai' | 'dictionary'
+  kind?: 'ai' | 'dictionary' | 'anki'
   /**
    * True once the user has touched this action's label or prompt. Built-in
    * actions that are still untouched get refreshed when the shipped prompts
@@ -42,6 +43,10 @@ export interface Settings {
   promptsVersion?: number
   /** Record every finished lookup / AI answer in the lookup history (default on). */
   autoSaveHistory?: boolean
+  /** Anki deck for the 「Anki」 button (default MarkRead). */
+  ankiDeck?: string
+  /** Anki note type; empty = the built-in 问答题 / Basic. Its first two fields are front / back. */
+  ankiModel?: string
 }
 
 export interface ChatMessage {

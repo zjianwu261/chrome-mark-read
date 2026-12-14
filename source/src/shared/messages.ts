@@ -208,3 +208,18 @@ export function sendAiChat(messages: ChatMessage[]): Promise<AiChatResponse> {
 export function extractPage(tabId: number): Promise<ExtractPageResponse> {
   return chrome.tabs.sendMessage(tabId, { type: 'EXTRACT_PAGE' } satisfies ExtractPageRequest)
 }
+
+/** content -> background: highlight-and-add-to-Anki button. */
+export interface AnkiAddRequest {
+  type: 'ANKI_ADD'
+  text: string
+  context: string
+  url: string
+  title: string
+}
+
+export interface AnkiResponse {
+  ok: boolean
+  message?: string
+  error?: string
+}

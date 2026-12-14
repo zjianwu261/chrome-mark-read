@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PromptAction } from '../../shared/types'
 import { getSettings, onSettingsChanged } from '../../shared/storage'
-import type { ExplainSelectionRequest } from '../../shared/messages'
+import type { AnkiAddRequest, AnkiResponse, ExplainSelectionRequest } from '../../shared/messages'
 import { DEFAULT_ACTIONS, defaultActions } from '../../prompts'
 import { Toolbar } from './Toolbar'
 import { InlineExplanation } from './InlineExplanation'
@@ -255,11 +255,42 @@ export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRang
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [explanation, noteEdit, dismiss])
 
+  /** 「Anki」 button: highlight the selection (if not already), then add a card. Result shows in the toolbar. */
+  const addToAnki = async (sel: ActiveSelection) => {
+    const id = idRef.current
+    setStatus('正在加入 Anki…')
+    try {
+      if (sel.highlightAction?.label === '高亮') await sel.highlightAction.apply()
+    } catch { /* the card matters more than the highlight */ }
+    const src = getSource?.() ?? { url: location.href, title: document.title }
+    let res: AnkiResponse | undefined
+    try {
+      res = await chrome.runtime.sendMessage({ type: 'ANKI_ADD', text: sel.text, context: sel.context, url: src.url, title: src.title } satisfies AnkiAddRequest)
+    } catch {
+      res = { ok: false, error: '扩展已更新，请刷新页面后重试。' }
+    }
+    if (id !== idRef.current) return // the user moved on
+    if (res?.ok) {
+      setStatus(res.message ?? '已加入 Anki ✓')
+      setTimeout(() => {
+        if (id !== idRef.current) return
+        window.getSelection()?.removeAllRanges()
+        dismiss()
+      }, 1500)
+    } else {
+      setStatus(res?.error ?? '加入 Anki 失败')
+    }
+  }
+
   return (
     <>
       {menuPos && selection && (
         <Toolbar x={menuPos.x} y={menuPos.y} status={status} actions={actions}
-          onAction={(action) => { setMenuPos(null); setExplanation(action) }}
+          onAction={(action) => {
+            if (action.kind === 'anki') { void addToAnki(selection); return }
+            setMenuPos(null)
+            setExplanation(action)
+          }}
           onExplain={() => {
             setMenuPos(null)
             setExplanation({ ...explain, label: '解释', mode: 'run', kind: undefined })

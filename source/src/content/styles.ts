@@ -197,7 +197,7 @@ ${MARKDOWN_CSS}
 .ie-toolbar { max-width: calc(100vw - 16px); flex-wrap: nowrap; }
 .ie-toolbar button { padding: 5px 8px; font-size: 12.5px; }
 .ie-toolbar .ie-toolbar-status {
-  position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; min-width: 260px;
   padding: 5px 8px; white-space: normal; font-size: 12px; text-align: center;
   background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 8px;
   box-shadow: 0 6px 24px rgba(17, 24, 39, 0.14); color: #374151;

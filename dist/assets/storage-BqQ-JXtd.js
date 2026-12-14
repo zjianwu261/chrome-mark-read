@@ -5,7 +5,7 @@ function renderPrompt(template, text, context) {
   const body = ctx ? template : template.split(/\n\s*\n/).filter((block) => !block.includes(PLACEHOLDER_CONTEXT)).join("\n\n");
   return body.split(PLACEHOLDER_CONTEXT).join(ctx).split(PLACEHOLDER_TEXT).join(text).trim();
 }
-const PROMPTS_VERSION = 5;
+const PROMPTS_VERSION = 6;
 const NO_PREAMBLE = `直接给出结果，不要复述我选中的内容，不要"下面我来…""这段话的意思是…"之类的开场白和收尾话。`;
 const DEFAULT_ACTIONS = [
   {
@@ -34,6 +34,15 @@ const DEFAULT_ACTIONS = [
     mode: "run",
     enabled: true,
     // Unused: this button calls the dictionary API instead of the model.
+    prompt: ""
+  },
+  {
+    id: "anki",
+    label: "Anki",
+    kind: "anki",
+    mode: "run",
+    enabled: true,
+    // Unused: the card's back is the dictionary entry (single English word) or the 解释 answer.
     prompt: ""
   }
 ];
@@ -70,8 +79,8 @@ function normalizeActions(raw) {
     mode: a.mode === "chat" ? "chat" : "run",
     enabled: a.enabled !== false,
     edited: a.edited === true,
-    ...a.kind === "dictionary" ? { kind: "dictionary" } : null
-  })).filter((a) => !["translate", "summary", "ask"].includes(a.id)).filter((a) => a.label.length > 0 && (a.mode === "chat" || a.kind === "dictionary" || a.prompt.trim().length > 0));
+    ...a.kind === "dictionary" || a.kind === "anki" ? { kind: a.kind } : null
+  })).filter((a) => !["translate", "summary", "ask"].includes(a.id)).filter((a) => a.label.length > 0 && (a.mode === "chat" || a.kind === "dictionary" || a.kind === "anki" || a.prompt.trim().length > 0));
   return clean.length > 0 ? clean : defaultActions();
 }
 async function getSettings() {
@@ -85,7 +94,9 @@ async function getSettings() {
     temperature: typeof stored.temperature === "number" ? stored.temperature : DEFAULT_SETTINGS.temperature,
     actions: upgradeBuiltinPrompts(normalizeActions(stored.actions), stored.promptsVersion),
     promptsVersion: PROMPTS_VERSION,
-    autoSaveHistory: stored.autoSaveHistory !== false
+    autoSaveHistory: stored.autoSaveHistory !== false,
+    ankiDeck: typeof stored.ankiDeck === "string" ? stored.ankiDeck : void 0,
+    ankiModel: typeof stored.ankiModel === "string" ? stored.ankiModel : void 0
   };
 }
 async function saveSettings(settings) {
