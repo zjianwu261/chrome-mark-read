@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getSettings, saveSettings } from '../shared/storage'
 import type { ProviderId, PromptAction, Settings as SettingsType } from '../shared/types'
 import { defaultActions } from '../prompts'
+import { AnkiSettings } from './AnkiSettings'
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODELS } from '../ai/deepseek'
 import { OPENAI_BASE_URL, OPENAI_MODELS } from '../ai/openai'
 import { OLLAMA_BASE_URL, OLLAMA_MODELS } from '../ai/ollama'
@@ -47,12 +48,6 @@ export function Settings() {
 
   const current = PROVIDERS.find((p) => p.id === settings.provider)!
 
-  const [anki, setAnki] = useState<{ busy?: boolean; ok?: boolean; message?: string; decks?: string[]; models?: string[] }>({})
-  const testAnki = async () => {
-    setAnki((x) => ({ ...x, busy: true, message: undefined }))
-    const r = await chrome.runtime.sendMessage({ type: 'ANKI_TEST' }).catch((e: unknown) => ({ ok: false, error: String(e) }))
-    setAnki({ ok: !!r?.ok, message: r?.ok ? `已连接 Anki（${r.decks?.length ?? 0} 个牌组）` : r?.error ?? '连接失败', decks: r?.decks, models: r?.models })
-  }
   const update = (patch: Partial<SettingsType>) => {
     setSettings({ ...settings, ...patch })
     setSaved(false)
@@ -272,34 +267,7 @@ export function Settings() {
           </p>
         </section>
 
-        {/* Anki */}
-        <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-5">
-          <h2 className="mb-1 text-sm font-semibold">Anki</h2>
-          <p className="mb-3 text-xs leading-relaxed text-gray-500">
-            划词工具栏上的「Anki」按钮会高亮选中文字，并在 Anki 里新建一张卡片：正面是选中的文字；背面是释义（单个英文单词查词典，其他内容用「解释」的提示词问 AI）、原文句子和来源链接。
-            需要电脑上开着 Anki，并安装 <a className="text-[#2563EB] hover:underline" href="https://ankiweb.net/shared/info/2055492159" target="_blank" rel="noreferrer">AnkiConnect</a> 插件（插件代码 <code className="rounded bg-gray-100 px-1">2055492159</code>）。第一次使用时 Anki 会弹窗询问是否允许，点「是」。
-          </p>
-          <div className="mb-2 grid grid-cols-[72px_1fr] items-center gap-2 text-sm">
-            <label className="text-gray-600">牌组</label>
-            <input list="ie-anki-decks" value={settings.ankiDeck ?? ''} onChange={(e) => update({ ankiDeck: e.target.value })}
-              placeholder="MarkRead（不存在会自动创建）"
-              className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]" />
-            <label className="text-gray-600">笔记类型</label>
-            <input list="ie-anki-models" value={settings.ankiModel ?? ''} onChange={(e) => update({ ankiModel: e.target.value })}
-              placeholder="留空自动用「问答题 / Basic」"
-              className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]" />
-          </div>
-          <datalist id="ie-anki-decks">{anki.decks?.map((d) => <option key={d} value={d} />)}</datalist>
-          <datalist id="ie-anki-models">{anki.models?.map((m) => <option key={m} value={m} />)}</datalist>
-          <div className="flex items-center gap-2 text-sm">
-            <button disabled={anki.busy} onClick={() => void testAnki()}
-              className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50 disabled:opacity-50">
-              {anki.busy ? '连接中…（如 Anki 弹窗请点「是」）' : '测试连接'}
-            </button>
-            {anki.message && <span className={`text-xs ${anki.ok ? 'text-emerald-600' : 'text-red-600'}`}>{anki.message}</span>}
-          </div>
-          <p className="mt-2 text-xs text-gray-400">笔记类型的第一个字段放正面、第二个字段放背面。卡片都带 <code>MarkRead</code> 标签；同一牌组里已有相同正面的卡片时不会重复添加。</p>
-        </section>
+        <AnkiSettings settings={settings} update={update} />
 
         {/* Toolbar actions + prompts */}
         <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-5">

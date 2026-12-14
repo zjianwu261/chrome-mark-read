@@ -1,6 +1,205 @@
+var __defProp = Object.defineProperty;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
-import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-BqQ-JXtd.js";
+import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-DmM-4b2G.js";
+const DEFAULT_DECK = "MarkRead";
+const DEFAULT_TAGS = "MarkRead";
+const DEFAULT_FRONT = "{{text}}";
+const DEFAULT_BACK = "{{meaning}}<hr>{{context}}<br><br><small>{{source}}</small>";
+const ANKI_PLACEHOLDERS = [
+  ["{{text}}", "选中的文字"],
+  ["{{meaning}}", "释义：单个英文单词查词典，其他内容用「解释」的提示词问 AI"],
+  ["{{context}}", "原文句子，选中部分加粗"],
+  ["{{source}}", "来源链接（显示网页标题）"],
+  ["{{title}}", "网页标题"],
+  ["{{url}}", "网址"]
+];
+function fieldTemplates(settings, model, fields) {
+  var _a;
+  const saved = ((_a = settings.ankiFields) == null ? void 0 : _a[model]) ?? {};
+  return Object.fromEntries(fields.map((f, i) => [f, saved[f] ?? (i === 0 ? DEFAULT_FRONT : i === 1 ? DEFAULT_BACK : "")]));
+}
+const input = "rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]";
+function AnkiSettings({ settings, update }) {
+  var _a, _b, _c;
+  const [conn, setConn] = reactExports.useState({ state: "idle", decks: [], models: [] });
+  const [fields, setFields] = reactExports.useState([]);
+  const [newDeck, setNewDeck] = reactExports.useState(null);
+  const connect = async () => {
+    setConn((c) => ({ ...c, state: "busy", error: void 0 }));
+    const r = await chrome.runtime.sendMessage({ type: "ANKI_TEST" }).catch((e) => ({ ok: false, error: String(e) }));
+    setConn((r == null ? void 0 : r.ok) ? { state: "ok", decks: r.decks ?? [], models: r.models ?? [], autoModel: r.autoModel } : { state: "error", error: (r == null ? void 0 : r.error) ?? "连接失败", decks: [], models: [] });
+  };
+  reactExports.useEffect(() => {
+    void connect();
+  }, []);
+  const deck = ((_a = settings.ankiDeck) == null ? void 0 : _a.trim()) || DEFAULT_DECK;
+  const model = ((_b = settings.ankiModel) == null ? void 0 : _b.trim()) || conn.autoModel || "";
+  reactExports.useEffect(() => {
+    if (conn.state !== "ok" || !model) {
+      setFields([]);
+      return;
+    }
+    let alive = true;
+    void chrome.runtime.sendMessage({ type: "ANKI_FIELDS", model }).then((r) => {
+      if (alive) setFields((r == null ? void 0 : r.ok) ? r.fields ?? [] : []);
+    }, () => {
+    });
+    return () => {
+      alive = false;
+    };
+  }, [conn.state, model]);
+  const templates = model ? fieldTemplates(settings, model, fields) : {};
+  const setTemplate = (field, value) => update({
+    ankiFields: { ...settings.ankiFields, [model]: { ...templates, [field]: value } }
+  });
+  const resetTemplates = () => {
+    const next = { ...settings.ankiFields };
+    delete next[model];
+    update({ ankiFields: next });
+  };
+  const connected = conn.state === "ok";
+  const deckOptions = connected && !conn.decks.includes(deck) ? [...conn.decks, deck] : conn.decks;
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-6 rounded-2xl border border-gray-200 bg-white p-5", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-1 flex items-center gap-2", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "text-sm font-semibold", children: "Anki" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `rounded px-1.5 py-0.5 text-[11px] ${connected ? "bg-emerald-50 text-emerald-700" : conn.state === "busy" ? "bg-gray-100 text-gray-500" : "bg-amber-50 text-amber-700"}`, children: connected ? `已连接 · ${conn.decks.length} 个牌组` : conn.state === "busy" ? "连接中…（Anki 弹窗时请点「是」）" : "未连接" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          disabled: conn.state === "busy",
+          onClick: () => void connect(),
+          className: "rounded-lg border border-gray-300 px-2.5 py-1 text-xs hover:bg-gray-50 disabled:opacity-50",
+          children: connected ? "刷新" : "连接 Anki"
+        }
+      )
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mb-3 text-xs leading-relaxed text-gray-500", children: [
+      "划词工具栏的「Anki」按钮会高亮选中文字，并按下面的设置新建一张卡片。需要电脑上开着 Anki，并安装",
+      " ",
+      /* @__PURE__ */ jsxRuntimeExports.jsx("a", { className: "text-[#2563EB] hover:underline", href: "https://ankiweb.net/shared/info/2055492159", target: "_blank", rel: "noreferrer", children: "AnkiConnect" }),
+      " ",
+      "插件（Anki → 工具 → 插件 → 获取插件，代码 ",
+      /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "rounded bg-gray-100 px-1", children: "2055492159" }),
+      "，装完重启 Anki）。"
+    ] }),
+    conn.state === "error" && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mb-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700", children: conn.error }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-3 grid grid-cols-[72px_1fr] items-center gap-2 text-sm", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "text-gray-600", children: "牌组" }),
+      connected && newDeck === null ? /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "select",
+        {
+          value: deck,
+          className: input,
+          onChange: (e) => e.target.value === "\0new" ? setNewDeck("") : update({ ankiDeck: e.target.value }),
+          children: [
+            deckOptions.map((d) => /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: d, children: [
+              d,
+              conn.decks.includes(d) ? "" : "（将自动创建）"
+            ] }, d)),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "\0new", children: "＋ 新建牌组…" })
+          ]
+        }
+      ) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex gap-2", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "input",
+          {
+            autoFocus: newDeck !== null,
+            className: `${input} flex-1`,
+            placeholder: "牌组名称，可用 :: 表示子牌组，如 英语::MarkRead",
+            value: newDeck ?? settings.ankiDeck ?? "",
+            onChange: (e) => newDeck !== null ? setNewDeck(e.target.value) : update({ ankiDeck: e.target.value })
+          }
+        ),
+        newDeck !== null && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
+            {
+              className: "rounded-lg bg-[#2563EB] px-3 text-xs text-white disabled:opacity-50",
+              disabled: !newDeck.trim(),
+              onClick: () => {
+                update({ ankiDeck: newDeck.trim() });
+                setNewDeck(null);
+              },
+              children: "确定"
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "rounded-lg border border-gray-300 px-3 text-xs", onClick: () => setNewDeck(null), children: "取消" })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "text-gray-600", children: "笔记类型" }),
+      connected ? /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: settings.ankiModel ?? "", className: input, onChange: (e) => update({ ankiModel: e.target.value }), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: "", children: [
+          "自动（",
+          conn.autoModel ?? "问答题 / Basic",
+          "）"
+        ] }),
+        conn.models.map((m) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: m, children: m }, m))
+      ] }) : /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "input",
+        {
+          className: input,
+          value: settings.ankiModel ?? "",
+          placeholder: "留空自动用「问答题 / Basic」",
+          onChange: (e) => update({ ankiModel: e.target.value })
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "text-gray-600", children: "标签" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "input",
+        {
+          className: input,
+          value: settings.ankiTags ?? DEFAULT_TAGS,
+          placeholder: "空格分隔，可留空",
+          onChange: (e) => update({ ankiTags: e.target.value })
+        }
+      )
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-xl border border-gray-200 p-3", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex items-center", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { className: "text-[13px] font-medium", children: [
+          "卡片模板",
+          model ? ` · ${model}` : ""
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
+        model && ((_c = settings.ankiFields) == null ? void 0 : _c[model]) && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: resetTemplates, className: "text-xs text-gray-500 hover:text-[#2563EB]", children: "恢复默认" })
+      ] }),
+      !connected ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-gray-400", children: "连接 Anki 后，可以在这里给笔记类型的每个字段设置内容。默认：第一个字段放选中的文字，第二个字段放释义、原文句子和来源。" }) : !fields.length ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-gray-400", children: "读取字段中…" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "space-y-2", children: fields.map((f, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "mb-0.5 block text-xs text-gray-600", children: [
+          f,
+          i === 0 ? "（正面，不能为空）" : ""
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "textarea",
+          {
+            rows: f === fields[0] ? 1 : 2,
+            value: templates[f] ?? "",
+            onChange: (e) => setTemplate(f, e.target.value),
+            placeholder: "留空则这个字段不填",
+            className: "w-full rounded-lg border border-gray-300 px-2.5 py-1.5 font-mono text-[12px] outline-none focus:border-[#2563EB]"
+          }
+        )
+      ] }, f)) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-500", children: [
+        ANKI_PLACEHOLDERS.map(([k, desc]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { title: desc, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "rounded bg-gray-100 px-1 text-[#2563EB]", children: k }),
+          " ",
+          desc.split("：")[0]
+        ] }, k)),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+          "可以写 HTML，如 ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "rounded bg-gray-100 px-1", children: "<hr>" }),
+          " ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "rounded bg-gray-100 px-1", children: "<br>" })
+        ] })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-2 text-xs text-gray-400", children: "同一牌组里已经有相同正面的卡片时不会重复添加。改完记得点页面底部的「保存设置」。" })
+  ] });
+}
 const DEEPSEEK_MODELS = ["deepseek-v4-flash", "deepseek-chat", "deepseek-reasoner"];
 const OPENAI_MODELS = ["gpt-4.1", "gpt-4.1-mini", "gpt-4o", "gpt-5"];
 const OLLAMA_BASE_URL = "http://localhost:11434";
@@ -14,7 +213,6 @@ const DEFAULT_BASE_URL = {
   ollama: OLLAMA_BASE_URL
 };
 function Settings() {
-  var _a, _b;
   const [settings, setSettings] = reactExports.useState(null);
   const [saved, setSaved] = reactExports.useState(false);
   const [expanded, setExpanded] = reactExports.useState(null);
@@ -44,13 +242,6 @@ function Settings() {
     return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "p-10 text-center text-sm text-gray-400", children: "加载中…" });
   }
   const current = PROVIDERS.find((p) => p.id === settings.provider);
-  const [anki, setAnki] = reactExports.useState({});
-  const testAnki = async () => {
-    var _a2;
-    setAnki((x) => ({ ...x, busy: true, message: void 0 }));
-    const r = await chrome.runtime.sendMessage({ type: "ANKI_TEST" }).catch((e) => ({ ok: false, error: String(e) }));
-    setAnki({ ok: !!(r == null ? void 0 : r.ok), message: (r == null ? void 0 : r.ok) ? `已连接 Anki（${((_a2 = r.decks) == null ? void 0 : _a2.length) ?? 0} 个牌组）` : (r == null ? void 0 : r.error) ?? "连接失败", decks: r == null ? void 0 : r.decks, models: r == null ? void 0 : r.models });
-  };
   const update = (patch) => {
     setSettings({ ...settings, ...patch });
     setSaved(false);
@@ -261,59 +452,7 @@ function Settings() {
         " 文件夹（只能访问本扩展创建的文件，占用你的免费 15 GB）。 每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，连接后自动上传。"
       ] })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-6 rounded-2xl border border-gray-200 bg-white p-5", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-1 text-sm font-semibold", children: "Anki" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mb-3 text-xs leading-relaxed text-gray-500", children: [
-        "划词工具栏上的「Anki」按钮会高亮选中文字，并在 Anki 里新建一张卡片：正面是选中的文字；背面是释义（单个英文单词查词典，其他内容用「解释」的提示词问 AI）、原文句子和来源链接。 需要电脑上开着 Anki，并安装 ",
-        /* @__PURE__ */ jsxRuntimeExports.jsx("a", { className: "text-[#2563EB] hover:underline", href: "https://ankiweb.net/shared/info/2055492159", target: "_blank", rel: "noreferrer", children: "AnkiConnect" }),
-        " 插件（插件代码 ",
-        /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "rounded bg-gray-100 px-1", children: "2055492159" }),
-        "）。第一次使用时 Anki 会弹窗询问是否允许，点「是」。"
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 grid grid-cols-[72px_1fr] items-center gap-2 text-sm", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "text-gray-600", children: "牌组" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "input",
-          {
-            list: "ie-anki-decks",
-            value: settings.ankiDeck ?? "",
-            onChange: (e) => update({ ankiDeck: e.target.value }),
-            placeholder: "MarkRead（不存在会自动创建）",
-            className: "rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]"
-          }
-        ),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "text-gray-600", children: "笔记类型" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "input",
-          {
-            list: "ie-anki-models",
-            value: settings.ankiModel ?? "",
-            onChange: (e) => update({ ankiModel: e.target.value }),
-            placeholder: "留空自动用「问答题 / Basic」",
-            className: "rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]"
-          }
-        )
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("datalist", { id: "ie-anki-decks", children: (_a = anki.decks) == null ? void 0 : _a.map((d) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: d }, d)) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("datalist", { id: "ie-anki-models", children: (_b = anki.models) == null ? void 0 : _b.map((m) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: m }, m)) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 text-sm", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            disabled: anki.busy,
-            onClick: () => void testAnki(),
-            className: "rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50 disabled:opacity-50",
-            children: anki.busy ? "连接中…（如 Anki 弹窗请点「是」）" : "测试连接"
-          }
-        ),
-        anki.message && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `text-xs ${anki.ok ? "text-emerald-600" : "text-red-600"}`, children: anki.message })
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mt-2 text-xs text-gray-400", children: [
-        "笔记类型的第一个字段放正面、第二个字段放背面。卡片都带 ",
-        /* @__PURE__ */ jsxRuntimeExports.jsx("code", { children: "MarkRead" }),
-        " 标签；同一牌组里已有相同正面的卡片时不会重复添加。"
-      ] })
-    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(AnkiSettings, { settings, update }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-6 rounded-2xl border border-gray-200 bg-white p-5", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-1 flex items-center justify-between", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "text-sm font-semibold", children: "划词工具栏" }),
@@ -449,6 +588,23 @@ function Settings() {
     ] })
   ] }) });
 }
+class Guard extends reactExports.Component {
+  constructor() {
+    super(...arguments);
+    __publicField(this, "state", {});
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mx-auto max-w-xl p-8 text-sm text-gray-700", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { className: "mb-2 text-base font-semibold", children: "设置页出错了" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("pre", { className: "mb-3 whitespace-pre-wrap break-words text-xs text-red-600", children: String(this.state.error.stack || this.state.error.message || this.state.error) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "rounded-lg border px-3 py-1.5", onClick: () => location.reload(), children: "重新加载" })
+    ] });
+  }
+}
 clientExports.createRoot(document.getElementById("root")).render(
-  /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(Settings, {}) })
+  /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(Guard, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(Settings, {}) }) })
 );

@@ -19,7 +19,6 @@ export function App() {
     }
   }
 
-  const openSettings = () => { void chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS' }).finally(() => window.close()) }
   const openReadLater = () => { void chrome.tabs.create({ url: chrome.runtime.getURL('saved/index.html') }); window.close() }
 
   const savePage = async () => {
@@ -71,16 +70,6 @@ export function App() {
         </button>
       )}
 
-      <div className="mt-2 flex">
-        <button
-          onClick={openSettings}
-          className="rounded-md px-1.5 py-1 text-[15px] leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-800"
-          title="设置"
-          aria-label="设置"
-        >
-          ⚙
-        </button>
-      </div>
     </div>
   )
 }

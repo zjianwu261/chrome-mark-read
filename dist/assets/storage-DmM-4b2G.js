@@ -96,7 +96,9 @@ async function getSettings() {
     promptsVersion: PROMPTS_VERSION,
     autoSaveHistory: stored.autoSaveHistory !== false,
     ankiDeck: typeof stored.ankiDeck === "string" ? stored.ankiDeck : void 0,
-    ankiModel: typeof stored.ankiModel === "string" ? stored.ankiModel : void 0
+    ankiModel: typeof stored.ankiModel === "string" ? stored.ankiModel : void 0,
+    ankiFields: stored.ankiFields && typeof stored.ankiFields === "object" ? stored.ankiFields : void 0,
+    ankiTags: typeof stored.ankiTags === "string" ? stored.ankiTags : void 0
   };
 }
 async function saveSettings(settings) {

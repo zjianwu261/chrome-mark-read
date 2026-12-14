@@ -45,8 +45,12 @@ export interface Settings {
   autoSaveHistory?: boolean
   /** Anki deck for the 「Anki」 button (default MarkRead). */
   ankiDeck?: string
-  /** Anki note type; empty = the built-in 问答题 / Basic. Its first two fields are front / back. */
+  /** Anki note type; empty = the built-in 问答题 / Basic. */
   ankiModel?: string
+  /** Per note type, per field: an HTML template with {{text}} {{meaning}} {{context}} {{source}} {{title}} {{url}}. */
+  ankiFields?: Record<string, Record<string, string>>
+  /** Space-separated tags for new cards (default MarkRead). */
+  ankiTags?: string
 }
 
 export interface ChatMessage {

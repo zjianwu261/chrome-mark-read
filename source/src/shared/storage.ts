@@ -70,6 +70,8 @@ export async function getSettings(): Promise<Settings> {
     autoSaveHistory: stored.autoSaveHistory !== false,
     ankiDeck: typeof stored.ankiDeck === 'string' ? stored.ankiDeck : undefined,
     ankiModel: typeof stored.ankiModel === 'string' ? stored.ankiModel : undefined,
+    ankiFields: stored.ankiFields && typeof stored.ankiFields === 'object' ? stored.ankiFields : undefined,
+    ankiTags: typeof stored.ankiTags === 'string' ? stored.ankiTags : undefined,
   }
 }
 

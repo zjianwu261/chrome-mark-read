@@ -3,6 +3,7 @@ import { getProvider } from '../ai/provider'
 import { isEnglishWord, lookupDictionary } from '../ai/dictionary'
 import { DEFAULT_ACTIONS, renderPrompt } from '../prompts'
 import type { AnkiAddRequest, AnkiResponse } from '../shared/messages'
+import { DEFAULT_DECK, fieldTemplates, splitTags } from '../shared/anki'
 
 /**
  * Cards go to Anki through the AnkiConnect add-on (code 2055492159), which listens on
@@ -10,7 +11,6 @@ import type { AnkiAddRequest, AnkiResponse } from '../shared/messages'
  * AnkiConnect ask, inside Anki, whether to trust it.
  */
 const ANKI_URL = 'http://127.0.0.1:8765'
-export const DEFAULT_DECK = 'MarkRead'
 /** Built-in "front / back" note type, by UI language. */
 const BASIC_MODELS = ['Basic', '问答题', '基础', '基本', 'Basic (and reversed card)']
 
@@ -39,15 +39,15 @@ async function ensurePermission() {
   if (r?.permission !== 'granted') throw new AnkiError('Anki 拒绝了 MarkRead 的访问。可以在 Anki → 工具 → 插件 → AnkiConnect → 配置里，把扩展加入 webCorsOriginList。')
 }
 
-async function pickModel(wanted?: string): Promise<{ model: string; front: string; back: string }> {
+async function pickModel(wanted?: string): Promise<{ model: string; fields: string[] }> {
   const models = await call<string[]>('modelNames')
   const model = wanted && models.includes(wanted) ? wanted
     : BASIC_MODELS.find((m) => models.includes(m)) ?? models[0]
   if (wanted && model !== wanted) throw new AnkiError(`Anki 里没有叫「${wanted}」的笔记类型，请在设置里改一下（留空会自动用「问答题 / Basic」）。`)
   if (!model) throw new AnkiError('Anki 里没有可用的笔记类型。')
   const fields = await call<string[]>('modelFieldNames', { modelName: model })
-  if (fields.length < 2) throw new AnkiError(`笔记类型「${model}」少于两个字段，请换一个（例如「问答题 / Basic」）。`)
-  return { model, front: fields[0], back: fields[1] }
+  if (!fields.length) throw new AnkiError(`笔记类型「${model}」没有字段。`)
+  return { model, fields }
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -82,6 +82,17 @@ function contextHtml(text: string, context: string): string {
   return t && e.includes(t) ? e.replace(t, `<b><u>${t}</u></b>`) : e
 }
 
+/** Fill placeholders, then drop separators left dangling by empty values. */
+function render(template: string, values: Record<string, string>): string {
+  const out = template.replace(/\{\{\s*(\w+)\s*\}\}/g, (all, k: string) => (k in values ? values[k] : all))
+  const sep = /(\s|<br\s*\/?>|<hr\s*\/?>|<small>\s*<\/small>|<div[^>]*>\s*<\/div>)+/
+  return out
+    .replace(new RegExp('^' + sep.source, 'i'), '')
+    .replace(new RegExp(sep.source + '$', 'i'), '')
+    .replace(/(<hr\s*\/?>\s*(<br\s*\/?>\s*)*){2,}/gi, '<hr>')
+    .trim()
+}
+
 /** Dictionary for a single English word, otherwise the 解释 prompt. Empty + reason when neither works. */
 async function meaning(text: string, context: string): Promise<{ html: string; note?: string }> {
   if (isEnglishWord(text)) {
@@ -105,22 +116,27 @@ export async function ankiAdd(req: AnkiAddRequest): Promise<AnkiResponse> {
     await ensurePermission()
     const settings = await getSettings()
     const deck = settings.ankiDeck?.trim() || DEFAULT_DECK
-    const { model, front, back } = await pickModel(settings.ankiModel?.trim() || undefined)
-    const [m] = await Promise.all([meaning(text, req.context), call('createDeck', { deck })])
-    const ctx = contextHtml(text, req.context)
-    const source = req.url ? `<a href="${esc(req.url)}">${esc(req.title || req.url)}</a>` : ''
-    const backHtml = [
-      m.html,
-      ctx && `<div style="color:#666;margin-top:.8em">${ctx}</div>`,
-      source && `<div style="font-size:.8em;color:#999;margin-top:.6em">${source}</div>`,
-    ].filter(Boolean).join(m.html ? '<hr>' : '')
+    const { model, fields } = await pickModel(settings.ankiModel?.trim() || undefined)
+    const templates = fieldTemplates(settings, model, fields)
+    const needMeaning = Object.values(templates).some((t) => t.includes('{{meaning}}'))
+    const [m] = await Promise.all([needMeaning ? meaning(text, req.context) : Promise.resolve({ html: '' } as { html: string; note?: string }), call('createDeck', { deck })])
+    const values: Record<string, string> = {
+      text: esc(text),
+      meaning: m.html,
+      context: contextHtml(text, req.context),
+      source: req.url ? `<a href="${esc(req.url)}">${esc(req.title || req.url)}</a>` : '',
+      title: esc(req.title || ''),
+      url: esc(req.url || ''),
+    }
+    const noteFields = Object.fromEntries(Object.entries(templates).map(([f, t]) => [f, render(t, values)]))
+    if (!noteFields[fields[0]]) throw new AnkiError(`第一个字段「${fields[0]}」的模板渲染后是空的，Anki 不允许。请在设置里给它填上内容（例如 {{text}}）。`)
     try {
       await call('addNote', {
         note: {
           deckName: deck,
           modelName: model,
-          fields: { [front]: esc(text), [back]: backHtml },
-          tags: ['MarkRead'],
+          fields: noteFields,
+          tags: splitTags(settings.ankiTags),
           options: { allowDuplicate: false, duplicateScope: 'deck' },
         },
       })
@@ -134,12 +150,22 @@ export async function ankiAdd(req: AnkiAddRequest): Promise<AnkiResponse> {
   }
 }
 
+/** Settings page: field names of a note type. */
+export async function ankiFields(model: string): Promise<AnkiResponse & { fields?: string[] }> {
+  try {
+    return { ok: true, fields: await call<string[]>('modelFieldNames', { modelName: model }) }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
 /** Settings page: check the connection and list decks / note types. */
-export async function ankiTest(): Promise<AnkiResponse & { decks?: string[]; models?: string[] }> {
+export async function ankiTest(): Promise<AnkiResponse & { decks?: string[]; models?: string[]; autoModel?: string }> {
   try {
     await ensurePermission()
     const [decks, models] = await Promise.all([call<string[]>('deckNames'), call<string[]>('modelNames')])
-    return { ok: true, message: '已连接 Anki', decks, models }
+    const auto = BASIC_MODELS.find((m) => models.includes(m)) ?? models[0]
+    return { ok: true, message: '已连接 Anki', decks, models, autoModel: auto }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }

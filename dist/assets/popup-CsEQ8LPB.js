@@ -16,9 +16,6 @@ function App() {
       setConnecting(false);
     }
   };
-  const openSettings = () => {
-    void chrome.runtime.sendMessage({ type: "OPEN_OPTIONS" }).finally(() => window.close());
-  };
   const openReadLater = () => {
     void chrome.tabs.create({ url: chrome.runtime.getURL("saved/index.html") });
     window.close();
@@ -69,17 +66,7 @@ function App() {
         className: "mt-2 w-full rounded-lg border border-[#2563EB] px-3 py-1.5 text-[12px] font-medium text-[#2563EB] hover:bg-blue-50 disabled:opacity-60",
         children: connecting ? "连接中…" : "连接 Google Drive，以后自动上传"
       }
-    ),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-2 flex", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
-      "button",
-      {
-        onClick: openSettings,
-        className: "rounded-md px-1.5 py-1 text-[15px] leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-800",
-        title: "设置",
-        "aria-label": "设置",
-        children: "⚙"
-      }
-    ) })
+    )
   ] });
 }
 clientExports.createRoot(document.getElementById("root")).render(
