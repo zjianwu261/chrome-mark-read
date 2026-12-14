@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SavedPageEntry } from '../shared/messages'
 import { editPages, listPages, migratePages } from '../shared/pages'
 import { Markdown } from '../shared/Markdown'
@@ -6,7 +6,7 @@ import { HistoryTab } from './HistoryTab'
 import { putHistory, type HistoryRecord } from '../shared/history'
 import type { DriveState } from '../background/drive'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
-import { deleteArticle, getArticle } from '../shared/idb'
+import { deleteArticle, getArticle, putArticle } from '../shared/idb'
 import { ReaderControls } from './ReaderControls'
 import { ReadingListImport } from './ReadingListImport'
 import { ALL, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
@@ -133,12 +133,40 @@ export function SavedPages() {
   // Entries open in the embedded reader on the right. The reader takes the article from the local
   // cache, else from Google Drive, and only as a last resort re-extracts the original page.
   const readerSrc = (url: string, title: string, id?: string, hl?: string) => {
+    const pdf = id ? (pages ?? []).find((p) => p.id === id && p.kind === 'pdf') : undefined
+    if (pdf) return chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(pdf.id)}`)
     const cand = id ?? (pages ?? []).find((p) => p.url === url)?.id
     const q = cand ? `saved=${encodeURIComponent(cand)}` : `url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`
     return chrome.runtime.getURL(`reader/index.html?${q}&embed=1${hl ? `&hl=${encodeURIComponent(hl)}` : ''}`)
   }
   const openReader = (url: string, title: string, id?: string, hl?: string) =>
     setSel({ key: id ?? url, src: readerSrc(url, title, id, hl) })
+
+  // Local PDFs: the file itself goes into IndexedDB (read by the PDF reader) and is uploaded to Drive as .pdf.
+  const pdfInput = useRef<HTMLInputElement>(null)
+  const [pdfBusy, setPdfBusy] = useState('')
+  const importPdfs = async (files: FileList | File[]) => {
+    const list = [...files].filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
+    if (!list.length) { setNotice('只能导入 PDF 文件。'); return }
+    const folderNow = layout.folder && layout.folder !== ALL && layout.folder !== UNFILED ? layout.folder : undefined
+    let lastId = ''
+    for (const [i, f] of list.entries()) {
+      setPdfBusy(`正在导入 ${i + 1}/${list.length}：${f.name}`)
+      try {
+        const id = crypto.randomUUID()
+        const title = f.name.replace(/\.pdf$/i, '') || 'PDF'
+        const savedAt = new Date().toISOString()
+        await putArticle({ id, title, url: '', siteName: '本地 PDF', byline: '', content: '', savedAt, pdf: new Blob([f], { type: 'application/pdf' }) })
+        await editPages((l) => [{ id, title, url: '', siteName: '本地 PDF', savedAt, size: f.size, pending: true, kind: 'pdf', folder: folderNow, updatedAt: Date.now() }, ...l])
+        lastId = id
+      } catch (e) {
+        setNotice(`导入「${f.name}」失败：${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+    setPdfBusy('')
+    if (lastId) setSel({ key: lastId, src: chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(lastId)}`) })
+    void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
+  }
 
   const q = search.trim().toLowerCase()
   // Folders: the synced list first, then any that only appear on records (arrived from another device).
@@ -217,7 +245,9 @@ export function SavedPages() {
           )}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3"
+          onDragOver={(e) => { if (tab === 'pages' && e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
+          onDrop={(e) => { if (tab === 'pages' && e.dataTransfer.files.length) { e.preventDefault(); void importPdfs(e.dataTransfer.files) } }}>
           {tab === 'history' ? (
             <HistoryTab q={q} openReader={(u, t) => openReader(u, t || u)} />
           ) : tab === 'highlights' ? (
@@ -255,10 +285,19 @@ export function SavedPages() {
               </ul>
             )
           ) : (<>
-          <button onClick={() => setImporting(true)} title="导入在手机等其他设备上加入 Chrome 阅读清单的网页"
-            className="mb-2 w-full rounded-xl border border-dashed border-gray-300 px-3 py-2 text-[12px] text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB]">
-            ＋ 从 Chrome 阅读清单导入
-          </button>
+          <div className="mb-2 flex gap-1.5">
+            <button onClick={() => setImporting(true)} title="导入在手机等其他设备上加入 Chrome 阅读清单的网页"
+              className="flex-1 rounded-xl border border-dashed border-gray-300 px-2 py-2 text-[12px] text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB]">
+              ＋ 阅读清单
+            </button>
+            <button onClick={() => pdfInput.current?.click()} disabled={!!pdfBusy} title="从电脑选择 PDF 文件导入（也可以直接把 PDF 拖到列表里）"
+              className="flex-1 rounded-xl border border-dashed border-gray-300 px-2 py-2 text-[12px] text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB] disabled:opacity-60">
+              ＋ 本地 PDF
+            </button>
+            <input ref={pdfInput} type="file" accept="application/pdf,.pdf" multiple hidden
+              onChange={(e) => { if (e.target.files?.length) void importPdfs(e.target.files); e.target.value = '' }} />
+          </div>
+          {pdfBusy && <p className="mb-2 truncate text-[11px] text-[#2563EB]">{pdfBusy}</p>}
           {pages !== null && pages.length > 0 && (
             <FolderBar folders={folders} counts={folderCounts} total={pages.length} selected={activeFolder}
               onSelect={(f) => saveLayout({ folder: f })} />
@@ -280,6 +319,7 @@ export function SavedPages() {
                     className={`group cursor-pointer rounded-xl border bg-white px-3 py-2.5 ${active ? 'border-[#2563EB] shadow-sm' : 'border-gray-200 hover:border-gray-300'}`}>
                     <div className={`line-clamp-2 text-[13px] font-semibold leading-snug ${active ? 'text-[#2563EB]' : ''}`} title={p.title}>{p.title}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500">
+                      {p.kind === 'pdf' && <span className="rounded bg-red-50 px-1 font-medium text-red-600">PDF</span>}
                       {activeFolder === ALL && p.folder && <span className="max-w-[120px] truncate rounded bg-blue-50 px-1 text-[#2563EB]" title="所在文件夹">{p.folder}</span>}
                       {p.siteName && <span className="max-w-[140px] truncate">{p.siteName}</span>}
                       <span>{formatDate(p.savedAt)}</span>
@@ -287,7 +327,7 @@ export function SavedPages() {
                       {p.driveFileId && <span className="rounded bg-emerald-50 px-1 text-emerald-700">已上传</span>}
                       {p.pending && <span className="rounded bg-amber-50 px-1 text-amber-700" title={drive.connected ? (p.uploadError ? `上传失败，会自动重试：${p.uploadError}` : '等待下次同步上传') : '还没连接 Google Drive，正文只存在这台电脑上；连接后自动上传'}>待上传</span>}
                       {onlyElsewhere && p.driveFileId && <span className="rounded bg-gray-100 px-1">仅其他设备</span>}
-                      {!p.driveFileId && !p.pending && <span className="rounded bg-gray-100 px-1" title="Drive 上没有这篇的文件，打开时会重新读取原网页">仅原网页</span>}
+                      {!p.driveFileId && !p.pending && p.kind !== 'pdf' && <span className="rounded bg-gray-100 px-1" title="Drive 上没有这篇的文件，打开时会重新读取原网页">仅原网页</span>}
                     </div>
                     <div className={`mt-1.5 gap-1.5 ${active ? 'flex' : 'hidden group-hover:flex'}`} onClick={(e) => e.stopPropagation()}>
                       <select value={p.folder ?? UNFILED} onChange={(e) => void moveToFolder([p.id], e.target.value || undefined)}

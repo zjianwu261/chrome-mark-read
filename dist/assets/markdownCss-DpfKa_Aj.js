@@ -28265,10 +28265,10 @@ export {
   softDeleteHistory as b,
   listHistory as c,
   deleteArticle as d,
-  putArticle as e,
+  putHistory as e,
   getArticle as g,
   lookupWord as l,
-  putHistory as p,
+  putArticle as p,
   recordHistory as r,
   streamAiChat as s
 };

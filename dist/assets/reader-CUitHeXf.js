@@ -1,7 +1,7 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
-import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, f as fetchRemoteArticle, S as SIZE, W as WIDTHS, T as THEMES, R as ResizeHandle, a as NOTES_WIDTH, s as savePrefs, L as LOCAL_HL_PREFIX } from "./readerPrefs-pKF5coXf.js";
-import { M as Markdown, g as getArticle, a as MARKDOWN_CSS } from "./markdownCss-BE-SdGgQ.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-ByKSRI0W.js";
+import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, f as fetchRemoteArticle, S as SIZE, W as WIDTHS, T as THEMES, R as ResizeHandle, a as NOTES_WIDTH, s as savePrefs, L as LOCAL_HL_PREFIX } from "./readerPrefs-DBxZviuE.js";
+import { M as Markdown, g as getArticle, a as MARKDOWN_CSS } from "./markdownCss-DpfKa_Aj.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-C4Z9GsSt.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-CiWLKbAX.js";
 const SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA"]);
 const squash = (s) => s.replace(/\s+/g, "");

@@ -103,14 +103,15 @@ const downloadText = async (id: string) => (await api(`/drive/v3/files/${id}?alt
  * content is large (> 5 MB); updates are media uploads. Returns the file id.
  */
 async function upload(parent: string, existing: DriveFile | undefined, name: string, content: unknown, mime = 'application/json'): Promise<string> {
-  const body = typeof content === 'string' ? content : JSON.stringify(content)
+  const body: string | Blob = content instanceof Blob || typeof content === 'string' ? content : JSON.stringify(content)
+  const bodySize = typeof body === 'string' ? new TextEncoder().encode(body).length : body.size
   if (existing) {
     await api(`/upload/drive/v3/files/${existing.id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': mime }, body })
     return existing.id
   }
   const meta = JSON.stringify({ name, parents: [parent], mimeType: mime })
   const limit = (await getTest())?.resumableAt ?? 5 * 1024 * 1024
-  if (new TextEncoder().encode(body).length > limit) {
+  if (bodySize > limit) {
     const start = await api('/upload/drive/v3/files?uploadType=resumable', { method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime }, body: meta })
     const location = start.headers.get('Location')
     if (!location) throw new Error('Drive 没有返回上传地址')
@@ -123,7 +124,7 @@ async function upload(parent: string, existing: DriveFile | undefined, name: str
   const res = await api('/upload/drive/v3/files?uploadType=multipart', {
     method: 'POST',
     headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
-    body: `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${mime}\r\n\r\n${body}\r\n--${boundary}--`,
+    body: new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`, body, `\r\n--${boundary}--`]),
   })
   return (await res.json()).id
 }
@@ -219,10 +220,18 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
     try {
       const art = await getArticle(rec.id)
       if (!art) { await editPages((l) => l.map((p) => p.id === rec.id ? { ...p, pending: false } : p)); continue }
-      const html = buildCleanHtml(art)
       const day = art.savedAt.slice(0, 10)
-      const fileId = await upload(pagesFolder, undefined, `${day}_${sanitizeFilename(art.title)}.html`, html, 'text/html')
-      await editPages((l) => l.map((p) => p.id === rec.id ? { ...p, driveFileId: fileId, pending: false, uploadError: undefined, size: new TextEncoder().encode(html).length, updatedAt: Date.now() } : p))
+      let fileId: string
+      let size: number
+      if (art.pdf) {
+        fileId = await upload(pagesFolder, undefined, `${day}_${sanitizeFilename(art.title)}.pdf`, art.pdf, 'application/pdf')
+        size = art.pdf.size
+      } else {
+        const html = buildCleanHtml(art)
+        fileId = await upload(pagesFolder, undefined, `${day}_${sanitizeFilename(art.title)}.html`, html, 'text/html')
+        size = new TextEncoder().encode(html).length
+      }
+      await editPages((l) => l.map((p) => p.id === rec.id ? { ...p, driveFileId: fileId, pending: false, uploadError: undefined, size, updatedAt: Date.now() } : p))
     } catch (e) {
       if (e instanceof NeedAuth) throw e
       const msg = e instanceof Error ? e.message : String(e)
@@ -363,6 +372,11 @@ export async function downloadPage(id: string): Promise<{ ok: boolean; error?: s
     const rec = (await listPages()).find((p) => p.id === id)
     if (!rec?.driveFileId) return { ok: false, error: 'Drive 上没有这篇的文件' }
     if (!(await getDriveState()).connected) return { ok: false, error: '未连接 Google Drive' }
+    if (rec.kind === 'pdf') {
+      const pdf = await (await api(`/drive/v3/files/${rec.driveFileId}?alt=media`)).blob()
+      await putArticle({ id, title: rec.title, url: rec.url, siteName: rec.siteName, byline: '', content: '', savedAt: rec.savedAt, pdf: new Blob([pdf], { type: 'application/pdf' }) })
+      return { ok: true }
+    }
     const parsed = parsePageHtml(await downloadText(rec.driveFileId))
     if (!parsed) return { ok: false, error: '无法解析 Drive 上的文件' }
     await putArticle({ id, title: parsed.title, url: parsed.url, siteName: parsed.siteName, byline: parsed.byline, content: parsed.content, savedAt: parsed.savedAt })

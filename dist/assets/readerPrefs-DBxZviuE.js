@@ -1,4 +1,4 @@
-import { g as getArticle, e as putArticle } from "./markdownCss-BE-SdGgQ.js";
+import { g as getArticle, p as putArticle } from "./markdownCss-DpfKa_Aj.js";
 import { j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
 const LOCAL_HL_PREFIX = "web-highlights:";
 const SYNC_LINK_PREFIX = "sv:";

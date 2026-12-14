@@ -72,7 +72,52 @@ async function rememberPosition(pdf, eventBus, viewer, linkService, params) {
   window.addEventListener('pagehide', flush)
 }
 
+/** A PDF imported into 稍后阅读: the Blob in IndexedDB (same database as saved articles). */
+function readSaved(id) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('instaexplain')
+    req.onerror = () => reject(req.error)
+    req.onsuccess = () => {
+      const db = req.result
+      if (!db.objectStoreNames.contains('articles')) { db.close(); resolve(undefined); return }
+      const get = db.transaction('articles', 'readonly').objectStore('articles').get(id)
+      get.onsuccess = () => { db.close(); resolve(get.result) }
+      get.onerror = () => { db.close(); reject(get.error) }
+    }
+  })
+}
+
+async function loadSaved(id) {
+  let rec = await readSaved(id)
+  if (!rec?.pdf) {
+    // Imported on another computer: fetch it from Google Drive once, then it is local.
+    status.textContent = '正在从 Google Drive 下载 PDF…'
+    const got = await chrome.runtime.sendMessage({ type: 'PAGE_DOWNLOAD', id }).catch(() => undefined)
+    if (!got?.ok) throw new Error(got?.error || '本机和 Google Drive 上都没有这个文件')
+    rec = await readSaved(id)
+  }
+  if (!rec?.pdf) throw new Error('本机没有这个文件')
+  return rec
+}
+
 async function openPdf() {
+  const savedId = new URLSearchParams(location.hash.slice(1)).get('saved')
+  let source
+  let params = new URLSearchParams()
+  let docSource
+  if (savedId) {
+    status.textContent = '正在打开 PDF…'
+    const rec = await loadSaved(savedId)
+    document.title = document.querySelector('#title').textContent = rec.title || 'PDF'
+    docSource = { data: new Uint8Array(await rec.pdf.arrayBuffer()) }
+  } else {
+    ;({ source, params, docSource } = webSource())
+  }
+  return showPdf(docSource, source, params)
+}
+
+/** A PDF opened from the web or a local file:// URL (Chrome's PDF navigation is redirected here). */
+function webSource() {
   const source = new URL(decodeURIComponent(location.hash.slice(1)))
   if (!['http:', 'https:', 'file:'].includes(source.protocol)) throw new Error('不支持此文件地址')
   const params = new URLSearchParams(source.hash.slice(1))
@@ -86,10 +131,13 @@ async function openPdf() {
   source.hash = ''
   document.title = document.querySelector('#title').textContent =
     decodeURIComponent(source.pathname.split('/').pop() || 'PDF')
+  return { source, params, docSource: { url: source.href, withCredentials: true } }
+}
 
+async function showPdf(docSource, source, params) {
   GlobalWorkerOptions.workerSrc = asset('build/pdf.worker.min.mjs')
   const task = getDocument({
-    url: source.href, withCredentials: true,
+    ...docSource,
     cMapUrl: asset('cmaps/'), cMapPacked: true,
     standardFontDataUrl: asset('standard_fonts/'), wasmUrl: asset('wasm/'), iccUrl: asset('iccs/'),
   })
@@ -104,7 +152,7 @@ async function openPdf() {
   const viewer = new PDFViewer({ container: document.querySelector('#container'), eventBus,
     linkService, imageResourcesPath: asset('web/images/') })
   linkService.setViewer(viewer)
-  linkService.setDocument(pdf, source.href)
+  linkService.setDocument(pdf, source ? source.href : null)
   eventBus.on('scalechanging', ({ scale: value, presetValue }) => {
     const current = presetValue || String(value)
     let option = scale.querySelector('[data-custom-scale]')

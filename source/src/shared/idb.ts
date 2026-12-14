@@ -10,9 +10,11 @@ export interface StoredArticle {
   url: string
   siteName: string
   byline: string
-  /** Readability HTML (images inlined when possible). Must be sanitized before display. */
+  /** Readability HTML (images inlined when possible). Must be sanitized before display. Empty for PDFs. */
   content: string
   savedAt: string
+  /** The file itself, for imported PDFs. */
+  pdf?: Blob
 }
 
 function open(): Promise<IDBDatabase> {

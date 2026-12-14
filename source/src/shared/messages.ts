@@ -115,6 +115,8 @@ export interface SavedPageEntry {
   /** Waiting for an upload (not connected, or the last attempt failed). Local only. */
   pending?: boolean
   uploadError?: string
+  /** 'pdf' = a local PDF file imported into 稍后阅读 (stored as a Blob, uploaded as .pdf). Absent = web article. */
+  kind?: 'pdf'
   /** 稍后阅读 folder name; absent = 未分类. Shared between devices. */
   folder?: string
   deleted?: boolean
