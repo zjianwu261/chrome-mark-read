@@ -658,11 +658,7 @@ const TAB_MODE = !!(PARAM_SAVED || PARAM_URL);
 function Reader() {
   const [prefs, setPrefs] = reactExports.useState(DEFAULT_PREFS);
   const [view, setView] = reactExports.useState({ kind: "loading" });
-  const [tabId, setTabId] = reactExports.useState();
   const [savedId, setSavedId] = reactExports.useState(PARAM_SAVED || void 0);
-  const [saving, setSaving] = reactExports.useState(false);
-  const [saveMsg, setSaveMsg] = reactExports.useState();
-  const [needsConnect, setNeedsConnect] = reactExports.useState(false);
   const [marks, setMarks] = reactExports.useState([]);
   const [editing, setEditing] = reactExports.useState();
   const content = reactExports.useRef(null);
@@ -692,8 +688,6 @@ function Reader() {
     if (savedRef.current) return;
     const seq = ++loadSeq.current;
     tabIdRef.current = tab == null ? void 0 : tab.id;
-    setTabId(tab == null ? void 0 : tab.id);
-    setSaveMsg(void 0);
     if ((tab == null ? void 0 : tab.id) == null || !isReadable(tab.url)) {
       setView({ kind: "error", message: "这个页面不支持阅读模式（浏览器内置页、扩展商店等）。" });
       return;
@@ -724,7 +718,6 @@ function Reader() {
     savedRef.current = id;
     setSavedId(id);
     ++loadSeq.current;
-    setSaveMsg(void 0);
     if (!id) return refreshRef.current();
     setView({ kind: "loading" });
     const a = await getArticle(id).catch(() => void 0);
@@ -993,23 +986,7 @@ function Reader() {
     });
     setEditing(void 0);
   };
-  const canSave = TAB_MODE ? view.kind === "ready" && !!view.remote : !savedId;
   const showBack = !TAB_MODE && !!savedId;
-  const save = async () => {
-    setSaving(true);
-    setSaveMsg(void 0);
-    try {
-      setNeedsConnect(false);
-      const article = TAB_MODE && view.kind === "ready" ? { title: view.title, content: view.html, byline: view.byline, siteName: view.siteName, url: view.url } : void 0;
-      const res = await chrome.runtime.sendMessage({ type: "SAVE_PAGE", tabId, article });
-      setSaveMsg(res.ok ? { ok: res.status === "uploaded", text: res.message ?? "已保存" } : { ok: false, text: res.error || "保存失败" });
-      setNeedsConnect(res.status === "offline");
-    } catch (e) {
-      setSaveMsg({ ok: false, text: e instanceof Error ? e.message : "保存失败" });
-    } finally {
-      setSaving(false);
-    }
-  };
   reactExports.useEffect(() => {
     const onResize = () => setVw(window.innerWidth);
     window.addEventListener("resize", onResize);
@@ -1224,24 +1201,12 @@ function Reader() {
         }
       )
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: bottomBar, className: "bar sticky bottom-0 z-20 flex-none border-t px-3 py-2.5", children: [
-      saveMsg && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: `mb-2 break-all text-xs ${saveMsg.ok ? "text-emerald-600" : "text-red-600"}`, title: saveMsg.text, children: saveMsg.text }),
-      needsConnect && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mb-2 text-xs", children: /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "underline", style: { color: "var(--link)" }, onClick: openOptions, children: "去设置连接 Google Drive" }) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex gap-2", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openOptions, className: "chip rounded-lg px-2.5 py-2 text-[15px] leading-none", title: "设置", "aria-label": "设置", children: "⚙" }),
-        canSave && /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            onClick: save,
-            disabled: saving || view.kind !== "ready",
-            className: "flex-1 rounded-lg bg-[#2563EB] px-3 py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-50",
-            children: saving ? "保存中…" : TAB_MODE ? "保存正文" : "保存正文"
-          }
-        ),
-        showBack && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: backToLive, className: "chip flex-1 rounded-lg px-3 py-2 text-[13px]", children: "返回当前网页" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openManager, className: "chip rounded-lg px-3 py-2 text-[13px]", children: "管理" })
-      ] })
-    ] })
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: bottomBar, className: "bar sticky bottom-0 z-20 flex-none border-t px-3 py-2.5", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex gap-2", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openOptions, className: "chip rounded-lg px-2.5 py-2 text-[15px] leading-none", title: "设置", "aria-label": "设置", children: "⚙" }),
+      showBack && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: backToLive, className: "chip flex-1 rounded-lg px-3 py-2 text-[13px]", children: "返回当前网页" }),
+      !showBack && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openManager, className: "chip rounded-lg px-3 py-2 text-[13px]", children: "管理" })
+    ] }) })
   ] });
 }
 clientExports.createRoot(document.getElementById("root")).render(

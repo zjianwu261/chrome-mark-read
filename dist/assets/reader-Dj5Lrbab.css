@@ -1132,10 +1132,6 @@
     color: var(--color-white);
   }
 
-  .underline {
-    text-decoration-line: underline;
-  }
-
   .accent-\[\#2563EB\] {
     accent-color: #2563eb;
   }

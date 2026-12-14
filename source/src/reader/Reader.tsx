@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import type {
-  ExtractArticleRequest, ExtractArticleResponse, HighlightTextRequest, HighlightTextResponse, SavePageRequest, SavePageResponse,
+  ExtractArticleRequest, ExtractArticleResponse, HighlightTextRequest, HighlightTextResponse,
 } from '../shared/messages'
 import { findTextRange, squash } from '../shared/findText'
 import { LOCAL_HL_PREFIX, NOTE_MAX, editHighlights, type ExplainEntry, type HighlightRecord } from '../shared/sync'
@@ -83,11 +83,7 @@ const TAB_MODE = !!(PARAM_SAVED || PARAM_URL)
 export function Reader() {
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS)
   const [view, setView] = useState<View>({ kind: 'loading' })
-  const [tabId, setTabId] = useState<number>()
   const [savedId, setSavedId] = useState<string | undefined>(PARAM_SAVED || undefined)
-  const [saving, setSaving] = useState(false)
-  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string }>()
-  const [needsConnect, setNeedsConnect] = useState(false)
   const [marks, setMarks] = useState<{ id: string; text: string; prefix?: string; note?: string; explain?: ExplainEntry[] }[]>([])
   const [editing, setEditing] = useState<{ id: string; draft: string }>()
   const content = useRef<HTMLDivElement>(null)
@@ -118,8 +114,6 @@ export function Reader() {
     if (savedRef.current) return // a saved article stays put when tabs change
     const seq = ++loadSeq.current
     tabIdRef.current = tab?.id
-    setTabId(tab?.id)
-    setSaveMsg(undefined)
     if (tab?.id == null || !isReadable(tab.url)) {
       setView({ kind: 'error', message: '这个页面不支持阅读模式（浏览器内置页、扩展商店等）。' })
       return
@@ -152,7 +146,6 @@ export function Reader() {
     savedRef.current = id
     setSavedId(id)
     ++loadSeq.current
-    setSaveMsg(undefined)
     if (!id) return refreshRef.current()
     setView({ kind: 'loading' })
     const a = await getArticle(id).catch(() => undefined)
@@ -398,27 +391,8 @@ export function Reader() {
     setEditing(undefined)
   }
 
-  const canSave = TAB_MODE ? view.kind === 'ready' && !!view.remote : !savedId
   const showBack = !TAB_MODE && !!savedId
 
-  const save = async () => {
-    setSaving(true)
-    setSaveMsg(undefined)
-    try {
-      setNeedsConnect(false)
-      const article = TAB_MODE && view.kind === 'ready'
-        ? { title: view.title, content: view.html, byline: view.byline, siteName: view.siteName, url: view.url } : undefined
-      const res: SavePageResponse = await chrome.runtime.sendMessage({ type: 'SAVE_PAGE', tabId, article } satisfies SavePageRequest)
-      setSaveMsg(res.ok
-        ? { ok: res.status === 'uploaded', text: res.message ?? '已保存' }
-        : { ok: false, text: res.error || '保存失败' })
-      setNeedsConnect(res.status === 'offline')
-    } catch (e) {
-      setSaveMsg({ ok: false, text: e instanceof Error ? e.message : '保存失败' })
-    } finally {
-      setSaving(false)
-    }
-  }
 
   useEffect(() => {
     const onResize = () => setVw(window.innerWidth)
@@ -581,25 +555,12 @@ export function Reader() {
 
       {/* Save bar at the bottom of the panel */}
       <div ref={bottomBar} className="bar sticky bottom-0 z-20 flex-none border-t px-3 py-2.5">
-        {saveMsg && (
-          <p className={`mb-2 break-all text-xs ${saveMsg.ok ? 'text-emerald-600' : 'text-red-600'}`} title={saveMsg.text}>{saveMsg.text}</p>
-        )}
-        {needsConnect && (
-          <p className="mb-2 text-xs">
-            <button className="underline" style={{ color: 'var(--link)' }} onClick={openOptions}>去设置连接 Google Drive</button>
-          </p>
-        )}
         <div className="flex gap-2">
           <button onClick={openOptions} className="chip rounded-lg px-2.5 py-2 text-[15px] leading-none" title="设置" aria-label="设置">⚙</button>
-          {canSave && (
-            <button onClick={save} disabled={saving || view.kind !== 'ready'}
-              className="flex-1 rounded-lg bg-[#2563EB] px-3 py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-50">
-              {saving ? '保存中…' : TAB_MODE ? '保存正文' : '保存正文'}
-            </button>
-          )}
           {showBack && (
             <button onClick={backToLive} className="chip flex-1 rounded-lg px-3 py-2 text-[13px]">返回当前网页</button>
           )}
+          {!showBack && <span className="flex-1" />}
           <button onClick={openManager} className="chip rounded-lg px-3 py-2 text-[13px]">管理</button>
         </div>
       </div>
