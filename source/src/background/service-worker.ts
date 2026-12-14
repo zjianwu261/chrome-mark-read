@@ -16,6 +16,9 @@ const SAVE_PAGE_MENU_ID = 'save-page'
 const READER_MENU_ID = 'open-reader'
 
 startHighlightSync()
+// The toolbar icon shows the popup; never open the side panel on icon click
+// (this setting persists, so reset it explicitly for older installs).
+void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {})
 chrome.runtime.onStartup.addListener(() => { void reconcileHighlights(); void migratePages().then(() => syncNow()) })
 
 // Google Drive sync: every 15 min, shortly after local changes, and on startup (only when connected).

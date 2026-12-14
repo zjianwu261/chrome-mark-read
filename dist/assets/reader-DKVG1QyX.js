@@ -1228,6 +1228,7 @@ function Reader() {
       saveMsg && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: `mb-2 break-all text-xs ${saveMsg.ok ? "text-emerald-600" : "text-red-600"}`, title: saveMsg.text, children: saveMsg.text }),
       needsConnect && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mb-2 text-xs", children: /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "underline", style: { color: "var(--link)" }, onClick: openOptions, children: "去设置连接 Google Drive" }) }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex gap-2", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openOptions, className: "chip rounded-lg px-2.5 py-2 text-[15px] leading-none", title: "设置", "aria-label": "设置", children: "⚙" }),
         canSave && /* @__PURE__ */ jsxRuntimeExports.jsx(
           "button",
           {

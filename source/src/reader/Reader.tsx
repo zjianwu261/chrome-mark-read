@@ -590,6 +590,7 @@ export function Reader() {
           </p>
         )}
         <div className="flex gap-2">
+          <button onClick={openOptions} className="chip rounded-lg px-2.5 py-2 text-[15px] leading-none" title="设置" aria-label="设置">⚙</button>
           {canSave && (
             <button onClick={save} disabled={saving || view.kind !== 'ready'}
               className="flex-1 rounded-lg bg-[#2563EB] px-3 py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-50">
