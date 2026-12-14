@@ -671,9 +671,8 @@ function Reader() {
   const flashed = reactExports.useRef(false);
   const [paintRev, setPaintRev] = reactExports.useState(0);
   const [vw, setVw] = reactExports.useState(window.innerWidth);
-  const [bars, setBars] = reactExports.useState({ top: 45, bottom: 62 });
+  const [bars, setBars] = reactExports.useState({ top: 45, bottom: 0 });
   const topBar = reactExports.useRef(null);
-  const bottomBar = reactExports.useRef(null);
   const marksRef = reactExports.useRef(marks);
   marksRef.current = marks;
   reactExports.useEffect(() => {
@@ -993,10 +992,9 @@ function Reader() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   reactExports.useLayoutEffect(() => {
-    var _a, _b;
+    var _a;
     const top = ((_a = topBar.current) == null ? void 0 : _a.offsetHeight) ?? 45;
-    const bottom = ((_b = bottomBar.current) == null ? void 0 : _b.offsetHeight) ?? 62;
-    setBars((b) => b.top === top && b.bottom === bottom ? b : { top, bottom });
+    setBars((b) => b.top === top ? b : { ...b, top });
   });
   const sidebarVisible = TAB_MODE && vw >= SIDEBAR_MIN_VIEWPORT && prefs.sidebar && view.kind === "ready";
   const flashMark = (id) => {
@@ -1132,7 +1130,7 @@ function Reader() {
           }
         )
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "mx-1" }),
       ["light", "sepia", "dark"].map((t) => /* @__PURE__ */ jsxRuntimeExports.jsx(
         "button",
         {
@@ -1147,7 +1145,10 @@ function Reader() {
           }
         },
         t
-      ))
+      )),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "mx-1" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openOptions, className: "chip rounded-lg px-2 py-1 text-[15px] leading-none", title: "设置", "aria-label": "设置", children: "⚙" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openManager, className: "chip rounded-lg px-2.5 py-1 text-[13px]", children: "管理" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-1 items-start", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1 px-5 py-6", children: [
@@ -1200,13 +1201,7 @@ function Reader() {
           ]
         }
       )
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: bottomBar, className: "bar sticky bottom-0 z-20 flex-none border-t px-3 py-2.5", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex gap-2", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openOptions, className: "chip rounded-lg px-2.5 py-2 text-[15px] leading-none", title: "设置", "aria-label": "设置", children: "⚙" }),
-      showBack && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: backToLive, className: "chip flex-1 rounded-lg px-3 py-2 text-[13px]", children: "返回当前网页" }),
-      !showBack && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openManager, className: "chip rounded-lg px-3 py-2 text-[13px]", children: "管理" })
-    ] }) })
+    ] })
   ] });
 }
 clientExports.createRoot(document.getElementById("root")).render(

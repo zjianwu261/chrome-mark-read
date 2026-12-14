@@ -95,9 +95,8 @@ export function Reader() {
   const flashed = useRef(false)
   const [paintRev, setPaintRev] = useState(0)
   const [vw, setVw] = useState(window.innerWidth)
-  const [bars, setBars] = useState({ top: 45, bottom: 62 })
+  const [bars, setBars] = useState({ top: 45, bottom: 0 })
   const topBar = useRef<HTMLDivElement>(null)
-  const bottomBar = useRef<HTMLDivElement>(null)
   const marksRef = useRef(marks)
   marksRef.current = marks
 
@@ -401,8 +400,7 @@ export function Reader() {
   }, [])
   useLayoutEffect(() => {
     const top = topBar.current?.offsetHeight ?? 45
-    const bottom = bottomBar.current?.offsetHeight ?? 62
-    setBars((b) => (b.top === top && b.bottom === bottom ? b : { top, bottom }))
+    setBars((b) => (b.top === top ? b : { ...b, top }))
   })
 
   const sidebarVisible = TAB_MODE && vw >= SIDEBAR_MIN_VIEWPORT && prefs.sidebar && view.kind === 'ready'
@@ -493,7 +491,7 @@ export function Reader() {
             )}
           </>
         )}
-        <span className="flex-1" />
+        <span className="mx-1" />
         {(['light', 'sepia', 'dark'] as Theme[]).map((t) => (
           <button key={t} onClick={() => updatePrefs({ theme: t })} aria-pressed={prefs.theme === t}
             title={{ light: '浅色', sepia: '米色', dark: '深色' }[t]}
@@ -504,6 +502,9 @@ export function Reader() {
               borderColor: prefs.theme === t ? '#2563eb' : '#c7c7cc',
             }} />
         ))}
+        <span className="mx-1" />
+        <button onClick={openOptions} className="chip rounded-lg px-2 py-1 text-[15px] leading-none" title="设置" aria-label="设置">⚙</button>
+        <button onClick={openManager} className="chip rounded-lg px-2.5 py-1 text-[13px]">管理</button>
       </div>
 
       <div className="flex flex-1 items-start">
@@ -553,17 +554,6 @@ export function Reader() {
       )}
       </div>
 
-      {/* Save bar at the bottom of the panel */}
-      <div ref={bottomBar} className="bar sticky bottom-0 z-20 flex-none border-t px-3 py-2.5">
-        <div className="flex gap-2">
-          <button onClick={openOptions} className="chip rounded-lg px-2.5 py-2 text-[15px] leading-none" title="设置" aria-label="设置">⚙</button>
-          {showBack && (
-            <button onClick={backToLive} className="chip flex-1 rounded-lg px-3 py-2 text-[13px]">返回当前网页</button>
-          )}
-          {!showBack && <span className="flex-1" />}
-          <button onClick={openManager} className="chip rounded-lg px-3 py-2 text-[13px]">管理</button>
-        </div>
-      </div>
     </div>
   )
 }
