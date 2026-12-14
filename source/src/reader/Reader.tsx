@@ -292,6 +292,8 @@ export function Reader() {
   highlightRef.current = (range) => {
     const root = content.current
     if (!root || !pageUrl) return undefined
+    // Selections in the notes column get the toolbar too, but marks only live in the article text.
+    if (!root.contains(range.commonAncestorContainer)) return undefined
     const text = range.toString()
     if (!text.trim()) return undefined
     const inside = [...painted.current].filter(([, r]) =>
@@ -355,7 +357,13 @@ export function Reader() {
     const hit = rangeAtPoint(painted.current, x, y)
     return hit ? highlightRef.current(hit[1]) : undefined
   }, [])
-  const acceptRange = useCallback((range: Range) => !!content.current?.contains(range.commonAncestorContainer), [])
+  /** Article text, plus the 高亮与解释 column / list (解释 · 词典 · Anki work there; 高亮 / 笔记 only in the article). */
+  const acceptRange = useCallback((range: Range) => {
+    const node = range.commonAncestorContainer
+    if (content.current?.contains(node)) return true
+    const el = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement
+    return !!el?.closest('[data-notes]')
+  }, [])
   useEffect(() => {
     const host = document.createElement('div')
     host.id = 'instaexplain-host'
@@ -421,8 +429,11 @@ export function Reader() {
   const markItem = (m: (typeof marks)[number], side: boolean) => (
     <li key={m.id} data-mark={m.id} className="mb-3">
       <div className="flex items-start gap-1">
-        <button className={`min-w-0 flex-1 rounded px-1 text-left ${side ? 'line-clamp-3 hover:brightness-95' : ''}`}
-          style={{ background: 'rgba(250, 204, 21, .28)' }} title="定位到这条高亮" onClick={() => flashMark(m.id)}>{m.text}</button>
+        {/* A div, not a button: its text must be selectable for the toolbar. A drag-select does not jump. */}
+        <div role="button" tabIndex={0} className={`min-w-0 flex-1 cursor-pointer rounded px-1 text-left ${side ? 'line-clamp-3 hover:brightness-95' : ''}`}
+          style={{ background: 'rgba(250, 204, 21, .28)' }} title="点击定位到这条高亮；也可以选中文字查词、解释"
+          onClick={() => { if (window.getSelection()?.isCollapsed !== false) flashMark(m.id) }}
+          onKeyDown={(e) => { if (e.key === 'Enter') flashMark(m.id) }}>{m.text}</div>
         <button className="muted px-1 hover:text-[var(--link)]" title="编辑笔记" aria-label="编辑笔记"
           onClick={() => setEditing({ id: m.id, draft: m.note ?? '' })}>✎</button>
         <button className="muted px-1 hover:text-red-600" title="删除这条高亮" aria-label="删除这条高亮"
@@ -531,7 +542,7 @@ export function Reader() {
             <div ref={content} dangerouslySetInnerHTML={{ __html: view.html }} />
             <style>{MARKDOWN_CSS}</style>
             {marks.length > 0 && !sidebarVisible && (
-              <section className="mt-10 border-t pt-4" style={{ borderColor: 'var(--line)', fontSize: '.88em' }}>
+              <section className="mt-10 border-t pt-4" data-notes style={{ borderColor: 'var(--line)', fontSize: '.88em' }}>
                 <h2 style={{ marginTop: 0 }}>本页高亮（{marks.length}）</h2>
                 <ul>{orderedMarks.map((m) => markItem(m, false))}</ul>
               </section>

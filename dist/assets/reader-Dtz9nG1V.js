@@ -838,6 +838,7 @@ function Reader() {
     var _a;
     const root = content.current;
     if (!root || !pageUrl) return void 0;
+    if (!root.contains(range.commonAncestorContainer)) return void 0;
     const text = range.toString();
     if (!text.trim()) return void 0;
     const inside = [...painted.current].filter(([, r]) => r.compareBoundaryPoints(Range.START_TO_START, range) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, range) >= 0);
@@ -922,7 +923,10 @@ function Reader() {
   }, []);
   const acceptRange = reactExports.useCallback((range) => {
     var _a;
-    return !!((_a = content.current) == null ? void 0 : _a.contains(range.commonAncestorContainer));
+    const node = range.commonAncestorContainer;
+    if ((_a = content.current) == null ? void 0 : _a.contains(node)) return true;
+    const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    return !!(el == null ? void 0 : el.closest("[data-notes]"));
   }, []);
   reactExports.useEffect(() => {
     const host = document.createElement("div");
@@ -993,12 +997,20 @@ function Reader() {
     return /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { "data-mark": m.id, className: "mb-3", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-start gap-1", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
+          "div",
           {
-            className: `min-w-0 flex-1 rounded px-1 text-left ${side ? "line-clamp-3 hover:brightness-95" : ""}`,
+            role: "button",
+            tabIndex: 0,
+            className: `min-w-0 flex-1 cursor-pointer rounded px-1 text-left ${side ? "line-clamp-3 hover:brightness-95" : ""}`,
             style: { background: "rgba(250, 204, 21, .28)" },
-            title: "定位到这条高亮",
-            onClick: () => flashMark(m.id),
+            title: "点击定位到这条高亮；也可以选中文字查词、解释",
+            onClick: () => {
+              var _a2;
+              if (((_a2 = window.getSelection()) == null ? void 0 : _a2.isCollapsed) !== false) flashMark(m.id);
+            },
+            onKeyDown: (e) => {
+              if (e.key === "Enter") flashMark(m.id);
+            },
             children: m.text
           }
         ),
@@ -1144,7 +1156,7 @@ function Reader() {
               /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted", style: { fontSize: ".8em", margin: "0 0 1.6em" }, children: [view.byline, view.siteName].filter(Boolean).join(" · ") }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: content, dangerouslySetInnerHTML: { __html: view.html } }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: MARKDOWN_CSS }),
-              marks.length > 0 && !sidebarVisible && /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mt-10 border-t pt-4", style: { borderColor: "var(--line)", fontSize: ".88em" }, children: [
+              marks.length > 0 && !sidebarVisible && /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mt-10 border-t pt-4", "data-notes": true, style: { borderColor: "var(--line)", fontSize: ".88em" }, children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { style: { marginTop: 0 }, children: [
                   "本页高亮（",
                   marks.length,
