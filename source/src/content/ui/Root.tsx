@@ -117,17 +117,19 @@ function usableRects(range: Range): DOMRect[] {
 }
 
 /** Toolbar position (page coords), clamped to the viewport. */
-function rangeMenuPos(range: Range): { x: number; y: number } {
+/** Toolbar position: below the selection, or above it when a panel is about to open below. */
+function rangeMenuPos(range: Range, place: 'below' | 'above' = 'below'): { x: number; y: number } {
   const rects = usableRects(range)
   if (rects.length === 0) {
     return { x: window.scrollX + 32, y: window.scrollY + 120 }
   }
   const last = rects[rects.length - 1]
+  const first = rects[0]
   const maxX = window.scrollX + window.innerWidth - TOOLBAR_WIDTH - 12
-  return {
-    x: Math.max(window.scrollX + 8, Math.min((last.left + last.right) / 2 + window.scrollX - TOOLBAR_WIDTH / 2, maxX)),
-    y: last.bottom + window.scrollY + 8,
-  }
+  const anchor = place === 'above' ? first : last
+  const x = Math.max(window.scrollX + 8, Math.min((anchor.left + anchor.right) / 2 + window.scrollX - TOOLBAR_WIDTH / 2, maxX))
+  if (place === 'above' && first.top > 52) return { x, y: first.top + window.scrollY - 46 }
+  return { x, y: last.bottom + window.scrollY + 8 }
 }
 
 export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getMarkAtPoint, getSource }: Props) {
@@ -145,6 +147,13 @@ export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRang
     return () => webInk.current?.dispose()
   }, [isPdf, checkContext, getHighlightAction])
   const explain = actions.find((action) => action.id === 'explain') ?? DEFAULT_ACTIONS[0]
+  /** The toolbar button a saved explanation came from (matched by label), for reopening it. */
+  const actionForSavedRef = useRef<(label: string) => PromptAction>(() => explain)
+  actionForSavedRef.current = (label) => {
+    if (label === '解释') return { ...explain, label: '解释', mode: 'run', kind: undefined }
+    return actions.find((a) => a.label === label && a.kind !== 'anki')
+      ?? { ...explain, id: `saved:${label}`, label, mode: 'run', kind: undefined }
+  }
 
   // ---- Toolbar buttons come from settings, and follow edits live ----
   useEffect(() => {
@@ -248,7 +257,10 @@ export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRang
             highlightAction: hit,
           })
           setStatus('')
-          setMenuPos(rangeMenuPos(range))
+          // Looked up before: open the latest saved result right away (no API call), toolbar goes above it.
+          const latest = hit.explains?.[hit.explains.length - 1]
+          setMenuPos(rangeMenuPos(range, latest ? 'above' : 'below'))
+          if (latest) setExplanation(actionForSavedRef.current(latest.action))
         } else if (hit?.setNote) {
           setNoteEdit({ x: pageX - 20, y: pageY + 12, action: hit })
         }
@@ -303,6 +315,7 @@ export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRang
     <>
       {menuPos && selection && (
         <Toolbar x={menuPos.x} y={menuPos.y} status={status} actions={actions}
+          savedLabels={new Set((selection.highlightAction?.explains ?? []).map((e) => e.action))}
           onAction={(action) => {
             if (action.kind === 'anki') { void addToAnki(selection); return }
             setMenuPos(null)

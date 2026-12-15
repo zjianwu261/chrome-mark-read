@@ -1,7 +1,7 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
 import { N as NOTE_MAX, e as editHighlights, p as pushExplain, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, a as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, b as ResizeHandle, c as NOTES_WIDTH, d as savePrefs, L as LOCAL_HL_PREFIX, f as listPages } from "./readerPrefs-iS8k7zox.js";
 import { M as Markdown, g as getArticle, p as putArticle, a as MARKDOWN_CSS, S as SAVED_PAGES_KEY } from "./markdownCss-DpfKa_Aj.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-B3cIMStO.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-8liNV_gw.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-CiWLKbAX.js";
 const SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA"]);
 const squash = (s) => s.replace(/\s+/g, "");
@@ -47,6 +47,11 @@ function findTextRange(root, text, prefix = "") {
   return range;
 }
 function Toolbar(props) {
+  const mark = (label) => {
+    var _a;
+    return !!((_a = props.savedLabels) == null ? void 0 : _a.has(label));
+  };
+  const dot = (label) => mark(label) ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "ie-saved-dot", "aria-label": "已保存" }) : null;
   const dictionary = props.actions.filter((a) => a.enabled && a.kind === "dictionary");
   const others = props.actions.filter((a) => a.enabled && a.id !== "explain" && a.kind !== "dictionary");
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -56,16 +61,25 @@ function Toolbar(props) {
       style: { left: props.x, top: props.y },
       onMouseDown: (event) => event.preventDefault(),
       children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onExplain, children: "解释" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { onClick: props.onExplain, title: mark("解释") ? "已保存过：点击直接查看" : void 0, children: [
+          "解释",
+          dot("解释")
+        ] }),
         props.highlightLabel && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onHighlight, children: props.highlightLabel }),
         props.highlightLabel && props.onNote && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onNote, children: "笔记" }),
-        dictionary.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => props.onAction(action), title: "查词典（不需要 API Key）", children: action.label }, action.id)),
-        others.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+        dictionary.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { onClick: () => props.onAction(action), title: mark(action.label) ? "已保存过：点击直接查看" : "查词典（不需要 API Key）", children: [
+          action.label,
+          dot(action.label)
+        ] }, action.id)),
+        others.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "button",
           {
             onClick: () => props.onAction(action),
-            title: action.kind === "anki" ? "高亮并加入 Anki（需要打开 Anki 并安装 AnkiConnect）" : void 0,
-            children: action.label
+            title: action.kind === "anki" ? "高亮并加入 Anki（需要打开 Anki 并安装 AnkiConnect）" : mark(action.label) ? "已保存过：点击直接查看" : void 0,
+            children: [
+              action.label,
+              action.kind !== "anki" && dot(action.label)
+            ]
           },
           action.id
         )),
@@ -361,20 +375,21 @@ function usableRects(range) {
     return [];
   }
 }
-function rangeMenuPos(range) {
+function rangeMenuPos(range, place = "below") {
   const rects = usableRects(range);
   if (rects.length === 0) {
     return { x: window.scrollX + 32, y: window.scrollY + 120 };
   }
   const last = rects[rects.length - 1];
+  const first = rects[0];
   const maxX = window.scrollX + window.innerWidth - TOOLBAR_WIDTH - 12;
-  return {
-    x: Math.max(window.scrollX + 8, Math.min((last.left + last.right) / 2 + window.scrollX - TOOLBAR_WIDTH / 2, maxX)),
-    y: last.bottom + window.scrollY + 8
-  };
+  const anchor2 = place === "above" ? first : last;
+  const x = Math.max(window.scrollX + 8, Math.min((anchor2.left + anchor2.right) / 2 + window.scrollX - TOOLBAR_WIDTH / 2, maxX));
+  if (place === "above" && first.top > 52) return { x, y: first.top + window.scrollY - 46 };
+  return { x, y: last.bottom + window.scrollY + 8 };
 }
 function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getMarkAtPoint, getSource }) {
-  var _a, _b, _c, _d, _e;
+  var _a, _b, _c, _d, _e, _f;
   const [selection, setSelection] = reactExports.useState(null);
   const [menuPos, setMenuPos] = reactExports.useState(null);
   const [explanation, setExplanation] = reactExports.useState(null);
@@ -392,6 +407,11 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
     };
   }, [isPdf, checkContext, getHighlightAction]);
   const explain = actions.find((action) => action.id === "explain") ?? DEFAULT_ACTIONS[0];
+  const actionForSavedRef = reactExports.useRef(() => explain);
+  actionForSavedRef.current = (label) => {
+    if (label === "解释") return { ...explain, label: "解释", mode: "run", kind: void 0 };
+    return actions.find((a) => a.label === label && a.kind !== "anki") ?? { ...explain, id: `saved:${label}`, label, mode: "run", kind: void 0 };
+  };
   reactExports.useEffect(() => {
     if (!checkContext()) return;
     let alive = true;
@@ -444,7 +464,7 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
       const { clientX, clientY, pageX, pageY } = e;
       const target = e.target;
       setTimeout(() => {
-        var _a2, _b2, _c2, _d2, _e2;
+        var _a2, _b2, _c2, _d2, _e2, _f2;
         if (!checkContext()) return;
         const sel = window.getSelection();
         const text = (sel == null ? void 0 : sel.toString().trim()) ?? "";
@@ -480,7 +500,9 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
             highlightAction: hit
           });
           setStatus("");
-          setMenuPos(rangeMenuPos(range));
+          const latest = (_f2 = hit.explains) == null ? void 0 : _f2[hit.explains.length - 1];
+          setMenuPos(rangeMenuPos(range, latest ? "above" : "below"));
+          if (latest) setExplanation(actionForSavedRef.current(latest.action));
         } else if (hit == null ? void 0 : hit.setNote) {
           setNoteEdit({ x: pageX - 20, y: pageY + 12, action: hit });
         }
@@ -535,6 +557,7 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
         y: menuPos.y,
         status,
         actions,
+        savedLabels: new Set((((_a = selection.highlightAction) == null ? void 0 : _a.explains) ?? []).map((e) => e.action)),
         onAction: (action) => {
           if (action.kind === "anki") {
             void addToAnki(selection);
@@ -547,8 +570,8 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
           setMenuPos(null);
           setExplanation({ ...explain, label: "解释", mode: "run", kind: void 0 });
         },
-        highlightLabel: (_a = selection.highlightAction) == null ? void 0 : _a.label,
-        onNote: ((_b = selection.highlightAction) == null ? void 0 : _b.setNote) ? () => {
+        highlightLabel: (_b = selection.highlightAction) == null ? void 0 : _b.label,
+        onNote: ((_c = selection.highlightAction) == null ? void 0 : _c.setNote) ? () => {
           setNoteEdit({ x: menuPos.x, y: menuPos.y, action: selection.highlightAction });
           setMenuPos(null);
         } : void 0,
@@ -590,9 +613,9 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
       InlineExplanation,
       {
         highlight: { ...selection, action: explanation },
-        onSave: (_c = selection.highlightAction) == null ? void 0 : _c.addExplain,
-        saved: (_d = selection.highlightAction) == null ? void 0 : _d.explains,
-        onRemoveSaved: (_e = selection.highlightAction) == null ? void 0 : _e.removeExplain,
+        onSave: (_d = selection.highlightAction) == null ? void 0 : _d.addExplain,
+        saved: (_e = selection.highlightAction) == null ? void 0 : _e.explains,
+        onRemoveSaved: (_f = selection.highlightAction) == null ? void 0 : _f.removeExplain,
         source: getSource == null ? void 0 : getSource(),
         checkContext,
         onClose: () => setExplanation(null)

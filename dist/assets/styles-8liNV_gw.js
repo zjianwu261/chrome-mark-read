@@ -651,6 +651,7 @@ ${MARKDOWN_CSS}
 /* One single horizontal row — never wraps into two lines. */
 .ie-toolbar { max-width: calc(100vw - 16px); flex-wrap: nowrap; }
 .ie-toolbar button { padding: 5px 8px; font-size: 12.5px; }
+.ie-saved-dot { display: inline-block; width: 5px; height: 5px; margin-left: 3px; vertical-align: super; border-radius: 50%; background: #2563EB; }
 .ie-toolbar .ie-toolbar-status {
   position: absolute; top: calc(100% + 4px); left: 0; right: 0; min-width: 260px;
   padding: 5px 8px; white-space: normal; font-size: 12px; text-align: center;
