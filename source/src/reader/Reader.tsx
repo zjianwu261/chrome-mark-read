@@ -5,7 +5,7 @@ import type {
   ExtractArticleRequest, ExtractArticleResponse, HighlightTextRequest, HighlightTextResponse,
 } from '../shared/messages'
 import { findTextRange, squash } from '../shared/findText'
-import { LOCAL_HL_PREFIX, NOTE_MAX, editHighlights, type ExplainEntry, type HighlightRecord } from '../shared/sync'
+import { LOCAL_HL_PREFIX, NOTE_MAX, editHighlights, pushExplain, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 import { getArticle } from '../shared/idb'
 import { SHADOW_CSS } from '../content/styles'
 import { Root, type HighlightAction } from '../content/ui/Root'
@@ -388,7 +388,7 @@ export function Reader() {
       if (note) target.note = note.slice(0, NOTE_MAX)
       else delete target.note
     })
-    const addExplain = (entry: ExplainEntry) => writeMarks((saved) => { (targetOf(saved).explain ??= []).push(entry) })
+    const addExplain = (entry: ExplainEntry) => writeMarks((saved) => { const t = targetOf(saved); t.explain = pushExplain(t.explain, entry) })
     const removeExplain = (index: number) => writeMarks((saved) => {
       const target = existingId ? saved[existingId] : undefined
       target?.explain?.splice(index, 1)

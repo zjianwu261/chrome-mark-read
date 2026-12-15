@@ -152,7 +152,12 @@ export async function enableHighlights(pdf, eventBus, filename, viewer) {
         if (note && note.trim()) t.note = note.trim().slice(0, NOTE_MAX)
         else delete t.note
       }),
-      addExplain: (entry) => edit((saved) => { (ensure(saved).explain ??= []).push(entry) }),
+      addExplain: (entry) => edit((saved) => {
+        const t = ensure(saved)
+        t.explain ??= []
+        // Same answer for the same button already saved (double-click / re-save): keep one.
+        if (!t.explain.some((e) => e.action === entry.action && String(e.text).trim() === String(entry.text).trim())) t.explain.push(entry)
+      }),
       removeExplain: (index) => edit((saved) => {
         const t = saved[id]
         t?.explain?.splice(index, 1)

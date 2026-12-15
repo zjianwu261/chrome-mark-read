@@ -21,6 +21,10 @@ interface Props {
   onSave?: (entry: ExplainEntry) => Promise<void>
   /** Page the selection came from, for the lookup history (defaults to this document). */
   source?: { url: string; title: string }
+  /** Answers already saved on this highlight: one for this button is shown instead of asking again. */
+  saved?: ExplainEntry[]
+  /** Removes a saved answer by index (used to replace it after 重新生成 + 保存). */
+  onRemoveSaved?: (index: number) => Promise<void>
 }
 
 // ---- Panel preferences (size + typography) -----------------------------
@@ -107,10 +111,13 @@ function computePosition(range: Range): { left: number; top: number } {
   }
 }
 
-export function InlineExplanation({ highlight, checkContext, onClose, onSave, source }: Props) {
+export function InlineExplanation({ highlight, checkContext, onClose, onSave, source, saved, onRemoveSaved }: Props) {
   const sourceRef = useRef(source)
   sourceRef.current = source
   const [savedAnswer, setSavedAnswer] = useState<string>()
+  /** Index (in `saved`) of the stored answer this panel opened with; replaced if a regenerated one is saved. */
+  const reuseIndex = useRef<number>(-1)
+  const [reused, setReused] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
     buildInitialMessages(highlight.action, highlight.text, highlight.context),
@@ -246,6 +253,16 @@ export function InlineExplanation({ highlight, checkContext, onClose, onSave, so
   useEffect(() => {
     if (firedRef.current) return
     firedRef.current = true
+    // Already saved for this button on this highlight: show it, don't spend another API call.
+    const idx = highlight.action.mode === 'run' && saved ? saved.map((e) => e.action).lastIndexOf(highlight.action.label) : -1
+    if (idx >= 0 && saved![idx].text) {
+      reuseIndex.current = idx
+      const init = buildInitialMessages(highlight.action, highlight.text, highlight.context)
+      setMessages([...init, { role: 'assistant', content: saved![idx].text }])
+      setSavedAnswer(saved![idx].text)
+      setReused(true)
+      return
+    }
     if (highlight.action.kind === 'dictionary') {
       void dictionaryLookup()
       return
@@ -256,6 +273,15 @@ export function InlineExplanation({ highlight, checkContext, onClose, onSave, so
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  /** Ask again even though an answer is saved (the saved one is replaced only if the new one is saved). */
+  const regenerate = () => {
+    setReused(false)
+    if (highlight.action.kind === 'dictionary') { void dictionaryLookup(); return }
+    const init = buildInitialMessages(highlight.action, highlight.text, highlight.context)
+    setMessages(init)
+    if (init.length > 0 && init[init.length - 1].role === 'user') void ask(init)
+  }
 
   const stop = () => {
     cancelRef.current?.()
@@ -367,12 +393,18 @@ export function InlineExplanation({ highlight, checkContext, onClose, onSave, so
             onClick={async () => {
               try {
                 setSaveError(false)
+                if (savedAnswer === lastAnswer) return // already stored
                 await onSave!({ action: highlight.action.label, text: lastAnswer, at: new Date().toISOString() })
+                // A regenerated answer replaces the one this panel opened with (appended last, so the old index is still valid).
+                if (reuseIndex.current >= 0 && onRemoveSaved) { await onRemoveSaved(reuseIndex.current).catch(() => {}); reuseIndex.current = -1 }
                 setSavedAnswer(lastAnswer)
               } catch { setSaveError(true) }
             }}>
             {isSaved ? '已保存 ✓' : saveError ? '重试保存' : '保存'}
           </button>
+        )}
+        {reused && !loading && (
+          <button className="ie-save" onClick={regenerate} title="这条是之前保存的结果；点这里重新查询 / 生成（会调用一次 API，新结果保存后替换旧的）">重新生成</button>
         )}
         <button
           className={`ie-inline-type${showType ? ' ie-on' : ''}`}

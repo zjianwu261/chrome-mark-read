@@ -3,7 +3,7 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, c as savePrefs, n as normalizeUrl, s as setArchived, m as moveToFolder, F as FOLDER_MAX, f as deleteFolder, r as renameFolder, g as createFolder, a as ResizeHandle, R as READ_DONE, h as migratePages, d as listPages, i as getFolders, j as READ_POS_PREFIX, e as editHighlights, k as editPages, L as LOCAL_HL_PREFIX } from "./readerPrefs-bxmixfrj.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, d as savePrefs, n as normalizeUrl, s as setArchived, m as moveToFolder, F as FOLDER_MAX, g as deleteFolder, r as renameFolder, h as createFolder, b as ResizeHandle, R as READ_DONE, i as migratePages, f as listPages, j as getFolders, k as READ_POS_PREFIX, e as editHighlights, q as editPages, L as LOCAL_HL_PREFIX } from "./readerPrefs-iS8k7zox.js";
 import { a as MARKDOWN_CSS, b as softDeleteHistory, c as listHistory, H as HISTORY_REV_KEY, M as Markdown, g as getArticle, p as putArticle, d as deleteArticle, e as putHistory } from "./markdownCss-DpfKa_Aj.js";
 const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
 const dayOf = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });

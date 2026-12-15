@@ -2,6 +2,11 @@ import { S as SAVED_PAGES_KEY, g as getArticle } from "./markdownCss-DpfKa_Aj.js
 import { j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
 const LOCAL_HL_PREFIX = "web-highlights:";
 const SYNC_LINK_PREFIX = "sv:";
+function pushExplain(list, entry) {
+  const out = list ?? [];
+  if (!out.some((e) => e.action === entry.action && e.text.trim() === entry.text.trim())) out.push(entry);
+  return out;
+}
 const NOTE_MAX = 1e3;
 const TOMBSTONES_KEY = "hl-tombstones";
 function editHighlights(url, change) {
@@ -240,22 +245,23 @@ export {
   SIZE as S,
   THEMES as T,
   WIDTHS as W,
-  ResizeHandle as a,
-  NOTES_WIDTH as b,
-  savePrefs as c,
-  listPages as d,
+  posKey as a,
+  ResizeHandle as b,
+  NOTES_WIDTH as c,
+  savePrefs as d,
   editHighlights as e,
-  deleteFolder as f,
-  createFolder as g,
-  migratePages as h,
-  getFolders as i,
-  READ_POS_PREFIX as j,
-  editPages as k,
+  listPages as f,
+  deleteFolder as g,
+  createFolder as h,
+  migratePages as i,
+  getFolders as j,
+  READ_POS_PREFIX as k,
   loadPrefs as l,
   moveToFolder as m,
   normalizeUrl as n,
   onPrefsChanged as o,
-  posKey as p,
+  pushExplain as p,
+  editPages as q,
   renameFolder as r,
   setArchived as s
 };

@@ -1,7 +1,7 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
-import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, a as ResizeHandle, b as NOTES_WIDTH, c as savePrefs, L as LOCAL_HL_PREFIX, d as listPages } from "./readerPrefs-bxmixfrj.js";
+import { N as NOTE_MAX, e as editHighlights, p as pushExplain, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, a as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, b as ResizeHandle, c as NOTES_WIDTH, d as savePrefs, L as LOCAL_HL_PREFIX, f as listPages } from "./readerPrefs-iS8k7zox.js";
 import { M as Markdown, g as getArticle, p as putArticle, a as MARKDOWN_CSS, S as SAVED_PAGES_KEY } from "./markdownCss-DpfKa_Aj.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-C4Z9GsSt.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-B3cIMStO.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-CiWLKbAX.js";
 const SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA"]);
 const squash = (s) => s.replace(/\s+/g, "");
@@ -270,7 +270,7 @@ function webHighlights() {
       explains: existing ? (_b = marks[existing]) == null ? void 0 : _b.explain : void 0,
       addExplain: (entry) => edit((saved) => {
         const target = existing && saved[existing] || (saved[newId] ?? (saved[newId] = mark));
-        (target.explain ?? (target.explain = [])).push(entry);
+        target.explain = pushExplain(target.explain, entry);
       }),
       removeExplain: (index) => edit((saved) => {
         var _a2, _b2;
@@ -374,7 +374,7 @@ function rangeMenuPos(range) {
   };
 }
 function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getMarkAtPoint, getSource }) {
-  var _a, _b, _c;
+  var _a, _b, _c, _d, _e;
   const [selection, setSelection] = reactExports.useState(null);
   const [menuPos, setMenuPos] = reactExports.useState(null);
   const [explanation, setExplanation] = reactExports.useState(null);
@@ -444,7 +444,7 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
       const { clientX, clientY, pageX, pageY } = e;
       const target = e.target;
       setTimeout(() => {
-        var _a2, _b2, _c2, _d, _e;
+        var _a2, _b2, _c2, _d2, _e2;
         if (!checkContext()) return;
         const sel = window.getSelection();
         const text = (sel == null ? void 0 : sel.toString().trim()) ?? "";
@@ -468,7 +468,7 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
           setExplanation(null);
           return;
         }
-        const hit = !((_c2 = target == null ? void 0 : target.closest) == null ? void 0 : _c2.call(target, "a,button,input,textarea,select,summary")) ? (_e = isPdf ? window.pdfMarkAtPoint : getMarkAtPoint ?? ((_d = webInk.current) == null ? void 0 : _d.at)) == null ? void 0 : _e(clientX, clientY) : void 0;
+        const hit = !((_c2 = target == null ? void 0 : target.closest) == null ? void 0 : _c2.call(target, "a,button,input,textarea,select,summary")) ? (_e2 = isPdf ? window.pdfMarkAtPoint : getMarkAtPoint ?? ((_d2 = webInk.current) == null ? void 0 : _d2.at)) == null ? void 0 : _e2(clientX, clientY) : void 0;
         dismiss();
         if ((hit == null ? void 0 : hit.range) && usableRects(hit.range).length) {
           const range = hit.range.cloneRange();
@@ -591,6 +591,8 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
       {
         highlight: { ...selection, action: explanation },
         onSave: (_c = selection.highlightAction) == null ? void 0 : _c.addExplain,
+        saved: (_d = selection.highlightAction) == null ? void 0 : _d.explains,
+        onRemoveSaved: (_e = selection.highlightAction) == null ? void 0 : _e.removeExplain,
         source: getSource == null ? void 0 : getSource(),
         checkContext,
         onClose: () => setExplanation(null)
@@ -1019,8 +1021,8 @@ function Reader() {
       else delete target.note;
     });
     const addExplain = (entry) => writeMarks((saved) => {
-      var _a2;
-      ((_a2 = targetOf(saved)).explain ?? (_a2.explain = [])).push(entry);
+      const t = targetOf(saved);
+      t.explain = pushExplain(t.explain, entry);
     });
     const removeExplain = (index) => writeMarks((saved) => {
       var _a2, _b;

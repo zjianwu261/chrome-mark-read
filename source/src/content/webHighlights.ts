@@ -108,7 +108,7 @@ export function webHighlights() {
       explains: existing ? marks[existing]?.explain : undefined,
       addExplain: (entry: { action: string; text: string; at: string }) => edit((saved) => {
         const target = (existing && saved[existing]) || (saved[newId] ??= mark)
-        ;(target.explain ??= []).push(entry)
+        target.explain = pushExplain(target.explain, entry)
       }),
       removeExplain: (index: number) => edit((saved) => {
         const target = existing ? saved[existing] : undefined
@@ -156,7 +156,7 @@ export function webHighlights() {
   }
 }
 import { isContextInvalidated, removeExtensionListener } from './extensionContext'
-import { editHighlights, type HighlightRecord } from '../shared/sync'
+import { editHighlights, type HighlightRecord, pushExplain } from '../shared/sync'
 import { rangeAtPoint } from '../shared/caret'
 import { findTextRange } from '../shared/findText'
 import type { HighlightTextRequest, HighlightTextResponse } from '../shared/messages'

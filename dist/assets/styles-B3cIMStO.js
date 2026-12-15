@@ -63,10 +63,12 @@ function computePosition(range) {
     return { left: 32, top: window.scrollY + 120 };
   }
 }
-function InlineExplanation({ highlight, checkContext, onClose, onSave, source }) {
+function InlineExplanation({ highlight, checkContext, onClose, onSave, source, saved, onRemoveSaved }) {
   const sourceRef = reactExports.useRef(source);
   sourceRef.current = source;
   const [savedAnswer, setSavedAnswer] = reactExports.useState();
+  const reuseIndex = reactExports.useRef(-1);
+  const [reused, setReused] = reactExports.useState(false);
   const [saveError, setSaveError] = reactExports.useState(false);
   const [messages, setMessages] = reactExports.useState(
     () => buildInitialMessages(highlight.action, highlight.text, highlight.context)
@@ -193,6 +195,15 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source })
   reactExports.useEffect(() => {
     if (firedRef.current) return;
     firedRef.current = true;
+    const idx = highlight.action.mode === "run" && saved ? saved.map((e) => e.action).lastIndexOf(highlight.action.label) : -1;
+    if (idx >= 0 && saved[idx].text) {
+      reuseIndex.current = idx;
+      const init2 = buildInitialMessages(highlight.action, highlight.text, highlight.context);
+      setMessages([...init2, { role: "assistant", content: saved[idx].text }]);
+      setSavedAnswer(saved[idx].text);
+      setReused(true);
+      return;
+    }
     if (highlight.action.kind === "dictionary") {
       void dictionaryLookup();
       return;
@@ -202,6 +213,16 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source })
       void ask(init);
     }
   }, []);
+  const regenerate = () => {
+    setReused(false);
+    if (highlight.action.kind === "dictionary") {
+      void dictionaryLookup();
+      return;
+    }
+    const init = buildInitialMessages(highlight.action, highlight.text, highlight.context);
+    setMessages(init);
+    if (init.length > 0 && init[init.length - 1].role === "user") void ask(init);
+  };
   const stop = () => {
     var _a;
     (_a = cancelRef.current) == null ? void 0 : _a.call(cancelRef);
@@ -307,7 +328,13 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source })
               onClick: async () => {
                 try {
                   setSaveError(false);
+                  if (savedAnswer === lastAnswer) return;
                   await onSave({ action: highlight.action.label, text: lastAnswer, at: (/* @__PURE__ */ new Date()).toISOString() });
+                  if (reuseIndex.current >= 0 && onRemoveSaved) {
+                    await onRemoveSaved(reuseIndex.current).catch(() => {
+                    });
+                    reuseIndex.current = -1;
+                  }
                   setSavedAnswer(lastAnswer);
                 } catch {
                   setSaveError(true);
@@ -316,6 +343,7 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source })
               children: isSaved ? "已保存 ✓" : saveError ? "重试保存" : "保存"
             }
           ),
+          reused && !loading && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ie-save", onClick: regenerate, title: "这条是之前保存的结果；点这里重新查询 / 生成（会调用一次 API，新结果保存后替换旧的）", children: "重新生成" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx(
             "button",
             {

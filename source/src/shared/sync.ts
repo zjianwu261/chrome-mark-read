@@ -25,6 +25,12 @@ export interface HighlightMark {
 }
 /** A saved AI / dictionary answer attached to a highlight (kept apart from the user's own note). */
 export interface ExplainEntry { action: string; text: string; at: string }
+/** Append a saved explanation unless the same answer for the same button is already there (double-clicks, re-saves). */
+export function pushExplain(list: ExplainEntry[] | undefined, entry: ExplainEntry): ExplainEntry[] {
+  const out = list ?? []
+  if (!out.some((e) => e.action === entry.action && e.text.trim() === entry.text.trim())) out.push(entry)
+  return out
+}
 export const NOTE_MAX = 1000
 /** Stay under chrome.storage.sync's 8 KB per-item limit. */
 const SYNC_ITEM_BUDGET = 7500
