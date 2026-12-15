@@ -1,6 +1,7 @@
 import { enableHighlights } from './highlights.js'
 import { getDocument, GlobalWorkerOptions } from './vendor/build/pdf.min.mjs'
 import { EventBus, PDFViewer, PDFLinkService, LinkTarget } from './vendor/web/pdf_viewer.mjs'
+import { keepTextLayersFitted } from './textfit.js'
 
 const status = document.querySelector('#status')
 const pageInput = document.querySelector('#page')
@@ -173,6 +174,7 @@ async function showPdf(docSource, source, params, savedId) {
   const viewer = new PDFViewer({ container: document.querySelector('#container'), eventBus,
     linkService, imageResourcesPath: asset('web/images/') })
   linkService.setViewer(viewer)
+  keepTextLayersFitted(eventBus)
   linkService.setDocument(pdf, source ? source.href : null)
   eventBus.on('scalechanging', ({ scale: value, presetValue }) => {
     const current = presetValue || String(value)
