@@ -367,29 +367,39 @@ export function Reader() {
       if (note) target.note = note.slice(0, NOTE_MAX)
       else delete target.note
     })
-    const addExplain = (entry: ExplainEntry) => writeMarks((saved) => { const t = targetOf(saved); t.explain = pushExplain(t.explain, entry) })
+    // Explanations belong to exactly the selected text: a word picked inside a longer highlight gets its own
+    // mark for them (else it would show / save the longer passage's explanation).
+    const flat = (s?: string) => (s ?? '').replace(/\s+/g, ' ').trim()
+    const known = marksRef.current.find((m) => m.id === existingId)
+    const exactId = existingId && flat(known?.text) === flat(text) ? existingId : undefined
+    const explainTarget = (saved: HighlightRecord) => {
+      if (exactId && saved[exactId]) return saved[exactId]
+      const m = newMark()
+      return saved[m.id] ??= m.mark
+    }
+    const addExplain = (entry: ExplainEntry) => writeMarks((saved) => { const t = explainTarget(saved); t.explain = pushExplain(t.explain, entry) })
     const removeExplain = (match: ExplainMatch) => writeMarks((saved) => {
-      const id = existingId ?? newMark().id
+      const id = exactId ?? newMark().id
       const target = saved[id]
       if (!target) return
       const left = dropExplain(target.explain, match)
       if (left) target.explain = left
       else delete target.explain
       // A highlight that only existed to hold this answer goes away with it.
-      if (!existingId && !target.note && !target.explain) delete saved[id]
+      if (!exactId && !target.note && !target.explain) delete saved[id]
     })
-    const known = marksRef.current.find((m) => m.id === existingId)
+    const explains = exactId ? known?.explain : marksRef.current.find((m) => m.id === newMark().id)?.explain
     if (inside.length) {
       return {
         label: '取消高亮',
         apply: async () => { await writeMarks((saved) => { for (const [id] of inside) delete saved[id] }) },
         note: known?.note,
-        setNote, addExplain, removeExplain, explains: known?.explain,
+        setNote, addExplain, removeExplain, explains,
       }
     }
     return {
       label: '高亮',
-      setNote, addExplain, removeExplain,
+      setNote, addExplain, removeExplain, explains,
       apply: async () => {
         if (live != null) {
           let res: HighlightTextResponse | undefined

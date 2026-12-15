@@ -94,6 +94,10 @@ export function webHighlights() {
       if (existing) break
       if (r.compareBoundaryPoints(Range.START_TO_START, range) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, range) >= 0) existing = other
     }
+    // Explanations belong to exactly the selected text: a word picked inside a longer highlight gets its own
+    // mark for them (else it would show / save the longer passage's explanation).
+    const sameText = (a: string | undefined, b: string) => (a ?? '').replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
+    const exact = existing && sameText(marks[existing]?.text, mark.text) ? existing : undefined
     const edit = (change: (saved: Record<string, Mark>) => void) =>
       editHighlights(key.slice('web-highlights:'.length), change as unknown as (saved: HighlightRecord) => void)
     return {
@@ -105,20 +109,20 @@ export function webHighlights() {
         if (text) target.note = text
         else delete target.note
       }),
-      explains: existing ? marks[existing]?.explain : undefined,
+      explains: exact ? marks[exact]?.explain : marks[newId]?.explain,
       addExplain: (entry: { action: string; text: string; at: string }) => edit((saved) => {
-        const target = (existing && saved[existing]) || (saved[newId] ??= mark)
+        const target = (exact && saved[exact]) || (saved[newId] ??= mark)
         target.explain = pushExplain(target.explain, entry)
       }),
       removeExplain: (match: ExplainMatch) => edit((saved) => {
-        const id = existing || newId
+        const id = exact || newId
         const target = saved[id]
         if (!target) return
         const left = dropExplain(target.explain, match)
         if (left) target.explain = left
         else delete target.explain
         // A highlight that only existed to hold this answer goes away with it.
-        if (!existing && !target.note && !target.explain) delete saved[id]
+        if (!exact && !target.note && !target.explain) delete saved[id]
       }),
     }
   }

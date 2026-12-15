@@ -275,7 +275,7 @@ function webHighlights() {
     if (!isContextInvalidated(error)) console.error(error);
   });
   const action = (range) => {
-    var _a, _b;
+    var _a, _b, _c, _d;
     const start = anchor(range.startContainer, range.startOffset);
     const end = anchor(range.endContainer, range.endOffset);
     if (!start || !end) return;
@@ -286,6 +286,8 @@ function webHighlights() {
       if (existing) break;
       if (r.compareBoundaryPoints(Range.START_TO_START, range) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, range) >= 0) existing = other;
     }
+    const sameText = (a, b) => (a ?? "").replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
+    const exact = existing && sameText((_a = marks[existing]) == null ? void 0 : _a.text, mark.text) ? existing : void 0;
     const edit = (change) => editHighlights(key.slice("web-highlights:".length), change);
     return {
       label: existing ? "取消高亮" : "高亮",
@@ -293,25 +295,25 @@ function webHighlights() {
         if (existing) delete saved[existing];
         else saved[newId] = mark;
       }),
-      note: existing ? (_a = marks[existing]) == null ? void 0 : _a.note : void 0,
+      note: existing ? (_b = marks[existing]) == null ? void 0 : _b.note : void 0,
       setNote: (text) => edit((saved) => {
         const target = existing && saved[existing] || (saved[newId] ?? (saved[newId] = mark));
         if (text) target.note = text;
         else delete target.note;
       }),
-      explains: existing ? (_b = marks[existing]) == null ? void 0 : _b.explain : void 0,
+      explains: exact ? (_c = marks[exact]) == null ? void 0 : _c.explain : (_d = marks[newId]) == null ? void 0 : _d.explain,
       addExplain: (entry) => edit((saved) => {
-        const target = existing && saved[existing] || (saved[newId] ?? (saved[newId] = mark));
+        const target = exact && saved[exact] || (saved[newId] ?? (saved[newId] = mark));
         target.explain = pushExplain(target.explain, entry);
       }),
       removeExplain: (match) => edit((saved) => {
-        const id = existing || newId;
+        const id = exact || newId;
         const target = saved[id];
         if (!target) return;
         const left = dropExplain(target.explain, match);
         if (left) target.explain = left;
         else delete target.explain;
-        if (!existing && !target.note && !target.explain) delete saved[id];
+        if (!exact && !target.note && !target.explain) delete saved[id];
       })
     };
   };
@@ -1034,7 +1036,7 @@ function Reader() {
   const writeMarks = (edit) => editHighlights(pageUrl, edit);
   const highlightRef = reactExports.useRef(() => void 0);
   highlightRef.current = (range) => {
-    var _a;
+    var _a, _b;
     const root = content.current;
     if (!root || !pageUrl) return void 0;
     if (!root.contains(range.commonAncestorContainer)) return void 0;
@@ -1066,20 +1068,29 @@ function Reader() {
       if (note) target.note = note.slice(0, NOTE_MAX);
       else delete target.note;
     });
+    const flat = (s) => (s ?? "").replace(/\s+/g, " ").trim();
+    const known = marksRef.current.find((m) => m.id === existingId);
+    const exactId = existingId && flat(known == null ? void 0 : known.text) === flat(text) ? existingId : void 0;
+    const explainTarget = (saved) => {
+      var _a2;
+      if (exactId && saved[exactId]) return saved[exactId];
+      const m = newMark();
+      return saved[_a2 = m.id] ?? (saved[_a2] = m.mark);
+    };
     const addExplain = (entry) => writeMarks((saved) => {
-      const t = targetOf(saved);
+      const t = explainTarget(saved);
       t.explain = pushExplain(t.explain, entry);
     });
     const removeExplain = (match) => writeMarks((saved) => {
-      const id = existingId ?? newMark().id;
+      const id = exactId ?? newMark().id;
       const target = saved[id];
       if (!target) return;
       const left = dropExplain(target.explain, match);
       if (left) target.explain = left;
       else delete target.explain;
-      if (!existingId && !target.note && !target.explain) delete saved[id];
+      if (!exactId && !target.note && !target.explain) delete saved[id];
     });
-    const known = marksRef.current.find((m) => m.id === existingId);
+    const explains = exactId ? known == null ? void 0 : known.explain : (_b = marksRef.current.find((m) => m.id === newMark().id)) == null ? void 0 : _b.explain;
     if (inside.length) {
       return {
         label: "取消高亮",
@@ -1092,7 +1103,7 @@ function Reader() {
         setNote,
         addExplain,
         removeExplain,
-        explains: known == null ? void 0 : known.explain
+        explains
       };
     }
     return {
@@ -1100,6 +1111,7 @@ function Reader() {
       setNote,
       addExplain,
       removeExplain,
+      explains,
       apply: async () => {
         if (live != null) {
           let res;

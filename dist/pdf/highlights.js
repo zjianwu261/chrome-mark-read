@@ -175,8 +175,15 @@ export async function enableHighlights(pdf, eventBus, filename, viewer) {
     const parts = selectionParts(range)
     if (!parts.length) return
     const id = partsId(parts)
+    const text = range.toString()
     const existing = marks[id] ? id : Object.keys(marks).find((k) => covers(marks[k].parts, parts))
-    return actionFor(existing, parts, range.toString())
+    const act = actionFor(existing, parts, text)
+    // Explanations belong to exactly the selected text: a word picked inside a longer highlight gets its
+    // own mark for them (else it would show / save the longer passage's explanation).
+    const flat = (t) => String(t ?? '').replace(/\s+/g, ' ').trim()
+    if (!existing || existing === id || flat(textOf(existing)) === flat(text)) return act
+    const own = actionFor(undefined, parts, text)
+    return { ...act, explains: own.explains, addExplain: own.addExplain, removeExplain: own.removeExplain }
   }
 
   /** The highlight under a plain click: its action plus a range for the toolbar to attach to. */
