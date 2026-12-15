@@ -1,4 +1,5 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
+import { o as openSavedPages } from "./openSaved-Da-QRjnv.js";
 import { N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, a as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, b as ResizeHandle, c as NOTES_WIDTH, f as savePrefs, L as LOCAL_HL_PREFIX, g as listPages } from "./readerPrefs-w1PcWsiF.js";
 import { M as Markdown, g as getArticle, p as putArticle, a as MARKDOWN_CSS, S as SAVED_PAGES_KEY } from "./markdownCss-DpfKa_Aj.js";
 import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-DUZK_COC.js";
@@ -1262,7 +1263,7 @@ function Reader() {
     ] }, m.id);
   };
   const openOptions = () => void chrome.runtime.sendMessage({ type: "OPEN_OPTIONS" });
-  const openManager = () => chrome.tabs.create({ url: chrome.runtime.getURL("saved/index.html") });
+  const openManager = () => openSavedPages();
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "reader flex min-h-screen flex-col", "data-theme": prefs.theme, children: [
     !EMBED && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: topBar, className: "bar sticky top-0 z-20 flex flex-none items-center gap-1 border-b px-3 py-2 text-[13px]", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-1", "aria-pressed": prefs.font === "sans", onClick: () => updatePrefs({ font: "sans" }), children: "无衬线" }),

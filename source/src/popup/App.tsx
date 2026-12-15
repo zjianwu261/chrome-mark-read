@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { openSavedPages } from '../shared/openSaved'
+import { useEffect, useState } from 'react'
 import type { SavePageResponse } from '../shared/messages'
 import type { DriveState } from '../background/drive'
 
@@ -19,7 +20,17 @@ export function App() {
     }
   }
 
-  const openReadLater = () => { void chrome.tabs.create({ url: chrome.runtime.getURL('saved/index.html') }); window.close() }
+  const openReadLater = () => { void openSavedPages().finally(() => window.close()) }
+  /** Shortcut actually bound to each command (users can change them in chrome://extensions/shortcuts). */
+  const [keys, setKeys] = useState<Record<string, string>>({})
+  useEffect(() => {
+    chrome.commands.getAll().then((all) =>
+      setKeys(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? '']))),
+    ).catch(() => {})
+  }, [])
+  const keyHint = (name: string, light = false) => keys[name]
+    ? <span className={`ml-2 text-[11px] font-normal ${light ? 'text-blue-100' : 'text-gray-400'}`}>{keys[name]}</span>
+    : null
 
   const savePage = async () => {
     setSaving(true)
@@ -42,13 +53,20 @@ export function App() {
         disabled={saving}
         className="mb-2 w-full rounded-lg bg-[#2563EB] px-3 py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-60"
       >
-        {saving ? '保存中…' : '保存正文'}
+        {saving ? '保存中…' : '保存正文'}{keyHint('save-page', true)}
       </button>
       <button
         onClick={openReadLater}
         className="w-full rounded-lg border border-gray-300 px-3 py-2 text-[13px] font-medium hover:bg-gray-50"
       >
-        稍后阅读
+        稍后阅读{keyHint('open-saved')}
+      </button>
+      <button
+        onClick={() => { void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }); window.close() }}
+        className="mt-1.5 w-full text-center text-[11px] text-gray-400 hover:text-[#2563EB]"
+        title="在 Chrome 的扩展快捷键页面里修改"
+      >
+        {keys['save-page'] || keys['open-saved'] ? '修改快捷键' : '设置快捷键'}
       </button>
 
       {saveResult && (

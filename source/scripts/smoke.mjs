@@ -55,7 +55,7 @@ if (manifest) {
   check('content script registered', manifest.content_scripts?.[0]?.js?.includes('content.js'))
   check('side_panel is the reader', manifest.side_panel?.default_path === 'reader/index.html')
   check('options_page set', manifest.options_page === 'options/index.html')
-  check('reader + save commands only', JSON.stringify(Object.keys(manifest.commands ?? {}).sort()) === '["open-reader","save-page"]')
+  check('reader + save + read-later commands only', JSON.stringify(Object.keys(manifest.commands ?? {}).sort()) === '["open-reader","open-saved","save-page"]')
 }
 
 // content.js must be a self-contained IIFE (no static imports left).

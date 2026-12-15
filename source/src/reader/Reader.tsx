@@ -5,6 +5,7 @@ import type {
   ExtractArticleRequest, ExtractArticleResponse, HighlightTextRequest, HighlightTextResponse,
 } from '../shared/messages'
 import { findTextRange, squash } from '../shared/findText'
+import { openSavedPages } from '../shared/openSaved'
 import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainMatch, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 import { getArticle } from '../shared/idb'
 import { SHADOW_CSS } from '../content/styles'
@@ -547,7 +548,7 @@ export function Reader() {
   )
 
   const openOptions = () => void chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS' })
-  const openManager = () => chrome.tabs.create({ url: chrome.runtime.getURL('saved/index.html') })
+  const openManager = () => openSavedPages()
 
   return (
     <div className="reader flex min-h-screen flex-col" data-theme={prefs.theme}>

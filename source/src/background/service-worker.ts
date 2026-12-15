@@ -14,6 +14,8 @@ import { reconcileHighlights, startHighlightSync, LOCAL_HL_PREFIX, TOMBSTONES_KE
 import { addHistory, HISTORY_REV_KEY, type HistoryInput } from '../shared/history'
 import { connect, disconnect, downloadPage, getDriveState, scheduleSync, syncNow } from './drive'
 import { PAGES_REV_KEY, migratePages } from '../shared/pages'
+import { openSavedPages } from '../shared/openSaved'
+
 
 const EXPLAIN_MENU_ID = 'explain-selection'
 const SAVE_PAGE_MENU_ID = 'save-page'
@@ -57,6 +59,10 @@ chrome.runtime.onInstalled.addListener(() => {
 })
 
 chrome.commands.onCommand.addListener(async (command, tab) => {
+  if (command === 'open-saved') {
+    await openSavedPages().catch((e) => console.warn('[MarkRead] 打开稍后阅读失败：', e))
+    return
+  }
   if (command === 'open-reader') {
     if (tab?.windowId != null) void chrome.sidePanel.open({ windowId: tab.windowId })
     return

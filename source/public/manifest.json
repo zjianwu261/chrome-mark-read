@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MarkRead",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "description": "稍后读 + 划词解释：网页高亮、笔记、查词，阅读模式一键保存正文到 Google Drive，高亮与笔记随 Google 账户同步。支持 DeepSeek / OpenAI / Ollama。",
   "icons": {
     "16": "icons/icon16.png",
@@ -64,7 +64,13 @@
       "suggested_key": {
         "default": "Alt+Shift+S"
       },
-      "description": "保存当前网页正文到 Google Drive"
+      "description": "保存正文：把当前网页正文保存到稍后阅读（连接 Drive 后自动上传）"
+    },
+    "open-saved": {
+      "suggested_key": {
+        "default": "Alt+Shift+L"
+      },
+      "description": "打开稍后阅读"
     }
   },
   "host_permissions": [
