@@ -6,4 +6,6 @@ export interface ImportJob {
   title: string
   state: 'waiting' | 'working' | 'done' | 'failed'
   error?: string
+  /** Done without saving: the page was already in 稍后阅读. */
+  skipped?: boolean
 }

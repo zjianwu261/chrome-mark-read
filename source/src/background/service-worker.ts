@@ -112,7 +112,7 @@ chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | S
     return true
   }
   if (msg?.type === 'RL_IMPORT') {
-    enqueueImport(msg.items).then(() => sendResponse({ ok: true }), (e) => sendResponse({ ok: false, error: String(e) }))
+    enqueueImport(msg.items).then((r) => sendResponse({ ok: true, ...r }), (e) => sendResponse({ ok: false, error: String(e) }))
     return true
   }
   if (msg?.type === 'RL_IMPORT_CLEAR') {

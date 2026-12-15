@@ -66,3 +66,31 @@ export async function migratePages() {
   })
   await chrome.storage.local.set({ svMigrated: true })
 }
+
+const TRACKING = /^(utm_\w+|ref|ref_src|ref_url|fbclid|gclid|mc_cid|mc_eid|si|spm|share_source|share_medium|from|igshid)$/i
+
+/**
+ * Comparison key for "is this page already saved?": host lower-cased without www./mobile.,
+ * twitter.com = x.com, no hash, no trailing slash, no tracking parameters (and no ?s= / ?t= on X).
+ */
+export function normalizeUrl(raw: string): string {
+  try {
+    const u = new URL(raw)
+    u.hash = ''
+    let host = u.hostname.toLowerCase().replace(/^(www|mobile|m)\./, '')
+    if (host === 'twitter.com') host = 'x.com'
+    const isX = host === 'x.com'
+    const params = [...u.searchParams].filter(([k]) => !TRACKING.test(k) && !(isX && /^(s|t)$/.test(k)))
+    params.sort(([a], [b]) => a.localeCompare(b))
+    const q = new URLSearchParams(params).toString()
+    const path = u.pathname.replace(/\/+$/, '') || '/'
+    return `${u.protocol}//${host}${u.port ? ':' + u.port : ''}${path}${q ? '?' + q : ''}`
+  } catch {
+    return raw.split('#')[0].trim()
+  }
+}
+
+/** Normalized URLs of all pages currently in 稍后阅读 (not deleted). */
+export async function savedUrlSet(): Promise<Set<string>> {
+  return new Set((await listPages()).filter((p) => !p.deleted && p.url).map((p) => normalizeUrl(p.url)))
+}

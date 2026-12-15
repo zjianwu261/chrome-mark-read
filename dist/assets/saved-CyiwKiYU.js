@@ -56,6 +56,23 @@ async function migratePages() {
   });
   await chrome.storage.local.set({ svMigrated: true });
 }
+const TRACKING = /^(utm_\w+|ref|ref_src|ref_url|fbclid|gclid|mc_cid|mc_eid|si|spm|share_source|share_medium|from|igshid)$/i;
+function normalizeUrl(raw) {
+  try {
+    const u = new URL(raw);
+    u.hash = "";
+    let host2 = u.hostname.toLowerCase().replace(/^(www|mobile|m)\./, "");
+    if (host2 === "twitter.com") host2 = "x.com";
+    const isX = host2 === "x.com";
+    const params = [...u.searchParams].filter(([k]) => !TRACKING.test(k) && !(isX && /^(s|t)$/.test(k)));
+    params.sort(([a], [b]) => a.localeCompare(b));
+    const q = new URLSearchParams(params).toString();
+    const path = u.pathname.replace(/\/+$/, "") || "/";
+    return `${u.protocol}//${host2}${u.port ? ":" + u.port : ""}${path}${q ? "?" + q : ""}`;
+  } catch {
+    return raw.split("#")[0].trim();
+  }
+}
 const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
 const dayOf = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
 const timeOf = (iso) => new Date(iso).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
@@ -256,7 +273,6 @@ function useImportJobs() {
   }, []);
   return jobs;
 }
-const norm = (url) => url.split("#")[0];
 const host = (url) => {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -268,6 +284,7 @@ const day = (ms) => new Date(ms).toLocaleDateString("zh-CN", { month: "2-digit",
 function ReadingListImport({ savedUrls, onClose }) {
   const [entries, setEntries] = reactExports.useState(null);
   const [error, setError] = reactExports.useState("");
+  const [startMsg, setStartMsg] = reactExports.useState();
   const [picked, setPicked] = reactExports.useState(/* @__PURE__ */ new Set());
   const jobs = useImportJobs();
   const jobOf = (url) => jobs.find((j) => j.url === url);
@@ -282,7 +299,7 @@ function ReadingListImport({ savedUrls, onClose }) {
   }, []);
   const isSaved = (e) => {
     var _a;
-    return savedUrls.has(norm(e.url)) || ((_a = jobOf(e.url)) == null ? void 0 : _a.state) === "done";
+    return savedUrls.has(normalizeUrl(e.url)) || ((_a = jobOf(e.url)) == null ? void 0 : _a.state) === "done";
   };
   const selectable = (entries ?? []).filter((e) => !isSaved(e) && !queued(e.url));
   const toggle = (url) => setPicked((s) => {
@@ -295,8 +312,19 @@ function ReadingListImport({ savedUrls, onClose }) {
   const start = async () => {
     const todo = (entries ?? []).filter((e) => picked.has(e.url) && !isSaved(e) && !queued(e.url));
     if (!todo.length) return;
-    await chrome.runtime.sendMessage({ type: "RL_IMPORT", items: todo.map((e) => ({ url: e.url, title: e.title })) });
+    setStartMsg(void 0);
+    let res;
+    try {
+      res = await chrome.runtime.sendMessage({ type: "RL_IMPORT", items: todo.map((e) => ({ url: e.url, title: e.title })) });
+    } catch (e) {
+      res = { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+    if (!(res == null ? void 0 : res.ok) || typeof res.queued !== "number") {
+      setStartMsg({ ok: false, text: (res == null ? void 0 : res.error) || "后台没有响应。请到 chrome://extensions 点 MarkRead 的「重新加载」↻，再打开这个窗口重试。" });
+      return;
+    }
     setPicked(/* @__PURE__ */ new Set());
+    setStartMsg({ ok: true, text: `已加入后台导入：${res.queued} 篇${res.skipped ? `，${res.skipped} 篇已在稍后阅读里（跳过）` : ""}。可以关闭这个窗口了。` });
   };
   const count = selectable.filter((e) => picked.has(e.url)).length;
   return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6", onClick: onClose, children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex max-h-full w-[560px] flex-col rounded-2xl bg-white shadow-xl", onClick: (e) => e.stopPropagation(), children: [
@@ -331,7 +359,7 @@ function ReadingListImport({ savedUrls, onClose }) {
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "max-w-[260px] truncate", children: host(e.url) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: day(e.creationTime) }),
             e.hasBeenRead && !saved && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", children: "已读" }),
-            saved && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-emerald-50 px-1 text-emerald-700", children: "已保存" }),
+            saved && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-emerald-50 px-1 text-emerald-700", children: (st == null ? void 0 : st.skipped) ? "已在稍后阅读里，跳过" : "已保存" }),
             (st == null ? void 0 : st.state) === "waiting" && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-gray-400", children: "排队中" }),
             (st == null ? void 0 : st.state) === "working" && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[#2563EB]", children: "提取中…" }),
             (st == null ? void 0 : st.state) === "failed" && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-red-600", title: st.error, children: [
@@ -343,6 +371,7 @@ function ReadingListImport({ savedUrls, onClose }) {
         ] })
       ] }) }, e.url);
     }) }) }),
+    startMsg && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: `border-t border-gray-100 px-5 py-2 text-[12px] ${startMsg.ok ? "text-emerald-700" : "text-red-600"}`, children: startMsg.text }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 border-t border-gray-100 px-5 py-3", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-1.5 text-[12px] text-gray-600", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -992,7 +1021,7 @@ function SavedPages() {
       ),
       /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: chrome.runtime.getURL("options/index.html"), title: "设置", className: "h-full w-full border-0" })
     ] }) }),
-    importing && /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingListImport, { savedUrls: new Set((pages ?? []).map((p) => p.url.split("#")[0])), onClose: () => setImporting(false) }),
+    importing && /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingListImport, { savedUrls: new Set((pages ?? []).filter((p) => p.url).map((p) => normalizeUrl(p.url))), onClose: () => setImporting(false) }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "relative min-w-0 flex-1 bg-white", children: [
       layout.leftHidden && /* @__PURE__ */ jsxRuntimeExports.jsx(
         "button",

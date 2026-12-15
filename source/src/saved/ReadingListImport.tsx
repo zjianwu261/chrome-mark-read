@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { listReadingList, type ReadingListEntry } from '../shared/readingList'
 import { useImportJobs } from './useImportJobs'
+import { normalizeUrl } from '../shared/pages'
 
-const norm = (url: string) => url.split('#')[0]
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url } }
 const day = (ms: number) => new Date(ms).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
 
@@ -14,6 +14,7 @@ const day = (ms: number) => new Date(ms).toLocaleDateString('zh-CN', { month: '2
 export function ReadingListImport({ savedUrls, onClose }: { savedUrls: Set<string>; onClose: () => void }) {
   const [entries, setEntries] = useState<ReadingListEntry[] | null>(null)
   const [error, setError] = useState('')
+  const [startMsg, setStartMsg] = useState<{ ok: boolean; text: string }>()
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const jobs = useImportJobs()
   const jobOf = (url: string) => jobs.find((j) => j.url === url)
@@ -24,7 +25,7 @@ export function ReadingListImport({ savedUrls, onClose }: { savedUrls: Set<strin
     listReadingList().then(setEntries, (e) => setError(e instanceof Error ? e.message : String(e)))
   }, [])
 
-  const isSaved = (e: ReadingListEntry) => savedUrls.has(norm(e.url)) || jobOf(e.url)?.state === 'done'
+  const isSaved = (e: ReadingListEntry) => savedUrls.has(normalizeUrl(e.url)) || jobOf(e.url)?.state === 'done'
   const selectable = (entries ?? []).filter((e) => !isSaved(e) && !queued(e.url))
   const toggle = (url: string) => setPicked((s) => { const n = new Set(s); if (n.has(url)) n.delete(url); else n.add(url); return n })
   const allPicked = selectable.length > 0 && selectable.every((e) => picked.has(e.url))
@@ -32,8 +33,20 @@ export function ReadingListImport({ savedUrls, onClose }: { savedUrls: Set<strin
   const start = async () => {
     const todo = (entries ?? []).filter((e) => picked.has(e.url) && !isSaved(e) && !queued(e.url))
     if (!todo.length) return
-    await chrome.runtime.sendMessage({ type: 'RL_IMPORT', items: todo.map((e) => ({ url: e.url, title: e.title })) })
+    setStartMsg(undefined)
+    let res: { ok?: boolean; queued?: number; skipped?: number; error?: string } | undefined
+    try {
+      res = await chrome.runtime.sendMessage({ type: 'RL_IMPORT', items: todo.map((e) => ({ url: e.url, title: e.title })) })
+    } catch (e) {
+      res = { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+    if (!res?.ok || typeof res.queued !== 'number') {
+      // No answer = the background still runs an older version (page files update on refresh, the background only on reload).
+      setStartMsg({ ok: false, text: res?.error || '后台没有响应。请到 chrome://extensions 点 MarkRead 的「重新加载」↻，再打开这个窗口重试。' })
+      return
+    }
     setPicked(new Set())
+    setStartMsg({ ok: true, text: `已加入后台导入：${res.queued} 篇${res.skipped ? `，${res.skipped} 篇已在稍后阅读里（跳过）` : ''}。可以关闭这个窗口了。` })
   }
 
   const count = selectable.filter((e) => picked.has(e.url)).length
@@ -74,7 +87,7 @@ export function ReadingListImport({ savedUrls, onClose }: { savedUrls: Set<strin
                           <span className="max-w-[260px] truncate">{host(e.url)}</span>
                           <span>{day(e.creationTime)}</span>
                           {e.hasBeenRead && !saved && <span className="rounded bg-gray-100 px-1">已读</span>}
-                          {saved && <span className="rounded bg-emerald-50 px-1 text-emerald-700">已保存</span>}
+                          {saved && <span className="rounded bg-emerald-50 px-1 text-emerald-700">{st?.skipped ? '已在稍后阅读里，跳过' : '已保存'}</span>}
                           {st?.state === 'waiting' && <span className="text-gray-400">排队中</span>}
                           {st?.state === 'working' && <span className="text-[#2563EB]">提取中…</span>}
                           {st?.state === 'failed' && <span className="text-red-600" title={st.error}>失败：{st.error}（可再勾选重试）</span>}
@@ -88,6 +101,9 @@ export function ReadingListImport({ savedUrls, onClose }: { savedUrls: Set<strin
           )}
         </div>
 
+        {startMsg && (
+          <p className={`border-t border-gray-100 px-5 py-2 text-[12px] ${startMsg.ok ? 'text-emerald-700' : 'text-red-600'}`}>{startMsg.text}</p>
+        )}
         <div className="flex items-center gap-2 border-t border-gray-100 px-5 py-3">
           <label className="flex items-center gap-1.5 text-[12px] text-gray-600">
             <input type="checkbox" disabled={!selectable.length} checked={allPicked}

@@ -2,6 +2,7 @@ import { fetchRemoteArticle } from '../reader/remote'
 import { markRead } from '../shared/readingList'
 import { savePage } from './savePage'
 import { RL_IMPORT_KEY, type ImportJob } from '../shared/importJobs'
+import { normalizeUrl, savedUrlSet } from '../shared/pages'
 
 /**
  * Reading List import runs here, not in the page: the user picks entries, closes the dialog,
@@ -17,15 +18,23 @@ const update = async (url: string, patch: Partial<ImportJob>) =>
   write((await read()).map((j) => (j.url === url ? { ...j, ...patch } : j)))
 
 /** Add entries to the queue (finished ones from earlier batches are dropped; failed ones can be retried). */
-export async function enqueueImport(items: { url: string; title: string }[]): Promise<void> {
+export async function enqueueImport(items: { url: string; title: string }[]): Promise<{ queued: number; skipped: number }> {
   const jobs = (await read()).filter((j) => j.state !== 'done')
+  const saved = await savedUrlSet()
+  let queued = 0
+  let skipped = 0
   for (const it of items) {
-    const cur = jobs.find((j) => j.url === it.url)
+    const key = normalizeUrl(it.url)
+    // Already saved, or the same page twice in one batch (e.g. twitter.com vs x.com, ?s=20).
+    if (saved.has(key)) { skipped++; void markRead(it.url); continue }
+    const cur = jobs.find((j) => normalizeUrl(j.url) === key)
+    queued++
     if (cur) { if (cur.state === 'failed') Object.assign(cur, { state: 'waiting', error: undefined }) }
     else jobs.push({ url: it.url, title: it.title, state: 'waiting' })
   }
   await write(jobs)
   void runImport()
+  return { queued, skipped }
 }
 
 export async function clearImport(): Promise<void> {
@@ -46,6 +55,12 @@ export async function runImport(): Promise<void> {
       if (!job) break
       await update(job.url, { state: 'working', error: undefined })
       try {
+        // Saved some other way since it was queued: don't save it twice.
+        if ((await savedUrlSet()).has(normalizeUrl(job.url))) {
+          await markRead(job.url)
+          await update(job.url, { state: 'done', skipped: true })
+          continue
+        }
         const a = await fetchRemoteArticle(job.url, job.title)
         const res = await savePage(undefined, { title: a.title, content: a.content, byline: a.byline, siteName: a.siteName, url: a.url })
         if (!res.ok) throw new Error(res.error || '保存失败')

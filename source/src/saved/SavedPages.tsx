@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SavedPageEntry } from '../shared/messages'
-import { editPages, listPages, migratePages } from '../shared/pages'
+import { editPages, listPages, migratePages, normalizeUrl } from '../shared/pages'
 import { Markdown } from '../shared/Markdown'
 import { HistoryTab } from './HistoryTab'
 import { putHistory, type HistoryRecord } from '../shared/history'
@@ -384,7 +384,7 @@ export function SavedPages() {
       )}
 
       {importing && (
-        <ReadingListImport savedUrls={new Set((pages ?? []).map((p) => p.url.split('#')[0]))} onClose={() => setImporting(false)} />
+        <ReadingListImport savedUrls={new Set((pages ?? []).filter((p) => p.url).map((p) => normalizeUrl(p.url)))} onClose={() => setImporting(false)} />
       )}
 
       {/* Right: the reader itself */}
