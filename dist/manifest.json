@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MarkRead",
-  "version": "0.11.3",
+  "version": "0.12.0",
   "description": "稍后读 + 划词解释：网页高亮、笔记、查词，阅读模式一键保存正文到 Google Drive，高亮与笔记随 Google 账户同步。支持 DeepSeek / OpenAI / Ollama。",
   "icons": {
     "16": "icons/icon16.png",

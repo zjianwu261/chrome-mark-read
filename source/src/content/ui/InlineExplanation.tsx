@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatMessage, PromptAction } from '../../shared/types'
 import { streamAiChat, lookupWord } from '../../shared/messages'
-import type { ExplainEntry } from '../../shared/sync'
+import type { ExplainEntry, ExplainMatch } from '../../shared/sync'
 import { recordHistory } from '../../shared/history'
 import { Markdown } from '../../shared/Markdown'
 import { PLACEHOLDER_CONTEXT, PLACEHOLDER_TEXT, renderPrompt } from '../../prompts'
@@ -23,8 +23,10 @@ interface Props {
   source?: { url: string; title: string }
   /** Answers already saved on this highlight: one for this button is shown instead of asking again. */
   saved?: ExplainEntry[]
-  /** Removes a saved answer by index (used to replace it after 重新生成 + 保存). */
-  onRemoveSaved?: (index: number) => Promise<void>
+  /** Removes a saved answer (「清除」, and replacing the old one after 重新生成). */
+  onRemoveSaved?: (match: ExplainMatch) => Promise<void>
+  /** Save each finished result automatically (default on; off where onSave isn't a highlight). */
+  autoSave?: boolean
 }
 
 // ---- Panel preferences (size + typography) -----------------------------
@@ -111,14 +113,39 @@ function computePosition(range: Range): { left: number; top: number } {
   }
 }
 
-export function InlineExplanation({ highlight, checkContext, onClose, onSave, source, saved, onRemoveSaved }: Props) {
+export function InlineExplanation({ highlight, checkContext, onClose, onSave, source, saved, onRemoveSaved, autoSave = true }: Props) {
   const sourceRef = useRef(source)
   sourceRef.current = source
   const [savedAnswer, setSavedAnswer] = useState<string>()
-  /** Index (in `saved`) of the stored answer this panel opened with; replaced if a regenerated one is saved. */
-  const reuseIndex = useRef<number>(-1)
+  /** Mirrors savedAnswer for callbacks created once (streaming handlers). */
+  const savedRef = useRef<string>()
   const [reused, setReused] = useState(false)
   const [saveError, setSaveError] = useState(false)
+  const entryFor = (text: string): ExplainEntry => ({ action: highlight.action.label, text, at: new Date().toISOString() })
+  /** Stores `answer` on the highlight; `replace` drops the answer saved before it (a fresh result for the same button). */
+  const store = async (answer: string, replace: boolean) => {
+    if (!onSave || !answer || savedRef.current === answer) return
+    const old = savedRef.current
+    try {
+      setSaveError(false)
+      await onSave(entryFor(answer))
+      if (replace && old && onRemoveSaved) await onRemoveSaved({ action: highlight.action.label, text: old }).catch(() => {})
+      savedRef.current = answer
+      setSavedAnswer(answer)
+    } catch { setSaveError(true) }
+  }
+  const autoStoreRef = useRef((_answer: string) => {})
+  autoStoreRef.current = (answer) => { if (autoSave) void store(answer, true) }
+  const clearSaved = async () => {
+    const text = savedRef.current
+    if (!text || !onRemoveSaved) return
+    try {
+      await onRemoveSaved({ action: highlight.action.label, text })
+      savedRef.current = undefined
+      setSavedAnswer(undefined)
+      setSaveError(false)
+    } catch { setSaveError(true) }
+  }
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
     buildInitialMessages(highlight.action, highlight.text, highlight.context),
   )
@@ -202,6 +229,7 @@ export function InlineExplanation({ highlight, checkContext, onClose, onSave, so
             text: initial ? highlight.text : question?.content ?? highlight.text,
             context: initial ? highlight.context : highlight.text,
           })
+          if (initial) autoStoreRef.current(full)
           scrollToBottom()
         },
         onError: (message) => {
@@ -237,6 +265,7 @@ export function InlineExplanation({ highlight, checkContext, onClose, onSave, so
       setMessages([{ role: 'assistant', content: result.text }])
       const src = sourceRef.current ?? { url: location.href, title: document.title }
       recordHistory({ kind: 'dict', action: highlight.action.label, text, answer: result.text, url: src.url, title: src.title, context: highlight.context })
+      autoStoreRef.current(result.text)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -256,7 +285,7 @@ export function InlineExplanation({ highlight, checkContext, onClose, onSave, so
     // Already saved for this button on this highlight: show it, don't spend another API call.
     const idx = highlight.action.mode === 'run' && saved ? saved.map((e) => e.action).lastIndexOf(highlight.action.label) : -1
     if (idx >= 0 && saved![idx].text) {
-      reuseIndex.current = idx
+      savedRef.current = saved![idx].text
       const init = buildInitialMessages(highlight.action, highlight.text, highlight.context)
       setMessages([...init, { role: 'assistant', content: saved![idx].text }])
       setSavedAnswer(saved![idx].text)
@@ -388,18 +417,14 @@ export function InlineExplanation({ highlight, checkContext, onClose, onSave, so
       <div className="ie-inline-header">
         <span className="ie-inline-logo">I</span>
         <span className="ie-inline-title">MarkRead · {actionLabel}</span>
-        {canSave && (
+        {canSave && isSaved && onRemoveSaved ? (
+          <button className="ie-save" onClick={() => void clearSaved()}
+            title="已自动保存到这处高亮。点这里清除保存的结果（高亮若只是为它创建的，也一起去掉）">
+            {saveError ? '重试清除' : '已保存 · 清除'}
+          </button>
+        ) : canSave && (
           <button className="ie-save" disabled={isSaved} title={saveError ? '保存失败，请重试' : '保存这条解释（同时高亮选中文字）'}
-            onClick={async () => {
-              try {
-                setSaveError(false)
-                if (savedAnswer === lastAnswer) return // already stored
-                await onSave!({ action: highlight.action.label, text: lastAnswer, at: new Date().toISOString() })
-                // A regenerated answer replaces the one this panel opened with (appended last, so the old index is still valid).
-                if (reuseIndex.current >= 0 && onRemoveSaved) { await onRemoveSaved(reuseIndex.current).catch(() => {}); reuseIndex.current = -1 }
-                setSavedAnswer(lastAnswer)
-              } catch { setSaveError(true) }
-            }}>
+            onClick={() => void store(lastAnswer, false)}>
             {isSaved ? '已保存 ✓' : saveError ? '重试保存' : '保存'}
           </button>
         )}

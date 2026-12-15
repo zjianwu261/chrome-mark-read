@@ -1,7 +1,7 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
-import { N as NOTE_MAX, e as editHighlights, p as pushExplain, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, a as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, b as ResizeHandle, c as NOTES_WIDTH, d as savePrefs, L as LOCAL_HL_PREFIX, f as listPages } from "./readerPrefs-iS8k7zox.js";
+import { N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, a as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, b as ResizeHandle, c as NOTES_WIDTH, f as savePrefs, L as LOCAL_HL_PREFIX, g as listPages } from "./readerPrefs-w1PcWsiF.js";
 import { M as Markdown, g as getArticle, p as putArticle, a as MARKDOWN_CSS, S as SAVED_PAGES_KEY } from "./markdownCss-DpfKa_Aj.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-8liNV_gw.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-B9Wttohd.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-CiWLKbAX.js";
 const SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA"]);
 const squash = (s) => s.replace(/\s+/g, "");
@@ -286,11 +286,14 @@ function webHighlights() {
         const target = existing && saved[existing] || (saved[newId] ?? (saved[newId] = mark));
         target.explain = pushExplain(target.explain, entry);
       }),
-      removeExplain: (index) => edit((saved) => {
-        var _a2, _b2;
-        const target = existing ? saved[existing] : void 0;
-        (_a2 = target == null ? void 0 : target.explain) == null ? void 0 : _a2.splice(index, 1);
-        if (target && !((_b2 = target.explain) == null ? void 0 : _b2.length)) delete target.explain;
+      removeExplain: (match) => edit((saved) => {
+        const id = existing || newId;
+        const target = saved[id];
+        if (!target) return;
+        const left = dropExplain(target.explain, match);
+        if (left) target.explain = left;
+        else delete target.explain;
+        if (!existing && !target.note && !target.explain) delete saved[id];
       })
     };
   };
@@ -1047,11 +1050,14 @@ function Reader() {
       const t = targetOf(saved);
       t.explain = pushExplain(t.explain, entry);
     });
-    const removeExplain = (index) => writeMarks((saved) => {
-      var _a2, _b;
-      const target = existingId ? saved[existingId] : void 0;
-      (_a2 = target == null ? void 0 : target.explain) == null ? void 0 : _a2.splice(index, 1);
-      if (target && !((_b = target.explain) == null ? void 0 : _b.length)) delete target.explain;
+    const removeExplain = (match) => writeMarks((saved) => {
+      const id = existingId ?? newMark().id;
+      const target = saved[id];
+      if (!target) return;
+      const left = dropExplain(target.explain, match);
+      if (left) target.explain = left;
+      else delete target.explain;
+      if (!existingId && !target.note && !target.explain) delete saved[id];
     });
     const known = marksRef.current.find((m) => m.id === existingId);
     if (inside.length) {

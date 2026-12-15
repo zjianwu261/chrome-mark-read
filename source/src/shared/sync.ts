@@ -31,6 +31,16 @@ export function pushExplain(list: ExplainEntry[] | undefined, entry: ExplainEntr
   if (!out.some((e) => e.action === entry.action && e.text.trim() === entry.text.trim())) out.push(entry)
   return out
 }
+/** Which saved explanation to drop: its index, or the entry itself (matched by button + text). */
+export type ExplainMatch = number | { action: string; text: string }
+/** Removes one saved explanation in place; returns the list, or undefined when it ends up empty. */
+export function dropExplain(list: ExplainEntry[] | undefined, match: ExplainMatch): ExplainEntry[] | undefined {
+  if (!list) return undefined
+  const i = typeof match === 'number' ? match
+    : list.findIndex((e) => e.action === match.action && e.text.trim() === match.text.trim())
+  if (i >= 0) list.splice(i, 1)
+  return list.length ? list : undefined
+}
 export const NOTE_MAX = 1000
 /** Stay under chrome.storage.sync's 8 KB per-item limit. */
 const SYNC_ITEM_BUDGET = 7500

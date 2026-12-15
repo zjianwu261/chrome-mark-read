@@ -6,7 +6,7 @@ import { DEFAULT_ACTIONS, defaultActions } from '../../prompts'
 import { Toolbar } from './Toolbar'
 import { InlineExplanation } from './InlineExplanation'
 import { NoteEditor } from './NoteEditor'
-import type { ExplainEntry } from '../../shared/sync'
+import type { ExplainEntry, ExplainMatch } from '../../shared/sync'
 import { webHighlights } from '../webHighlights'
 import { removeExtensionListener } from '../extensionContext'
 
@@ -24,7 +24,7 @@ export interface HighlightAction {
   /** Saved explanations on the mark, and ways to add (highlighting first if needed) / remove one. */
   explains?: ExplainEntry[]
   addExplain?: (entry: ExplainEntry) => Promise<void>
-  removeExplain?: (index: number) => Promise<void>
+  removeExplain?: (match: ExplainMatch) => Promise<void>
   /** Set on a highlight found under a click: its full range, so the toolbar can attach to it. */
   range?: Range
 }

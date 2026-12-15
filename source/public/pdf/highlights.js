@@ -158,10 +158,15 @@ export async function enableHighlights(pdf, eventBus, filename, viewer) {
         // Same answer for the same button already saved (double-click / re-save): keep one.
         if (!t.explain.some((e) => e.action === entry.action && String(e.text).trim() === String(entry.text).trim())) t.explain.push(entry)
       }),
-      removeExplain: (index) => edit((saved) => {
+      removeExplain: (match) => edit((saved) => {
         const t = saved[id]
-        t?.explain?.splice(index, 1)
-        if (t && !t.explain?.length) delete t.explain
+        if (!t?.explain) return
+        const i = typeof match === 'number' ? match
+          : t.explain.findIndex((e) => e.action === match.action && String(e.text).trim() === String(match.text).trim())
+        if (i >= 0) t.explain.splice(i, 1)
+        if (!t.explain.length) delete t.explain
+        // A highlight that only existed to hold this answer goes away with it.
+        if (!existingId && !t.note && !t.explain) delete saved[id]
       }),
     }
   }

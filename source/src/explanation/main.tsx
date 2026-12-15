@@ -27,6 +27,7 @@ async function openExplanation() {
     `}</style>
     <InlineExplanation highlight={{ id: 0, range: document.createRange(), text, context: '', action: { ...action, mode: 'run', kind: undefined } }}
       onClose={() => window.close()}
+      autoSave={false}
       source={{ url: '', title: '' }}
       onSave={async (entry) => {
         // No page here to highlight: the answer goes to the lookup history (even when auto-save is off).

@@ -1,5 +1,5 @@
 import { c as clientExports, j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
-import { S as SHADOW_CSS, I as InlineExplanation } from "./styles-8liNV_gw.js";
+import { S as SHADOW_CSS, I as InlineExplanation } from "./styles-B9Wttohd.js";
 import { g as getSettings, D as DEFAULT_ACTIONS } from "./storage-CiWLKbAX.js";
 import { r as recordHistory } from "./markdownCss-DpfKa_Aj.js";
 const root = clientExports.createRoot(document.getElementById("root"));
@@ -25,6 +25,7 @@ async function openExplanation() {
       {
         highlight: { id: 0, range: document.createRange(), text, context: "", action: { ...action, mode: "run", kind: void 0 } },
         onClose: () => window.close(),
+        autoSave: false,
         source: { url: "", title: "" },
         onSave: async (entry) => {
           recordHistory({ kind: "ai", action: entry.action, text, answer: entry.text, url: "", title: "" }, true);

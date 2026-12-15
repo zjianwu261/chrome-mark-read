@@ -5,7 +5,7 @@ import type {
   ExtractArticleRequest, ExtractArticleResponse, HighlightTextRequest, HighlightTextResponse,
 } from '../shared/messages'
 import { findTextRange, squash } from '../shared/findText'
-import { LOCAL_HL_PREFIX, NOTE_MAX, editHighlights, pushExplain, type ExplainEntry, type HighlightRecord } from '../shared/sync'
+import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainMatch, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 import { getArticle } from '../shared/idb'
 import { SHADOW_CSS } from '../content/styles'
 import { Root, type HighlightAction } from '../content/ui/Root'
@@ -389,10 +389,15 @@ export function Reader() {
       else delete target.note
     })
     const addExplain = (entry: ExplainEntry) => writeMarks((saved) => { const t = targetOf(saved); t.explain = pushExplain(t.explain, entry) })
-    const removeExplain = (index: number) => writeMarks((saved) => {
-      const target = existingId ? saved[existingId] : undefined
-      target?.explain?.splice(index, 1)
-      if (target && !target.explain?.length) delete target.explain
+    const removeExplain = (match: ExplainMatch) => writeMarks((saved) => {
+      const id = existingId ?? newMark().id
+      const target = saved[id]
+      if (!target) return
+      const left = dropExplain(target.explain, match)
+      if (left) target.explain = left
+      else delete target.explain
+      // A highlight that only existed to hold this answer goes away with it.
+      if (!existingId && !target.note && !target.explain) delete saved[id]
     })
     const known = marksRef.current.find((m) => m.id === existingId)
     if (inside.length) {

@@ -110,10 +110,15 @@ export function webHighlights() {
         const target = (existing && saved[existing]) || (saved[newId] ??= mark)
         target.explain = pushExplain(target.explain, entry)
       }),
-      removeExplain: (index: number) => edit((saved) => {
-        const target = existing ? saved[existing] : undefined
-        target?.explain?.splice(index, 1)
-        if (target && !target.explain?.length) delete target.explain
+      removeExplain: (match: ExplainMatch) => edit((saved) => {
+        const id = existing || newId
+        const target = saved[id]
+        if (!target) return
+        const left = dropExplain(target.explain, match)
+        if (left) target.explain = left
+        else delete target.explain
+        // A highlight that only existed to hold this answer goes away with it.
+        if (!existing && !target.note && !target.explain) delete saved[id]
       }),
     }
   }
@@ -156,7 +161,7 @@ export function webHighlights() {
   }
 }
 import { isContextInvalidated, removeExtensionListener } from './extensionContext'
-import { editHighlights, type HighlightRecord, pushExplain } from '../shared/sync'
+import { dropExplain, editHighlights, type ExplainMatch, type HighlightRecord, pushExplain } from '../shared/sync'
 import { rangeAtPoint } from '../shared/caret'
 import { findTextRange } from '../shared/findText'
 import type { HighlightTextRequest, HighlightTextResponse } from '../shared/messages'

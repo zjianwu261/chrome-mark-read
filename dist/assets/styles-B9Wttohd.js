@@ -63,13 +63,45 @@ function computePosition(range) {
     return { left: 32, top: window.scrollY + 120 };
   }
 }
-function InlineExplanation({ highlight, checkContext, onClose, onSave, source, saved, onRemoveSaved }) {
+function InlineExplanation({ highlight, checkContext, onClose, onSave, source, saved, onRemoveSaved, autoSave = true }) {
   const sourceRef = reactExports.useRef(source);
   sourceRef.current = source;
   const [savedAnswer, setSavedAnswer] = reactExports.useState();
-  const reuseIndex = reactExports.useRef(-1);
+  const savedRef = reactExports.useRef();
   const [reused, setReused] = reactExports.useState(false);
   const [saveError, setSaveError] = reactExports.useState(false);
+  const entryFor = (text) => ({ action: highlight.action.label, text, at: (/* @__PURE__ */ new Date()).toISOString() });
+  const store = async (answer, replace) => {
+    if (!onSave || !answer || savedRef.current === answer) return;
+    const old = savedRef.current;
+    try {
+      setSaveError(false);
+      await onSave(entryFor(answer));
+      if (replace && old && onRemoveSaved) await onRemoveSaved({ action: highlight.action.label, text: old }).catch(() => {
+      });
+      savedRef.current = answer;
+      setSavedAnswer(answer);
+    } catch {
+      setSaveError(true);
+    }
+  };
+  const autoStoreRef = reactExports.useRef((_answer) => {
+  });
+  autoStoreRef.current = (answer) => {
+    if (autoSave) void store(answer, true);
+  };
+  const clearSaved = async () => {
+    const text = savedRef.current;
+    if (!text || !onRemoveSaved) return;
+    try {
+      await onRemoveSaved({ action: highlight.action.label, text });
+      savedRef.current = void 0;
+      setSavedAnswer(void 0);
+      setSaveError(false);
+    } catch {
+      setSaveError(true);
+    }
+  };
   const [messages, setMessages] = reactExports.useState(
     () => buildInitialMessages(highlight.action, highlight.text, highlight.context)
   );
@@ -147,6 +179,7 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source, s
             text: initial ? highlight.text : (question == null ? void 0 : question.content) ?? highlight.text,
             context: initial ? highlight.context : highlight.text
           });
+          if (initial) autoStoreRef.current(full);
           scrollToBottom();
         },
         onError: (message) => {
@@ -180,6 +213,7 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source, s
       setMessages([{ role: "assistant", content: result.text }]);
       const src = sourceRef.current ?? { url: location.href, title: document.title };
       recordHistory({ kind: "dict", action: highlight.action.label, text, answer: result.text, url: src.url, title: src.title, context: highlight.context });
+      autoStoreRef.current(result.text);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -197,7 +231,7 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source, s
     firedRef.current = true;
     const idx = highlight.action.mode === "run" && saved ? saved.map((e) => e.action).lastIndexOf(highlight.action.label) : -1;
     if (idx >= 0 && saved[idx].text) {
-      reuseIndex.current = idx;
+      savedRef.current = saved[idx].text;
       const init2 = buildInitialMessages(highlight.action, highlight.text, highlight.context);
       setMessages([...init2, { role: "assistant", content: saved[idx].text }]);
       setSavedAnswer(saved[idx].text);
@@ -319,27 +353,21 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source, s
             "MarkRead · ",
             actionLabel
           ] }),
-          canSave && /* @__PURE__ */ jsxRuntimeExports.jsx(
+          canSave && isSaved && onRemoveSaved ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
+            {
+              className: "ie-save",
+              onClick: () => void clearSaved(),
+              title: "已自动保存到这处高亮。点这里清除保存的结果（高亮若只是为它创建的，也一起去掉）",
+              children: saveError ? "重试清除" : "已保存 · 清除"
+            }
+          ) : canSave && /* @__PURE__ */ jsxRuntimeExports.jsx(
             "button",
             {
               className: "ie-save",
               disabled: isSaved,
               title: saveError ? "保存失败，请重试" : "保存这条解释（同时高亮选中文字）",
-              onClick: async () => {
-                try {
-                  setSaveError(false);
-                  if (savedAnswer === lastAnswer) return;
-                  await onSave({ action: highlight.action.label, text: lastAnswer, at: (/* @__PURE__ */ new Date()).toISOString() });
-                  if (reuseIndex.current >= 0 && onRemoveSaved) {
-                    await onRemoveSaved(reuseIndex.current).catch(() => {
-                    });
-                    reuseIndex.current = -1;
-                  }
-                  setSavedAnswer(lastAnswer);
-                } catch {
-                  setSaveError(true);
-                }
-              },
+              onClick: () => void store(lastAnswer, false),
               children: isSaved ? "已保存 ✓" : saveError ? "重试保存" : "保存"
             }
           ),

@@ -7,6 +7,12 @@ function pushExplain(list, entry) {
   if (!out.some((e) => e.action === entry.action && e.text.trim() === entry.text.trim())) out.push(entry);
   return out;
 }
+function dropExplain(list, match) {
+  if (!list) return void 0;
+  const i = typeof match === "number" ? match : list.findIndex((e) => e.action === match.action && e.text.trim() === match.text.trim());
+  if (i >= 0) list.splice(i, 1);
+  return list.length ? list : void 0;
+}
 const NOTE_MAX = 1e3;
 const TOMBSTONES_KEY = "hl-tombstones";
 function editHighlights(url, change) {
@@ -248,20 +254,21 @@ export {
   posKey as a,
   ResizeHandle as b,
   NOTES_WIDTH as c,
-  savePrefs as d,
+  dropExplain as d,
   editHighlights as e,
-  listPages as f,
-  deleteFolder as g,
-  createFolder as h,
-  migratePages as i,
-  getFolders as j,
-  READ_POS_PREFIX as k,
+  savePrefs as f,
+  listPages as g,
+  deleteFolder as h,
+  createFolder as i,
+  migratePages as j,
+  getFolders as k,
   loadPrefs as l,
   moveToFolder as m,
   normalizeUrl as n,
   onPrefsChanged as o,
   pushExplain as p,
-  editPages as q,
+  READ_POS_PREFIX as q,
   renameFolder as r,
-  setArchived as s
+  setArchived as s,
+  editPages as t
 };
