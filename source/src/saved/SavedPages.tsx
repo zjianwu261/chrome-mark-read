@@ -11,8 +11,8 @@ import { ReaderControls } from './ReaderControls'
 import { ReadingListImport } from './ReadingListImport'
 import { useImportJobs } from './useImportJobs'
 import { READ_DONE, READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
-import { ALL, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
-import { getFolders, moveToFolder } from '../shared/folders'
+import { ALL, ARCHIVE, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
+import { getFolders, moveToFolder, setArchived } from '../shared/folders'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { LOCAL_HL_PREFIX, editHighlights, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 
@@ -191,17 +191,19 @@ export function SavedPages() {
   // Folders: the synced list first, then any that only appear on records (arrived from another device).
   const folders = [...new Set([...folderList, ...(pages ?? []).map((p) => p.folder).filter((f): f is string => !!f)])]
   const folderCounts: Record<string, number> = {}
-  for (const p of pages ?? []) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1
+  const live = (pages ?? []).filter((p) => !p.archived)
+  const archivedCount = (pages?.length ?? 0) - live.length
+  for (const p of live) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1
   const folder = layout.folder ?? ALL
-  const activeFolder = folder === ALL || folder === UNFILED || folders.includes(folder) ? folder : ALL
+  const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folders.includes(folder) ? folder : ALL
   const shown = (pages ?? []).filter((p) =>
-    (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder)
+    (activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder))
     && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? '').toLowerCase().includes(q))))
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
   const shownHighlights = highlights.filter((h) =>
     !q || (h.url ?? '').toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? '', m.note ?? ''].some((t) => t.toLowerCase().includes(q))))
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
-  const first = pages?.[0]
+  const first = live[0]
   const pendingCount = (pages ?? []).filter((p) => p.pending).length
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : undefined)
   const tabClass = (on: boolean) =>
@@ -224,7 +226,7 @@ export function SavedPages() {
               <h1 className="text-[15px] font-semibold leading-tight">稍后阅读</h1>
               <p className="truncate text-[11px] text-gray-500" data-drive-status
                 title={[`Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, drive.lastError ?? ''].filter(Boolean).join('\n')}>
-                共 {pages?.length ?? 0} 篇 · {formatSize(totalSize)} · Drive：{drive.status}{drive.lastSync ? ` · ${formatDate(drive.lastSync)}` : ''}
+                共 {live.length} 篇{archivedCount ? `（归档 ${archivedCount}）` : ''} · {formatSize(totalSize)} · Drive：{drive.status}{drive.lastSync ? ` · ${formatDate(drive.lastSync)}` : ''}
               </p>
             </div>
             <button onClick={() => saveLayout({ leftHidden: true })} title="隐藏左栏" aria-label="隐藏左栏"
@@ -236,7 +238,7 @@ export function SavedPages() {
             className="mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[13px] outline-none focus:border-[#2563EB]" />
 
           <div className="flex gap-1 rounded-xl bg-gray-200/70 p-1">
-            <button className={tabClass(tab === 'pages')} onClick={() => setTab('pages')}>正文 {pages?.length ?? 0}</button>
+            <button className={tabClass(tab === 'pages')} onClick={() => setTab('pages')}>正文 {live.length}</button>
             <button className={tabClass(tab === 'highlights')} onClick={() => setTab('highlights')}>高亮 {highlights.length}</button>
             <button className={tabClass(tab === 'history')} onClick={() => setTab('history')}>查询记录</button>
           </div>
@@ -337,14 +339,14 @@ export function SavedPages() {
             )
           })()}
           {pages !== null && pages.length > 0 && (
-            <FolderBar folders={folders} counts={folderCounts} total={pages.length} selected={activeFolder}
+            <FolderBar folders={folders} counts={folderCounts} total={live.length} archivedCount={archivedCount} selected={activeFolder}
               onSelect={(f) => saveLayout({ folder: f })} />
           )}
           {pages === null ? (
             <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>
           ) : shown.length === 0 ? (
             <div className="py-16 text-center text-[13px] leading-relaxed text-gray-400">
-              {q ? '没有匹配的结果' : activeFolder !== ALL ? '这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
+              {q ? '没有匹配的结果' : activeFolder === ARCHIVE ? '没有归档的文章。' : activeFolder !== ALL ? '这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
             </div>
           ) : (
             <ul className="space-y-1.5">
@@ -382,6 +384,8 @@ export function SavedPages() {
                       {p.driveFileId && (
                         <a href={`https://drive.google.com/file/d/${p.driveFileId}/view`} target="_blank" rel="noreferrer" className={btn}>在 Drive 中打开</a>
                       )}
+                      <button onClick={() => void setArchived([p.id], !p.archived)} className={btn}
+                        title={p.archived ? '放回「全部」（保留原文件夹）' : '归档后不在「全部」和文件夹里显示，在「归档」里能找到'}>{p.archived ? '取消归档' : '归档'}</button>
                       <button onClick={() => void remove(p)} className={delBtn}>删除</button>
                     </div>
                   </li>

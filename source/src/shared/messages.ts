@@ -117,6 +117,8 @@ export interface SavedPageEntry {
   uploadError?: string
   /** 'pdf' = a local PDF file imported into 稍后阅读 (stored as a Blob, uploaded as .pdf). Absent = web article. */
   kind?: 'pdf'
+  /** Archived: hidden from 全部 / folders, listed under 归档. Shared between devices. */
+  archived?: boolean
   /** 稍后阅读 folder name; absent = 未分类. Shared between devices. */
   folder?: string
   deleted?: boolean

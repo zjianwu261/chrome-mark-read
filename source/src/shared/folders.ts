@@ -49,3 +49,10 @@ export async function deleteFolder(name: string) {
   await setFolders((await getFolders()).filter((f) => f !== name))
   await editPages((pages) => pages.map((p) => p.folder === name ? { ...p, folder: undefined, updatedAt: Date.now() } : p))
 }
+
+/** Archive / unarchive pages (they keep their folder). */
+export async function setArchived(ids: string[], archived: boolean) {
+  const set = new Set(ids)
+  await editPages((list) => list.map((p) => set.has(p.id) && !!p.archived !== archived
+    ? { ...p, archived: archived || undefined, updatedAt: Date.now() } : p))
+}

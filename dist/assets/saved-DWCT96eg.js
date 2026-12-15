@@ -369,10 +369,15 @@ async function deleteFolder(name) {
   await setFolders((await getFolders()).filter((f) => f !== name));
   await editPages((pages) => pages.map((p) => p.folder === name ? { ...p, folder: void 0, updatedAt: Date.now() } : p));
 }
+async function setArchived(ids, archived) {
+  const set = new Set(ids);
+  await editPages((list) => list.map((p) => set.has(p.id) && !!p.archived !== archived ? { ...p, archived: archived || void 0, updatedAt: Date.now() } : p));
+}
 const ALL = "*";
 const UNFILED = "";
+const ARCHIVE = "\0archive";
 const PAGE_DRAG_TYPE = "application/x-markread-page";
-function FolderBar({ folders, counts, total, selected, onSelect }) {
+function FolderBar({ folders, counts, total, archivedCount, selected, onSelect }) {
   const [creating, setCreating] = reactExports.useState(false);
   const [renaming, setRenaming] = reactExports.useState(false);
   const [draft, setDraft] = reactExports.useState("");
@@ -391,7 +396,7 @@ function FolderBar({ folders, counts, total, selected, onSelect }) {
       e.preventDefault();
       setDropOver(void 0);
       const id = e.dataTransfer.getData(PAGE_DRAG_TYPE);
-      if (id) void moveToFolder([id], target || void 0);
+      if (id) void (target === ARCHIVE ? setArchived([id], true) : moveToFolder([id], target || void 0));
     }
   };
   const submitCreate = async () => {
@@ -428,7 +433,7 @@ function FolderBar({ folders, counts, total, selected, onSelect }) {
       className: "w-28 rounded-full border border-[#2563EB] bg-white px-2.5 py-0.5 text-[12px] outline-none"
     }
   );
-  const isFolder = selected !== ALL && selected !== UNFILED;
+  const isFolder = selected !== ALL && selected !== UNFILED && selected !== ARCHIVE;
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-1.5", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: chip(selected === ALL, false), onClick: () => onSelect(ALL), children: [
@@ -471,6 +476,19 @@ function FolderBar({ folders, counts, total, selected, onSelect }) {
         },
         f
       )),
+      (archivedCount > 0 || selected === ARCHIVE) && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          className: chip(selected === ARCHIVE, dropOver === ARCHIVE),
+          onClick: () => onSelect(ARCHIVE),
+          ...dropProps(ARCHIVE),
+          title: "归档的文章不在「全部」和文件夹里显示（可把文章拖到这里归档）",
+          children: [
+            "归档 ",
+            archivedCount
+          ]
+        }
+      ),
       creating ? input(() => void submitCreate(), () => {
         setCreating(false);
         setDraft("");
@@ -659,14 +677,16 @@ function SavedPages() {
   const q = search.trim().toLowerCase();
   const folders = [.../* @__PURE__ */ new Set([...folderList, ...(pages ?? []).map((p) => p.folder).filter((f) => !!f)])];
   const folderCounts = {};
-  for (const p of pages ?? []) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1;
+  const live = (pages ?? []).filter((p) => !p.archived);
+  const archivedCount = ((pages == null ? void 0 : pages.length) ?? 0) - live.length;
+  for (const p of live) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1;
   const folder = layout.folder ?? ALL;
-  const activeFolder = folder === ALL || folder === UNFILED || folders.includes(folder) ? folder : ALL;
-  const shown = (pages ?? []).filter((p) => (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder) && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q))));
+  const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folders.includes(folder) ? folder : ALL;
+  const shown = (pages ?? []).filter((p) => (activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder)) && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q))));
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0);
   const shownHighlights = highlights.filter((h) => !q || (h.url ?? "").toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? "", m.note ?? ""].some((t) => t.toLowerCase().includes(q))));
   const syncPercent = Math.round(syncUsed / chrome.storage.sync.QUOTA_BYTES * 100);
-  const first = pages == null ? void 0 : pages[0];
+  const first = live[0];
   const pendingCount = (pages ?? []).filter((p) => p.pending).length;
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : void 0);
   const tabClass = (on) => `flex-1 rounded-lg px-2 py-1 text-[13px] ${on ? "bg-white font-medium shadow-sm" : "text-gray-500 hover:text-gray-800"}`;
@@ -699,8 +719,10 @@ function SavedPages() {
                 title: [`Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, drive.lastError ?? ""].filter(Boolean).join("\n"),
                 children: [
                   "共 ",
-                  (pages == null ? void 0 : pages.length) ?? 0,
-                  " 篇 · ",
+                  live.length,
+                  " 篇",
+                  archivedCount ? `（归档 ${archivedCount}）` : "",
+                  " · ",
                   formatSize(totalSize),
                   " · Drive：",
                   drive.status,
@@ -733,7 +755,7 @@ function SavedPages() {
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex gap-1 rounded-xl bg-gray-200/70 p-1", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tabClass(tab === "pages"), onClick: () => setTab("pages"), children: [
             "正文 ",
-            (pages == null ? void 0 : pages.length) ?? 0
+            live.length
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tabClass(tab === "highlights"), onClick: () => setTab("highlights"), children: [
             "高亮 ",
@@ -898,12 +920,13 @@ function SavedPages() {
               {
                 folders,
                 counts: folderCounts,
-                total: pages.length,
+                total: live.length,
+                archivedCount,
                 selected: activeFolder,
                 onSelect: (f) => saveLayout({ folder: f })
               }
             ),
-            pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : activeFolder !== ALL ? "这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: shown.map((p) => {
+            pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : activeFolder === ARCHIVE ? "没有归档的文章。" : activeFolder !== ALL ? "这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: shown.map((p) => {
               const onlyElsewhere = !localIds.has(p.id);
               const active = (current == null ? void 0 : current.key) === p.id;
               return /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -958,6 +981,15 @@ function SavedPages() {
                         }
                       ),
                       p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("a", { href: `https://drive.google.com/file/d/${p.driveFileId}/view`, target: "_blank", rel: "noreferrer", className: btn, children: "在 Drive 中打开" }),
+                      /* @__PURE__ */ jsxRuntimeExports.jsx(
+                        "button",
+                        {
+                          onClick: () => void setArchived([p.id], !p.archived),
+                          className: btn,
+                          title: p.archived ? "放回「全部」（保留原文件夹）" : "归档后不在「全部」和文件夹里显示，在「归档」里能找到",
+                          children: p.archived ? "取消归档" : "归档"
+                        }
+                      ),
                       /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => void remove(p), className: delBtn, children: "删除" })
                     ] })
                   ]
