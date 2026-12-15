@@ -3,7 +3,7 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
-import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-CiWLKbAX.js";
+import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-D1bavasH.js";
 const DEFAULT_DECK = "MarkRead";
 const DEFAULT_TAGS = "MarkRead";
 const DEFAULT_FRONT = "{{Content}}";

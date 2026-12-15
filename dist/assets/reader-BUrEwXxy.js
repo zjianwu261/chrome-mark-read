@@ -1,8 +1,8 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
 import { N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, a as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, b as ResizeHandle, c as NOTES_WIDTH, f as savePrefs, L as LOCAL_HL_PREFIX, g as listPages } from "./readerPrefs-w1PcWsiF.js";
 import { M as Markdown, g as getArticle, p as putArticle, a as MARKDOWN_CSS, S as SAVED_PAGES_KEY } from "./markdownCss-DpfKa_Aj.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-B9Wttohd.js";
-import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-CiWLKbAX.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-DUZK_COC.js";
+import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-D1bavasH.js";
 const SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA"]);
 const squash = (s) => s.replace(/\s+/g, "");
 function findTextRange(root, text, prefix = "") {

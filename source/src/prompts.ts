@@ -43,7 +43,7 @@ export function renderPrompt(template: string, text: string, context?: string): 
  * Bump this whenever the built-in prompts below change. Actions the user has
  * never edited are refreshed to the new wording; edited ones are left alone.
  */
-export const PROMPTS_VERSION = 6
+export const PROMPTS_VERSION = 7
 
 /** Rule shared by every built-in prompt: answer, don't announce. */
 const NO_PREAMBLE = `直接给出结果，不要复述我选中的内容，不要"下面我来…""这段话的意思是…"之类的开场白和收尾话。`
@@ -67,7 +67,8 @@ export const DEFAULT_ACTIONS: PromptAction[] = [
 2. 简单易懂，必要时举例说明
 3. 补充有用的背景知识
 4. 先说明它在原文中指什么或起什么作用
-5. 如果选中的只是一个单词或短语，请务必简短（几行以内），给出它在这里的含义，必要时补充读音或简短例句。不要展开词源、语义演变或长篇背景。`,
+5. 如果选中的只是一个单词或短语，请保持简短：先给出它在这里的含义，必要时补充读音或简短例句。
+6. 如果选中的是单个单词（尤其是英文等外语单词），最后加一段「词源」：用两三句话说明它的来源（如拉丁语 / 希腊语 / 古英语）、词根词缀拆解及各部分含义，以及这些如何引出它现在的意思；能帮助记忆的同根词举一两个。不清楚的不要编造。短语或句子不需要这一段。`,
   },
   {
     id: 'dictionary',
