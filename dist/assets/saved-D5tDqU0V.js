@@ -3,7 +3,7 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, s as savePrefs, n as normalizeUrl, c as editPages, a as ResizeHandle, R as READ_DONE, m as migratePages, d as listPages, f as READ_POS_PREFIX, e as editHighlights, L as LOCAL_HL_PREFIX } from "./readerPrefs-BIY5WGHS.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, c as savePrefs, n as normalizeUrl, s as setArchived, m as moveToFolder, F as FOLDER_MAX, f as deleteFolder, r as renameFolder, g as createFolder, a as ResizeHandle, R as READ_DONE, h as migratePages, d as listPages, i as getFolders, j as READ_POS_PREFIX, e as editHighlights, k as editPages, L as LOCAL_HL_PREFIX } from "./readerPrefs-bxmixfrj.js";
 import { a as MARKDOWN_CSS, b as softDeleteHistory, c as listHistory, H as HISTORY_REV_KEY, M as Markdown, g as getArticle, p as putArticle, d as deleteArticle, e as putHistory } from "./markdownCss-DpfKa_Aj.js";
 const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
 const dayOf = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
@@ -335,44 +335,6 @@ function ReadingListImport({ savedUrls, onClose }) {
     ] })
   ] }) });
 }
-const FOLDERS_KEY = "pageFolders";
-const FOLDER_MAX = 40;
-const cleanFolderName = (name) => name.replace(/\s+/g, " ").trim().slice(0, FOLDER_MAX);
-async function getFolders() {
-  const v = (await chrome.storage.sync.get(FOLDERS_KEY))[FOLDERS_KEY];
-  return Array.isArray(v) ? v.filter((x) => typeof x === "string" && !!x) : [];
-}
-async function setFolders(list) {
-  await chrome.storage.sync.set({ [FOLDERS_KEY]: [...new Set(list)] });
-}
-async function createFolder(name) {
-  const n = cleanFolderName(name);
-  if (!n) return;
-  const list = await getFolders();
-  if (!list.includes(n)) await setFolders([...list, n]);
-  return n;
-}
-async function moveToFolder(ids, folder) {
-  const set = new Set(ids);
-  if (folder) await createFolder(folder);
-  await editPages((list) => list.map((p) => set.has(p.id) && (p.folder || void 0) !== folder ? { ...p, folder, updatedAt: Date.now() } : p));
-}
-async function renameFolder(from, to) {
-  const n = cleanFolderName(to);
-  if (!n || n === from) return;
-  const list = await getFolders();
-  await setFolders(list.includes(n) ? list.filter((f) => f !== from) : list.map((f) => f === from ? n : f));
-  await editPages((pages) => pages.map((p) => p.folder === from ? { ...p, folder: n, updatedAt: Date.now() } : p));
-  return n;
-}
-async function deleteFolder(name) {
-  await setFolders((await getFolders()).filter((f) => f !== name));
-  await editPages((pages) => pages.map((p) => p.folder === name ? { ...p, folder: void 0, updatedAt: Date.now() } : p));
-}
-async function setArchived(ids, archived) {
-  const set = new Set(ids);
-  await editPages((list) => list.map((p) => set.has(p.id) && !!p.archived !== archived ? { ...p, archived: archived || void 0, updatedAt: Date.now() } : p));
-}
 const ALL = "*";
 const UNFILED = "";
 const ARCHIVE = "\0archive";
@@ -476,7 +438,7 @@ function FolderBar({ folders, counts, total, archivedCount, selected, onSelect }
         },
         f
       )),
-      (archivedCount > 0 || selected === ARCHIVE) && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
         "button",
         {
           className: chip(selected === ARCHIVE, dropOver === ARCHIVE),
@@ -484,7 +446,7 @@ function FolderBar({ folders, counts, total, archivedCount, selected, onSelect }
           ...dropProps(ARCHIVE),
           title: "归档的文章不在「全部」和文件夹里显示（可把文章拖到这里归档）",
           children: [
-            "归档 ",
+            "🗄 归档 ",
             archivedCount
           ]
         }

@@ -1,6 +1,6 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
-import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, a as ResizeHandle, b as NOTES_WIDTH, s as savePrefs, L as LOCAL_HL_PREFIX } from "./readerPrefs-BIY5WGHS.js";
-import { M as Markdown, g as getArticle, p as putArticle, a as MARKDOWN_CSS } from "./markdownCss-DpfKa_Aj.js";
+import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, a as ResizeHandle, b as NOTES_WIDTH, c as savePrefs, L as LOCAL_HL_PREFIX, d as listPages } from "./readerPrefs-bxmixfrj.js";
+import { M as Markdown, g as getArticle, p as putArticle, a as MARKDOWN_CSS, S as SAVED_PAGES_KEY } from "./markdownCss-DpfKa_Aj.js";
 import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-C4Z9GsSt.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-CiWLKbAX.js";
 const SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA"]);
@@ -874,6 +874,21 @@ function Reader() {
     return () => chrome.storage.onChanged.removeListener(listener);
   }, [pageUrl]);
   const html = view.kind === "ready" ? view.html : "";
+  const archiveId = savedId || PARAM_SAVED || "";
+  const [archived, setArchivedState] = reactExports.useState();
+  reactExports.useEffect(() => {
+    if (!archiveId) return setArchivedState(void 0);
+    const look = () => void listPages().then((l) => {
+      var _a;
+      return setArchivedState(!!((_a = l.find((p) => p.id === archiveId)) == null ? void 0 : _a.archived));
+    });
+    look();
+    const listener = (c, area) => {
+      if (area === "local" && c[SAVED_PAGES_KEY]) look();
+    };
+    chrome.storage.onChanged.addListener(listener);
+    return () => chrome.storage.onChanged.removeListener(listener);
+  }, [archiveId]);
   const readKey = view.kind === "ready" ? posKey(savedId || PARAM_SAVED || void 0, view.url) : "";
   const [resumed, setResumed] = reactExports.useState();
   reactExports.useEffect(() => {
@@ -1287,6 +1302,15 @@ function Reader() {
               (savedId || TAB_MODE) && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "muted mb-3 flex flex-wrap items-center gap-2 text-[.78em]", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded px-1.5 py-0.5", style: { background: "var(--panel)" }, children: view.remote ? "已从原网页提取 · 已缓存" : `已保存${view.savedAt ? ` · ${formatDay(view.savedAt)}` : ""}` }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-0.5", onClick: () => void chrome.tabs.create({ url: view.url }), children: "打开原网页" }),
+                archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    className: "chip rounded-md px-2 py-0.5",
+                    onClick: () => void setArchived([archiveId], !archived),
+                    title: archived ? "放回稍后阅读的「全部」" : "读完了？归档后不再出现在「全部」里，可在「归档」里找到",
+                    children: archived ? "取消归档" : "🗄 归档"
+                  }
+                ),
                 showBack && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-0.5", onClick: backToLive, children: "返回当前网页" })
               ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: view.title }),

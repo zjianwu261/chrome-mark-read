@@ -83,10 +83,8 @@ export function FolderBar({ folders, counts, total, archivedCount, selected, onS
                 {f} {counts[f] ?? 0}
               </button>
         ))}
-        {(archivedCount > 0 || selected === ARCHIVE) && (
-          <button className={chip(selected === ARCHIVE, dropOver === ARCHIVE)} onClick={() => onSelect(ARCHIVE)} {...dropProps(ARCHIVE)}
-            title="归档的文章不在「全部」和文件夹里显示（可把文章拖到这里归档）">归档 {archivedCount}</button>
-        )}
+        <button className={chip(selected === ARCHIVE, dropOver === ARCHIVE)} onClick={() => onSelect(ARCHIVE)} {...dropProps(ARCHIVE)}
+          title="归档的文章不在「全部」和文件夹里显示（可把文章拖到这里归档）">🗄 归档 {archivedCount}</button>
         {creating
           ? input(() => void submitCreate(), () => { setCreating(false); setDraft('') }, '文件夹名称')
           : <button className="rounded-full border border-dashed border-gray-300 px-2.5 py-0.5 text-[12px] text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB]"

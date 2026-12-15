@@ -14,6 +14,9 @@ import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { fetchRemoteArticle } from './remote'
 import { rangeAtPoint } from '../shared/caret'
 import { READ_DONE, posKey, type ReadPos } from '../shared/readPos'
+import { listPages } from '../shared/pages'
+import { setArchived } from '../shared/folders'
+import { SAVED_PAGES_KEY } from '../shared/messages'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { DEFAULT_PREFS, NOTES_WIDTH, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 
@@ -254,6 +257,18 @@ export function Reader() {
 
   // Paint the page's highlights onto the panel's copy of the text.
   const html = view.kind === 'ready' ? view.html : ''
+
+  // ---- Archive the saved article being read (稍后阅读) ----
+  const archiveId = savedId || PARAM_SAVED || ''
+  const [archived, setArchivedState] = useState<boolean>()
+  useEffect(() => {
+    if (!archiveId) return setArchivedState(undefined)
+    const look = () => void listPages().then((l) => setArchivedState(!!l.find((p) => p.id === archiveId)?.archived))
+    look()
+    const listener = (c: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === 'local' && c[SAVED_PAGES_KEY]) look() }
+    chrome.storage.onChanged.addListener(listener)
+    return () => chrome.storage.onChanged.removeListener(listener)
+  }, [archiveId])
 
   // ---- Reading position: remember how far this article was read, come back to it next time ----
   const readKey = view.kind === 'ready' ? posKey(savedId || PARAM_SAVED || undefined, view.url) : ''
@@ -587,6 +602,12 @@ export function Reader() {
                   {view.remote ? '已从原网页提取 · 已缓存' : `已保存${view.savedAt ? ` · ${formatDay(view.savedAt)}` : ''}`}
                 </span>
                 <button className="chip rounded-md px-2 py-0.5" onClick={() => void chrome.tabs.create({ url: view.url })}>打开原网页</button>
+                {archiveId && archived !== undefined && (
+                  <button className="chip rounded-md px-2 py-0.5" onClick={() => void setArchived([archiveId], !archived)}
+                    title={archived ? '放回稍后阅读的「全部」' : '读完了？归档后不再出现在「全部」里，可在「归档」里找到'}>
+                    {archived ? '取消归档' : '🗄 归档'}
+                  </button>
+                )}
                 {showBack && <button className="chip rounded-md px-2 py-0.5" onClick={backToLive}>返回当前网页</button>}
               </div>
             )}

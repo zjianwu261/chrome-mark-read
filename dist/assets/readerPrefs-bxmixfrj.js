@@ -1,4 +1,4 @@
-import { g as getArticle, S as SAVED_PAGES_KEY } from "./markdownCss-DpfKa_Aj.js";
+import { S as SAVED_PAGES_KEY, g as getArticle } from "./markdownCss-DpfKa_Aj.js";
 import { j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
 const LOCAL_HL_PREFIX = "web-highlights:";
 const SYNC_LINK_PREFIX = "sv:";
@@ -109,6 +109,44 @@ function normalizeUrl(raw) {
 const READ_POS_PREFIX = "readPos:";
 const posKey = (savedId, url) => savedId ? `${READ_POS_PREFIX}saved:${savedId}` : url ? `${READ_POS_PREFIX}url:${normalizeUrl(url)}` : "";
 const READ_DONE = 0.98;
+const FOLDERS_KEY = "pageFolders";
+const FOLDER_MAX = 40;
+const cleanFolderName = (name) => name.replace(/\s+/g, " ").trim().slice(0, FOLDER_MAX);
+async function getFolders() {
+  const v = (await chrome.storage.sync.get(FOLDERS_KEY))[FOLDERS_KEY];
+  return Array.isArray(v) ? v.filter((x) => typeof x === "string" && !!x) : [];
+}
+async function setFolders(list) {
+  await chrome.storage.sync.set({ [FOLDERS_KEY]: [...new Set(list)] });
+}
+async function createFolder(name) {
+  const n = cleanFolderName(name);
+  if (!n) return;
+  const list = await getFolders();
+  if (!list.includes(n)) await setFolders([...list, n]);
+  return n;
+}
+async function moveToFolder(ids, folder) {
+  const set = new Set(ids);
+  if (folder) await createFolder(folder);
+  await editPages((list) => list.map((p) => set.has(p.id) && (p.folder || void 0) !== folder ? { ...p, folder, updatedAt: Date.now() } : p));
+}
+async function renameFolder(from, to) {
+  const n = cleanFolderName(to);
+  if (!n || n === from) return;
+  const list = await getFolders();
+  await setFolders(list.includes(n) ? list.filter((f) => f !== from) : list.map((f) => f === from ? n : f));
+  await editPages((pages) => pages.map((p) => p.folder === from ? { ...p, folder: n, updatedAt: Date.now() } : p));
+  return n;
+}
+async function deleteFolder(name) {
+  await setFolders((await getFolders()).filter((f) => f !== name));
+  await editPages((pages) => pages.map((p) => p.folder === name ? { ...p, folder: void 0, updatedAt: Date.now() } : p));
+}
+async function setArchived(ids, archived) {
+  const set = new Set(ids);
+  await editPages((list) => list.map((p) => set.has(p.id) && !!p.archived !== archived ? { ...p, archived: archived || void 0, updatedAt: Date.now() } : p));
+}
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(v)));
 function ResizeHandle({ width, min, max, defaultWidth, edge, onChange, onCommit, style }) {
   const onPointerDown = (e) => {
@@ -195,6 +233,7 @@ function onPrefsChanged(cb) {
 }
 export {
   DEFAULT_PREFS as D,
+  FOLDER_MAX as F,
   LOCAL_HL_PREFIX as L,
   NOTE_MAX as N,
   READ_DONE as R,
@@ -203,14 +242,20 @@ export {
   WIDTHS as W,
   ResizeHandle as a,
   NOTES_WIDTH as b,
-  editPages as c,
+  savePrefs as c,
   listPages as d,
   editHighlights as e,
-  READ_POS_PREFIX as f,
+  deleteFolder as f,
+  createFolder as g,
+  migratePages as h,
+  getFolders as i,
+  READ_POS_PREFIX as j,
+  editPages as k,
   loadPrefs as l,
-  migratePages as m,
+  moveToFolder as m,
   normalizeUrl as n,
   onPrefsChanged as o,
   posKey as p,
-  savePrefs as s
+  renameFolder as r,
+  setArchived as s
 };
