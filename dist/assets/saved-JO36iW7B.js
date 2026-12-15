@@ -3,76 +3,8 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
-import { g as getArticle, S as SAVED_PAGES_KEY, a as MARKDOWN_CSS, b as softDeleteHistory, c as listHistory, H as HISTORY_REV_KEY, M as Markdown, p as putArticle, d as deleteArticle, e as putHistory } from "./markdownCss-DpfKa_Aj.js";
-import { g as getSyncedLinks, u as urlKey, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, s as savePrefs, R as ResizeHandle, e as editHighlights, L as LOCAL_HL_PREFIX } from "./readerPrefs-BTycLN2Y.js";
-const PAGES_REV_KEY = "pagesRev";
-async function listPages() {
-  const stored = (await chrome.storage.local.get(SAVED_PAGES_KEY))[SAVED_PAGES_KEY];
-  return Array.isArray(stored) ? stored.map(normalizePage).filter((p) => !!p) : [];
-}
-function normalizePage(p) {
-  if (!p || typeof p !== "object") return;
-  const r = p;
-  const url = typeof r.url === "string" ? r.url : "";
-  if (!r.id && !url) return;
-  return {
-    ...r,
-    id: typeof r.id === "string" && r.id ? r.id : "legacy:" + url,
-    url,
-    title: typeof r.title === "string" && r.title ? r.title : url || "未命名",
-    siteName: typeof r.siteName === "string" ? r.siteName : "",
-    savedAt: typeof r.savedAt === "string" ? r.savedAt : "",
-    size: Number(r.size) || 0
-  };
-}
-function editPages(change) {
-  const run = async () => {
-    const list = await listPages();
-    const next = change(list) ?? list;
-    await chrome.storage.local.set({ [SAVED_PAGES_KEY]: next, [PAGES_REV_KEY]: Date.now() });
-  };
-  return navigator.locks ? navigator.locks.request("instaexplain-pages", run) : run();
-}
-async function migratePages() {
-  const flags = await chrome.storage.local.get("svMigrated");
-  const links = flags.svMigrated ? [] : await getSyncedLinks().catch(() => []);
-  const legacyIds = /* @__PURE__ */ new Set();
-  for (const p of await listPages()) if (p.location || p.filename || p.updatedAt == null) legacyIds.add(p.id);
-  const hasArticle = /* @__PURE__ */ new Map();
-  for (const id of legacyIds) hasArticle.set(id, !!await getArticle(id).catch(() => void 0));
-  const stubIds = await Promise.all(links.map(async (l) => "sv:" + await urlKey(l.u)));
-  if (!legacyIds.size && !links.length && flags.svMigrated) return;
-  await editPages((list) => {
-    const out = list.map((p) => {
-      if (!legacyIds.has(p.id)) return p;
-      const { location: location2, downloadId, dirFile, filename, ...rest } = p;
-      return hasArticle.get(p.id) ? { ...rest, pending: true, updatedAt: Date.now() } : { ...rest, updatedAt: Date.parse(p.savedAt) || Date.now() };
-    });
-    links.forEach((l, i) => {
-      if (out.some((p) => p.url === l.u)) return;
-      out.push({ id: stubIds[i], title: l.t, url: l.u, siteName: "", savedAt: l.at, size: 0, updatedAt: Date.parse(l.at) || Date.now() });
-    });
-    return out;
-  });
-  await chrome.storage.local.set({ svMigrated: true });
-}
-const TRACKING = /^(utm_\w+|ref|ref_src|ref_url|fbclid|gclid|mc_cid|mc_eid|si|spm|share_source|share_medium|from|igshid)$/i;
-function normalizeUrl(raw) {
-  try {
-    const u = new URL(raw);
-    u.hash = "";
-    let host2 = u.hostname.toLowerCase().replace(/^(www|mobile|m)\./, "");
-    if (host2 === "twitter.com") host2 = "x.com";
-    const isX = host2 === "x.com";
-    const params = [...u.searchParams].filter(([k]) => !TRACKING.test(k) && !(isX && /^(s|t)$/.test(k)));
-    params.sort(([a], [b]) => a.localeCompare(b));
-    const q = new URLSearchParams(params).toString();
-    const path = u.pathname.replace(/\/+$/, "") || "/";
-    return `${u.protocol}//${host2}${u.port ? ":" + u.port : ""}${path}${q ? "?" + q : ""}`;
-  } catch {
-    return raw.split("#")[0].trim();
-  }
-}
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, s as savePrefs, n as normalizeUrl, c as editPages, a as ResizeHandle, R as READ_DONE, m as migratePages, d as listPages, f as READ_POS_PREFIX, e as editHighlights, L as LOCAL_HL_PREFIX } from "./readerPrefs-BIY5WGHS.js";
+import { a as MARKDOWN_CSS, b as softDeleteHistory, c as listHistory, H as HISTORY_REV_KEY, M as Markdown, g as getArticle, p as putArticle, d as deleteArticle, e as putHistory } from "./markdownCss-DpfKa_Aj.js";
 const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
 const dayOf = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
 const timeOf = (iso) => new Date(iso).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
@@ -604,6 +536,7 @@ function SavedPages() {
   const [highlights, setHighlights] = reactExports.useState([]);
   const [syncUsed, setSyncUsed] = reactExports.useState(0);
   const [folderList, setFolderList] = reactExports.useState([]);
+  const [progress, setProgress] = reactExports.useState({});
   const [sel, setSel] = reactExports.useState();
   const [importing, setImporting] = reactExports.useState(false);
   const importJobs = useImportJobs();
@@ -650,9 +583,21 @@ function SavedPages() {
         if (await getArticle(p.id).catch(() => void 0)) have.add(p.id);
       }));
       setLocalIds(have);
+      const all = await chrome.storage.local.get(null);
+      setProgress(Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith(READ_POS_PREFIX + "saved:")).map(([k, v]) => [k.slice((READ_POS_PREFIX + "saved:").length), Number(v == null ? void 0 : v.ratio) || 0])));
     };
     void load();
-    const listener = () => void load();
+    const listener = (changes, area) => {
+      var _a;
+      const keys = Object.keys(changes);
+      if (area === "local" && keys.length && keys.every((k) => k.startsWith(READ_POS_PREFIX) || k === "readerPrefs")) {
+        const upd = {};
+        for (const k of keys) if (k.startsWith(READ_POS_PREFIX + "saved:")) upd[k.slice((READ_POS_PREFIX + "saved:").length)] = Number((_a = changes[k].newValue) == null ? void 0 : _a.ratio) || 0;
+        if (Object.keys(upd).length) setProgress((p) => ({ ...p, ...upd }));
+        return;
+      }
+      void load();
+    };
     chrome.storage.onChanged.addListener(listener);
     return () => chrome.storage.onChanged.removeListener(listener);
   }, []);
@@ -967,8 +912,16 @@ function SavedPages() {
                     e.dataTransfer.setData(PAGE_DRAG_TYPE, p.id);
                     e.dataTransfer.effectAllowed = "move";
                   },
-                  className: `group cursor-pointer rounded-xl border bg-white px-3 py-2.5 ${active ? "border-[#2563EB] shadow-sm" : "border-gray-200 hover:border-gray-300"}`,
+                  className: `group relative cursor-pointer overflow-hidden rounded-xl border bg-white px-3 py-2.5 ${active ? "border-[#2563EB] shadow-sm" : "border-gray-200 hover:border-gray-300"}`,
                   children: [
+                    (progress[p.id] ?? 0) > 0.01 && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                      "div",
+                      {
+                        className: `absolute bottom-0 left-0 h-[3px] ${(progress[p.id] ?? 0) >= READ_DONE ? "bg-emerald-400" : "bg-[#2563EB]/60"}`,
+                        style: { width: `${Math.min(100, Math.round(progress[p.id] * 100))}%` },
+                        "aria-hidden": true
+                      }
+                    ),
                     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: `line-clamp-2 text-[13px] font-semibold leading-snug ${active ? "text-[#2563EB]" : ""}`, title: p.title, children: p.title }),
                     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500", children: [
                       p.kind === "pdf" && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-red-50 px-1 font-medium text-red-600", children: "PDF" }),
@@ -976,6 +929,11 @@ function SavedPages() {
                       p.siteName && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "max-w-[140px] truncate", children: p.siteName }),
                       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatDate(p.savedAt) }),
                       p.size > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatSize(p.size) }),
+                      (progress[p.id] ?? 0) >= READ_DONE ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-emerald-600", children: "已读完" }) : (progress[p.id] ?? 0) > 0.01 ? /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-[#2563EB]", children: [
+                        "读到 ",
+                        Math.round(progress[p.id] * 100),
+                        "%"
+                      ] }) : null,
                       p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-emerald-50 px-1 text-emerald-700", children: "已上传" }),
                       p.pending && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-amber-50 px-1 text-amber-700", title: drive.connected ? p.uploadError ? `上传失败，会自动重试：${p.uploadError}` : "等待下次同步上传" : "还没连接 Google Drive，正文只存在这台电脑上；连接后自动上传", children: "待上传" }),
                       onlyElsewhere && p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", children: "仅其他设备" }),

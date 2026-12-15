@@ -13,6 +13,7 @@ import { Markdown } from '../shared/Markdown'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { fetchRemoteArticle } from './remote'
 import { rangeAtPoint } from '../shared/caret'
+import { READ_DONE, posKey, type ReadPos } from '../shared/readPos'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { DEFAULT_PREFS, NOTES_WIDTH, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 
@@ -253,6 +254,59 @@ export function Reader() {
 
   // Paint the page's highlights onto the panel's copy of the text.
   const html = view.kind === 'ready' ? view.html : ''
+
+  // ---- Reading position: remember how far this article was read, come back to it next time ----
+  const readKey = view.kind === 'ready' ? posKey(savedId || PARAM_SAVED || undefined, view.url) : ''
+  const [resumed, setResumed] = useState<number>()
+  useEffect(() => {
+    setResumed(undefined)
+    if (!readKey || !html) return
+    let restoring = true
+    let userMoved = false
+    let timer: number | undefined
+    const maxScroll = () => document.documentElement.scrollHeight - window.innerHeight
+    const save = () => {
+      const max = maxScroll()
+      if (max <= 0) return
+      const ratio = Math.min(1, Math.max(0, window.scrollY / max))
+      void chrome.storage.local.set({ [readKey]: { ratio, at: Date.now() } satisfies ReadPos })
+    }
+    const onScroll = () => {
+      if (restoring) return
+      clearTimeout(timer)
+      timer = window.setTimeout(save, 400)
+    }
+    // Any real interaction ends the restore phase (programmatic scrolls must not be saved as reading).
+    const onUser = () => { userMoved = true; restoring = false }
+    const apply = (ratio: number) => window.scrollTo({ top: ratio * Math.max(0, maxScroll()) })
+    const timers: number[] = []
+    if (PARAM_HL) restoring = false // jumping to a highlight wins
+    else {
+      void chrome.storage.local.get(readKey).then((d) => {
+        const p = d[readKey] as ReadPos | undefined
+        if (p && p.ratio > 0.01 && p.ratio < READ_DONE) {
+          apply(p.ratio)
+          setResumed(p.ratio)
+          // Images load late and push the text down: re-apply while the user has not moved yet.
+          for (const ms of [400, 1200, 2500]) timers.push(window.setTimeout(() => { if (!userMoved) apply(p.ratio) }, ms))
+          timers.push(window.setTimeout(() => { restoring = false }, 2600))
+          timers.push(window.setTimeout(() => setResumed(undefined), 6000))
+        } else restoring = false
+      })
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('pagehide', save)
+    const userEvents = ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const
+    for (const ev of userEvents) window.addEventListener(ev, onUser, { passive: true })
+    return () => {
+      if (!restoring) save()
+      clearTimeout(timer)
+      timers.forEach(clearTimeout)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', save)
+      for (const ev of userEvents) window.removeEventListener(ev, onUser)
+    }
+  }, [readKey, html])
   useEffect(() => {
     if (typeof Highlight !== 'function' || !CSS.highlights) return
     const ink = new Highlight()
@@ -576,6 +630,14 @@ export function Reader() {
       )}
       </div>
 
+      {resumed !== undefined && (
+        <div className="bar fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border px-4 py-1.5 text-[12.5px] shadow-md" role="status">
+          <span>已回到上次读到的位置（{Math.round(resumed * 100)}%）</span>
+          <button className="underline" style={{ color: 'var(--link)' }}
+            onClick={() => { setResumed(undefined); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>从头读</button>
+          <button className="muted" aria-label="关闭" onClick={() => setResumed(undefined)}>✕</button>
+        </div>
+      )}
     </div>
   )
 }

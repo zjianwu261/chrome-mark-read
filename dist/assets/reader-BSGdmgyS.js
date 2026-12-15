@@ -1,5 +1,5 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
-import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, R as ResizeHandle, a as NOTES_WIDTH, s as savePrefs, L as LOCAL_HL_PREFIX } from "./readerPrefs-BTycLN2Y.js";
+import { N as NOTE_MAX, e as editHighlights, D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, a as ResizeHandle, b as NOTES_WIDTH, s as savePrefs, L as LOCAL_HL_PREFIX } from "./readerPrefs-BIY5WGHS.js";
 import { M as Markdown, g as getArticle, p as putArticle, a as MARKDOWN_CSS } from "./markdownCss-DpfKa_Aj.js";
 import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-C4Z9GsSt.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-CiWLKbAX.js";
@@ -874,6 +874,62 @@ function Reader() {
     return () => chrome.storage.onChanged.removeListener(listener);
   }, [pageUrl]);
   const html = view.kind === "ready" ? view.html : "";
+  const readKey = view.kind === "ready" ? posKey(savedId || PARAM_SAVED || void 0, view.url) : "";
+  const [resumed, setResumed] = reactExports.useState();
+  reactExports.useEffect(() => {
+    setResumed(void 0);
+    if (!readKey || !html) return;
+    let restoring = true;
+    let userMoved = false;
+    let timer;
+    const maxScroll = () => document.documentElement.scrollHeight - window.innerHeight;
+    const save = () => {
+      const max = maxScroll();
+      if (max <= 0) return;
+      const ratio = Math.min(1, Math.max(0, window.scrollY / max));
+      void chrome.storage.local.set({ [readKey]: { ratio, at: Date.now() } });
+    };
+    const onScroll = () => {
+      if (restoring) return;
+      clearTimeout(timer);
+      timer = window.setTimeout(save, 400);
+    };
+    const onUser = () => {
+      userMoved = true;
+      restoring = false;
+    };
+    const apply = (ratio) => window.scrollTo({ top: ratio * Math.max(0, maxScroll()) });
+    const timers = [];
+    if (PARAM_HL) restoring = false;
+    else {
+      void chrome.storage.local.get(readKey).then((d) => {
+        const p = d[readKey];
+        if (p && p.ratio > 0.01 && p.ratio < READ_DONE) {
+          apply(p.ratio);
+          setResumed(p.ratio);
+          for (const ms of [400, 1200, 2500]) timers.push(window.setTimeout(() => {
+            if (!userMoved) apply(p.ratio);
+          }, ms));
+          timers.push(window.setTimeout(() => {
+            restoring = false;
+          }, 2600));
+          timers.push(window.setTimeout(() => setResumed(void 0), 6e3));
+        } else restoring = false;
+      });
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("pagehide", save);
+    const userEvents = ["wheel", "keydown", "pointerdown", "touchstart"];
+    for (const ev of userEvents) window.addEventListener(ev, onUser, { passive: true });
+    return () => {
+      if (!restoring) save();
+      clearTimeout(timer);
+      timers.forEach(clearTimeout);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pagehide", save);
+      for (const ev of userEvents) window.removeEventListener(ev, onUser);
+    };
+  }, [readKey, html]);
   reactExports.useEffect(() => {
     var _a, _b;
     if (typeof Highlight !== "function" || !CSS.highlights) return;
@@ -1308,6 +1364,26 @@ function Reader() {
           ]
         }
       )
+    ] }),
+    resumed !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "bar fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border px-4 py-1.5 text-[12.5px] shadow-md", role: "status", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "已回到上次读到的位置（",
+        Math.round(resumed * 100),
+        "%）"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          className: "underline",
+          style: { color: "var(--link)" },
+          onClick: () => {
+            setResumed(void 0);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          },
+          children: "从头读"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "muted", "aria-label": "关闭", onClick: () => setResumed(void 0), children: "✕" })
     ] })
   ] });
 }

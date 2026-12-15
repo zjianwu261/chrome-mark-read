@@ -10,6 +10,7 @@ import { deleteArticle, getArticle, putArticle } from '../shared/idb'
 import { ReaderControls } from './ReaderControls'
 import { ReadingListImport } from './ReadingListImport'
 import { useImportJobs } from './useImportJobs'
+import { READ_DONE, READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
 import { ALL, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
 import { getFolders, moveToFolder } from '../shared/folders'
 import { ResizeHandle } from '../shared/ResizeHandle'
@@ -67,6 +68,8 @@ export function SavedPages() {
   const [highlights, setHighlights] = useState<PageHighlights[]>([])
   const [syncUsed, setSyncUsed] = useState(0)
   const [folderList, setFolderList] = useState<string[]>([])
+  /** Reading progress per saved page id (0–1). */
+  const [progress, setProgress] = useState<Record<string, number>>({})
   /** What the right-hand reader shows; undefined = the newest saved page. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
   const [importing, setImporting] = useState(false)
@@ -111,9 +114,23 @@ export function SavedPages() {
       const have = new Set<string>()
       await Promise.all(list.map(async (p) => { if (await getArticle(p.id).catch(() => undefined)) have.add(p.id) }))
       setLocalIds(have)
+      const all = await chrome.storage.local.get(null)
+      setProgress(Object.fromEntries(Object.entries(all)
+        .filter(([k]) => k.startsWith(READ_POS_PREFIX + 'saved:'))
+        .map(([k, v]) => [k.slice((READ_POS_PREFIX + 'saved:').length), Number((v as ReadPos)?.ratio) || 0])))
     }
     void load()
-    const listener = () => void load()
+    const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      const keys = Object.keys(changes)
+      // Scrolling in the reader saves positions often: only update the progress, don't reload everything.
+      if (area === 'local' && keys.length && keys.every((k) => k.startsWith(READ_POS_PREFIX) || k === 'readerPrefs')) {
+        const upd: Record<string, number> = {}
+        for (const k of keys) if (k.startsWith(READ_POS_PREFIX + 'saved:')) upd[k.slice((READ_POS_PREFIX + 'saved:').length)] = Number(changes[k].newValue?.ratio) || 0
+        if (Object.keys(upd).length) setProgress((p) => ({ ...p, ...upd }))
+        return
+      }
+      void load()
+    }
     chrome.storage.onChanged.addListener(listener)
     return () => chrome.storage.onChanged.removeListener(listener)
   }, [])
@@ -337,7 +354,11 @@ export function SavedPages() {
                 return (
                   <li key={p.id} data-page={p.id} onClick={() => openReader(p.url, p.title, p.id)}
                     draggable onDragStart={(e) => { e.dataTransfer.setData(PAGE_DRAG_TYPE, p.id); e.dataTransfer.effectAllowed = 'move' }}
-                    className={`group cursor-pointer rounded-xl border bg-white px-3 py-2.5 ${active ? 'border-[#2563EB] shadow-sm' : 'border-gray-200 hover:border-gray-300'}`}>
+                    className={`group relative cursor-pointer overflow-hidden rounded-xl border bg-white px-3 py-2.5 ${active ? 'border-[#2563EB] shadow-sm' : 'border-gray-200 hover:border-gray-300'}`}>
+                    {(progress[p.id] ?? 0) > 0.01 && (
+                      <div className={`absolute bottom-0 left-0 h-[3px] ${(progress[p.id] ?? 0) >= READ_DONE ? 'bg-emerald-400' : 'bg-[#2563EB]/60'}`}
+                        style={{ width: `${Math.min(100, Math.round(progress[p.id] * 100))}%` }} aria-hidden />
+                    )}
                     <div className={`line-clamp-2 text-[13px] font-semibold leading-snug ${active ? 'text-[#2563EB]' : ''}`} title={p.title}>{p.title}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500">
                       {p.kind === 'pdf' && <span className="rounded bg-red-50 px-1 font-medium text-red-600">PDF</span>}
@@ -345,6 +366,8 @@ export function SavedPages() {
                       {p.siteName && <span className="max-w-[140px] truncate">{p.siteName}</span>}
                       <span>{formatDate(p.savedAt)}</span>
                       {p.size > 0 && <span>{formatSize(p.size)}</span>}
+                      {(progress[p.id] ?? 0) >= READ_DONE ? <span className="text-emerald-600">已读完</span>
+                        : (progress[p.id] ?? 0) > 0.01 ? <span className="text-[#2563EB]">读到 {Math.round(progress[p.id] * 100)}%</span> : null}
                       {p.driveFileId && <span className="rounded bg-emerald-50 px-1 text-emerald-700">已上传</span>}
                       {p.pending && <span className="rounded bg-amber-50 px-1 text-amber-700" title={drive.connected ? (p.uploadError ? `上传失败，会自动重试：${p.uploadError}` : '等待下次同步上传') : '还没连接 Google Drive，正文只存在这台电脑上；连接后自动上传'}>待上传</span>}
                       {onlyElsewhere && p.driveFileId && <span className="rounded bg-gray-100 px-1">仅其他设备</span>}

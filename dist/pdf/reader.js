@@ -113,7 +113,7 @@ async function openPdf() {
   } else {
     ;({ source, params, docSource } = webSource())
   }
-  return showPdf(docSource, source, params)
+  return showPdf(docSource, source, params, savedId)
 }
 
 /** A PDF opened from the web or a local file:// URL (Chrome's PDF navigation is redirected here). */
@@ -134,7 +134,7 @@ function webSource() {
   return { source, params, docSource: { url: source.href, withCredentials: true } }
 }
 
-async function showPdf(docSource, source, params) {
+async function showPdf(docSource, source, params, savedId) {
   GlobalWorkerOptions.workerSrc = asset('build/pdf.worker.min.mjs')
   const task = getDocument({
     ...docSource,
@@ -167,7 +167,11 @@ async function showPdf(docSource, source, params) {
     }
     scale.value = current
   })
-  eventBus.on('pagechanging', ({ pageNumber }) => { pageInput.value = pageNumber })
+  eventBus.on('pagechanging', ({ pageNumber }) => {
+    pageInput.value = pageNumber
+    // Saved PDFs: progress for the 稍后阅读 list (same key scheme as articles, see shared/readPos.ts).
+    if (savedId) void chrome.storage.local.set({ ['readPos:saved:' + savedId]: { ratio: pageNumber / pdf.numPages, at: Date.now() } })
+  })
   pageInput.max = pdf.numPages
   document.querySelector('#count').textContent = '/ ' + pdf.numPages
   pageInput.onchange = () => {
