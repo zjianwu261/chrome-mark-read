@@ -1,8 +1,18 @@
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 import { o as openSavedPages } from "./openSaved-Da-QRjnv.js";
+import { f as findSamePage, l as listPages } from "./pages-De23nAbz.js";
+import "./idb-COUos-tq.js";
 function App() {
   const [saving, setSaving] = reactExports.useState(false);
   const [saveResult, setSaveResult] = reactExports.useState(null);
+  const [already, setAlready] = reactExports.useState();
+  reactExports.useEffect(() => {
+    void (async () => {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if ((tab == null ? void 0 : tab.url) && /^https?:/.test(tab.url)) setAlready(findSamePage(await listPages(), tab.url));
+    })().catch(() => {
+    });
+  }, []);
   const [offline, setOffline] = reactExports.useState(false);
   const [connecting, setConnecting] = reactExports.useState(false);
   const connectDrive = async () => {
@@ -33,7 +43,7 @@ function App() {
     setSaveResult(null);
     try {
       const res = await chrome.runtime.sendMessage({ type: "SAVE_PAGE" });
-      setSaveResult(res.ok ? { ok: true, msg: res.status === "offline" ? "已保存到这台电脑（还没连接 Google Drive）" : res.message ?? "已保存" } : { ok: false, msg: res.error || "保存失败" });
+      setSaveResult(res.ok ? { ok: true, existed: !!res.existed, msg: res.message ?? "已保存" } : { ok: false, msg: res.error || "保存失败" });
       setOffline(res.ok && res.status === "offline");
     } catch (e) {
       setSaveResult({ ok: false, msg: e instanceof Error ? e.message : "保存失败" });
@@ -42,6 +52,13 @@ function App() {
     }
   };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "w-[240px] bg-white p-3 text-[#111827]", children: [
+    already && !saveResult && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700", children: [
+      "这页已经在稍后阅读里（",
+      new Date(already.savedAt).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }),
+      " 保存",
+      already.archived ? "，已归档" : "",
+      "）。再保存不会重复添加，只更新内容。"
+    ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs(
       "button",
       {
@@ -49,7 +66,7 @@ function App() {
         disabled: saving,
         className: "mb-2 w-full rounded-lg bg-[#2563EB] px-3 py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-60",
         children: [
-          saving ? "保存中…" : "保存正文",
+          saving ? "保存中…" : already && !saveResult ? "更新正文" : "保存正文",
           keyHint("save-page", true)
         ]
       }
@@ -80,7 +97,7 @@ function App() {
     saveResult && /* @__PURE__ */ jsxRuntimeExports.jsx(
       "div",
       {
-        className: `mt-2 break-all rounded-lg px-3 py-2 text-xs ${saveResult.ok ? "border border-emerald-200 bg-emerald-50 text-emerald-700" : "border border-red-200 bg-red-50 text-red-700"}`,
+        className: `mt-2 break-all rounded-lg px-3 py-2 text-xs ${saveResult.ok && saveResult.existed ? "border border-blue-200 bg-blue-50 text-blue-700" : saveResult.ok ? "border border-emerald-200 bg-emerald-50 text-emerald-700" : "border border-red-200 bg-red-50 text-red-700"}`,
         children: saveResult.msg
       }
     ),

@@ -1,5 +1,6 @@
 import { r as reactExports, j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
-import { s as streamAiChat, l as lookupWord, r as recordHistory, M as Markdown, a as MARKDOWN_CSS } from "./markdownCss-DpfKa_Aj.js";
+import { s as streamAiChat, l as lookupWord } from "./idb-COUos-tq.js";
+import { r as recordHistory, M as Markdown, a as MARKDOWN_CSS } from "./markdownCss-ClglovQM.js";
 import { P as PLACEHOLDER_TEXT, a as PLACEHOLDER_CONTEXT, r as renderPrompt } from "./storage-DVMC2nf4.js";
 const MIN_WIDTH = 300;
 const MIN_HEIGHT = 200;

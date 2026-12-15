@@ -5,6 +5,7 @@ import type { ExtractPageRequest, ExtractPageResponse, ExtractArticleRequest, Ex
 import { SHADOW_CSS } from './styles'
 import { Root } from './ui/Root'
 import { hasExtensionContext, isContextInvalidated } from './extensionContext'
+import { listenForSaveToasts } from './saveToast'
 
 try {
   // ---- Floating UI in a Shadow DOM (styles fully isolated from the host page) ----
@@ -44,6 +45,9 @@ try {
 } catch (e) {
   if (!isContextInvalidated(e)) console.error('[MarkRead] Failed to initialize content script:', e)
 }
+
+// ---- Save notices (shortcut / page menu) ----
+if (window === window.top) { try { listenForSaveToasts() } catch { /* extension reloaded */ } }
 
 // ---- Page extraction for the side panel ("总结当前网页") & save-page ----
 try {

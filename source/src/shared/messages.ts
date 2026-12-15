@@ -63,6 +63,15 @@ export interface SavePageResponse {
   /** Ready-to-show Chinese result line. */
   message?: string
   error?: string
+  /** The page was already in 稍后阅读: its record was updated instead of adding a second one. */
+  existed?: { savedAt: string; wasArchived?: boolean }
+}
+
+/** background -> content script: progress / result of a save started by the shortcut or the page menu. */
+export interface SaveToastMessage {
+  type: 'SAVE_TOAST'
+  state: 'saving' | 'saved' | 'existed' | 'error'
+  text: string
 }
 
 /** background -> content script: extract clean article HTML via Readability. */

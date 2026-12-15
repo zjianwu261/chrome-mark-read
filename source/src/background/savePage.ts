@@ -1,4 +1,4 @@
-import type { ExtractArticleRequest, ExtractArticleResponse, SavePageRequest, SavePageResponse, SavedPageEntry } from '../shared/messages'
+import type { ExtractArticleRequest, ExtractArticleResponse, SavePageRequest, SavePageResponse, SavedPageEntry, SaveToastMessage } from '../shared/messages'
 import { putArticle } from '../shared/idb'
 import { editPages, findSamePage, listPages } from '../shared/pages'
 import { getDriveState, syncNow } from './drive'
@@ -44,20 +44,40 @@ export async function savePage(tab: chrome.tabs.Tab | undefined, given?: SavePag
     } else {
       await editPages((list) => [{ id, title, url, siteName, byline, savedAt, size, pending: true, updatedAt: Date.now() }, ...list])
     }
-    const again = same ? '（之前保存过，已更新为最新内容）' : ''
+    const md = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
+    const head = same
+      ? `已经保存过（${md(same.savedAt)}），没有重复添加，内容已更新${same.archived ? '，并从归档放回列表' : ''}`
+      : '已保存到稍后阅读'
+    const existed = same ? { savedAt: same.savedAt, wasArchived: !!same.archived } : undefined
 
     if (!(await getDriveState()).connected) {
-      return { ok: true, status: 'offline', message: `已暂存${again}，连接 Google Drive 后自动上传` }
+      return { ok: true, status: 'offline', existed, message: `${head}。还没连接 Google Drive，连接后自动上传` }
     }
     const find = async () => (await listPages()).find((p) => p.id === id) as SavedPageEntry
     let state = await syncNow()
     let rec = await find()
     if (rec.pending && !state.lastError) { state = await syncNow(); rec = await find() } // a sync was already running
-    if (!rec.pending && rec.driveFileId) return { ok: true, status: 'uploaded', message: `已保存到 Google Drive${again}` }
-    return { ok: true, status: 'error', message: `已暂存，上传失败将自动重试：${rec.uploadError || state.lastError || '未知原因'}` }
+    if (!rec.pending && rec.driveFileId) return { ok: true, status: 'uploaded', existed, message: `${head}，已上传到 Google Drive` }
+    return { ok: true, status: 'error', existed, message: `${head}。上传失败，会自动重试：${rec.uploadError || state.lastError || '未知原因'}` }
   } catch (e) {
     return { ok: false, error: `保存失败：${e instanceof Error ? e.message : String(e)}` }
   }
+}
+
+/**
+ * Save started from the shortcut or the page's right-click menu: a notice in the page itself
+ * (正在保存… → saved / already saved / failed), plus the ✓ / ✕ badge for pages without our script.
+ */
+export async function saveWithNotice(tab: chrome.tabs.Tab | undefined): Promise<SavePageResponse> {
+  const tell = (msg: SaveToastMessage) => {
+    if (tab?.id != null) void chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 }).catch(() => {})
+  }
+  tell({ type: 'SAVE_TOAST', state: 'saving', text: '正在保存正文…' })
+  const result = await savePage(tab)
+  if (result.ok) tell({ type: 'SAVE_TOAST', state: result.existed ? 'existed' : 'saved', text: result.message ?? '已保存' })
+  else tell({ type: 'SAVE_TOAST', state: 'error', text: result.error ?? '保存失败' })
+  flashBadge(tab?.id, result.ok)
+  return result
 }
 
 /** Brief ✓ / ✕ on the toolbar icon, for saves started from the menu or shortcut. */

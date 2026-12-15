@@ -1,114 +1,7 @@
+import { a as putRecords, b as allRecords, H as HISTORY } from "./idb-COUos-tq.js";
 import { j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
 function getDefaultExportFromCjs(x) {
   return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, "default") ? x["default"] : x;
-}
-function lookupWord(word) {
-  return chrome.runtime.sendMessage({ type: "DICT_LOOKUP", word });
-}
-const SAVED_PAGES_KEY = "savedPages";
-const AI_STREAM_PORT = "AI_CHAT_STREAM";
-function streamAiChat(messages, handlers2) {
-  let settled = false;
-  let port;
-  try {
-    port = chrome.runtime.connect({ name: AI_STREAM_PORT });
-  } catch {
-    handlers2.onError("无法连接到扩展后台，请尝试刷新页面。");
-    return () => {
-    };
-  }
-  port.onMessage.addListener((msg) => {
-    if (settled) return;
-    if (msg.type === "delta") {
-      handlers2.onDelta(msg.text);
-    } else if (msg.type === "done") {
-      settled = true;
-      handlers2.onDone(msg.text);
-      try {
-        port.disconnect();
-      } catch {
-      }
-    } else if (msg.type === "error") {
-      settled = true;
-      handlers2.onError(msg.error);
-      try {
-        port.disconnect();
-      } catch {
-      }
-    }
-  });
-  port.onDisconnect.addListener(() => {
-    if (settled) return;
-    settled = true;
-    handlers2.onError("连接中断，请重试（扩展可能已更新，刷新页面即可）。");
-  });
-  try {
-    port.postMessage({ type: "START", messages });
-  } catch {
-    settled = true;
-    handlers2.onError("无法连接到扩展后台，请尝试刷新页面。");
-  }
-  return () => {
-    if (settled) return;
-    settled = true;
-    try {
-      port.disconnect();
-    } catch {
-    }
-  };
-}
-const DB_NAME = "instaexplain";
-const ARTICLES = "articles";
-const HANDLES = "handles";
-const HISTORY = "history";
-function open() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 3);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(ARTICLES)) db.createObjectStore(ARTICLES, { keyPath: "id" });
-      if (db.objectStoreNames.contains(HANDLES)) db.deleteObjectStore(HANDLES);
-      if (!db.objectStoreNames.contains(HISTORY)) db.createObjectStore(HISTORY, { keyPath: "id" });
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-async function run(store, mode, fn) {
-  const db = await open();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(store, mode);
-      const req = fn(tx.objectStore(store));
-      tx.oncomplete = () => resolve(req.result);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-const putArticle = (a) => run(ARTICLES, "readwrite", (s) => s.put(a)).then(() => void 0);
-const getArticle = (id) => run(ARTICLES, "readonly", (s) => s.get(id));
-const deleteArticle = (id) => run(ARTICLES, "readwrite", (s) => s.delete(id)).then(() => void 0);
-async function allRecords(store) {
-  return run(store, "readonly", (s) => s.getAll());
-}
-async function putRecords(store, items) {
-  if (!items.length) return;
-  const db = await open();
-  try {
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(store, "readwrite");
-      const os = tx.objectStore(store);
-      for (const item of items) os.put(item);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
 }
 const HISTORY_REV_KEY = "historyRev";
 function recordHistory(input, force = false) {
@@ -2675,7 +2568,7 @@ const attention = {
 };
 function resolveAllAttention(events, context) {
   let index2 = -1;
-  let open2;
+  let open;
   let group;
   let text2;
   let openingSequence;
@@ -2685,16 +2578,16 @@ function resolveAllAttention(events, context) {
   let offset;
   while (++index2 < events.length) {
     if (events[index2][0] === "enter" && events[index2][1].type === "attentionSequence" && events[index2][1]._close) {
-      open2 = index2;
-      while (open2--) {
-        if (events[open2][0] === "exit" && events[open2][1].type === "attentionSequence" && events[open2][1]._open && // If the markers are the same:
-        context.sliceSerialize(events[open2][1]).charCodeAt(0) === context.sliceSerialize(events[index2][1]).charCodeAt(0)) {
-          if ((events[open2][1]._close || events[index2][1]._open) && (events[index2][1].end.offset - events[index2][1].start.offset) % 3 && !((events[open2][1].end.offset - events[open2][1].start.offset + events[index2][1].end.offset - events[index2][1].start.offset) % 3)) {
+      open = index2;
+      while (open--) {
+        if (events[open][0] === "exit" && events[open][1].type === "attentionSequence" && events[open][1]._open && // If the markers are the same:
+        context.sliceSerialize(events[open][1]).charCodeAt(0) === context.sliceSerialize(events[index2][1]).charCodeAt(0)) {
+          if ((events[open][1]._close || events[index2][1]._open) && (events[index2][1].end.offset - events[index2][1].start.offset) % 3 && !((events[open][1].end.offset - events[open][1].start.offset + events[index2][1].end.offset - events[index2][1].start.offset) % 3)) {
             continue;
           }
-          use = events[open2][1].end.offset - events[open2][1].start.offset > 1 && events[index2][1].end.offset - events[index2][1].start.offset > 1 ? 2 : 1;
+          use = events[open][1].end.offset - events[open][1].start.offset > 1 && events[index2][1].end.offset - events[index2][1].start.offset > 1 ? 2 : 1;
           const start = {
-            ...events[open2][1].end
+            ...events[open][1].end
           };
           const end = {
             ...events[index2][1].start
@@ -2705,7 +2598,7 @@ function resolveAllAttention(events, context) {
             type: use > 1 ? "strongSequence" : "emphasisSequence",
             start,
             end: {
-              ...events[open2][1].end
+              ...events[open][1].end
             }
           };
           closingSequence = {
@@ -2718,7 +2611,7 @@ function resolveAllAttention(events, context) {
           text2 = {
             type: use > 1 ? "strongText" : "emphasisText",
             start: {
-              ...events[open2][1].end
+              ...events[open][1].end
             },
             end: {
               ...events[index2][1].start
@@ -2733,18 +2626,18 @@ function resolveAllAttention(events, context) {
               ...closingSequence.end
             }
           };
-          events[open2][1].end = {
+          events[open][1].end = {
             ...openingSequence.start
           };
           events[index2][1].start = {
             ...closingSequence.end
           };
           nextEvents = [];
-          if (events[open2][1].end.offset - events[open2][1].start.offset) {
-            nextEvents = push(nextEvents, [["enter", events[open2][1], context], ["exit", events[open2][1], context]]);
+          if (events[open][1].end.offset - events[open][1].start.offset) {
+            nextEvents = push(nextEvents, [["enter", events[open][1], context], ["exit", events[open][1], context]]);
           }
           nextEvents = push(nextEvents, [["enter", group, context], ["enter", openingSequence, context], ["exit", openingSequence, context], ["enter", text2, context]]);
-          nextEvents = push(nextEvents, resolveAll(context.parser.constructs.insideSpan.null, events.slice(open2 + 1, index2), context));
+          nextEvents = push(nextEvents, resolveAll(context.parser.constructs.insideSpan.null, events.slice(open + 1, index2), context));
           nextEvents = push(nextEvents, [["exit", text2, context], ["enter", closingSequence, context], ["exit", closingSequence, context], ["exit", group, context]]);
           if (events[index2][1].end.offset - events[index2][1].start.offset) {
             offset = 2;
@@ -2752,8 +2645,8 @@ function resolveAllAttention(events, context) {
           } else {
             offset = 0;
           }
-          splice(events, open2 - 1, index2 - open2 + 3, nextEvents);
-          index2 = open2 + nextEvents.length - offset - 2;
+          splice(events, open - 1, index2 - open + 3, nextEvents);
+          index2 = open + nextEvents.length - offset - 2;
           break;
         }
       }
@@ -2785,10 +2678,10 @@ function tokenizeAttention(effects, ok2) {
     }
     const token = effects.exit("attentionSequence");
     const after = classifyCharacter(code2);
-    const open2 = !after || after === 2 && before || attentionMarkers2.includes(code2);
+    const open = !after || after === 2 && before || attentionMarkers2.includes(code2);
     const close = !before || before === 2 && after || attentionMarkers2.includes(previous2);
-    token._open = Boolean(marker === 42 ? open2 : open2 && (before || !close));
-    token._close = Boolean(marker === 42 ? close : close && (after || !open2));
+    token._open = Boolean(marker === 42 ? open : open && (before || !close));
+    token._close = Boolean(marker === 42 ? close : close && (after || !open));
     return ok2(code2);
   }
 }
@@ -2810,9 +2703,9 @@ function tokenizeAutolink(effects, ok2, nok) {
     effects.consume(code2);
     effects.exit("autolinkMarker");
     effects.enter("autolinkProtocol");
-    return open2;
+    return open;
   }
-  function open2(code2) {
+  function open(code2) {
     if (asciiAlpha(code2)) {
       effects.consume(code2);
       return schemeOrEmailAtext;
@@ -3004,9 +2897,9 @@ function tokenizeCharacterReference(effects, ok2, nok) {
     effects.enter("characterReferenceMarker");
     effects.consume(code2);
     effects.exit("characterReferenceMarker");
-    return open2;
+    return open;
   }
-  function open2(code2) {
+  function open(code2) {
     if (code2 === 35) {
       effects.enter("characterReferenceMarkerNumeric");
       effects.consume(code2);
@@ -4344,9 +4237,9 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
     effects.enter("htmlFlow");
     effects.enter("htmlFlowData");
     effects.consume(code2);
-    return open2;
+    return open;
   }
-  function open2(code2) {
+  function open(code2) {
     if (code2 === 33) {
       effects.consume(code2);
       return declarationOpen;
@@ -4692,9 +4585,9 @@ function tokenizeHtmlText(effects, ok2, nok) {
     effects.enter("htmlText");
     effects.enter("htmlTextData");
     effects.consume(code2);
-    return open2;
+    return open;
   }
-  function open2(code2) {
+  function open(code2) {
     if (code2 === 33) {
       effects.consume(code2);
       return declarationOpen;
@@ -5018,12 +4911,12 @@ function resolveToLabelEnd(events, context) {
   let index2 = events.length;
   let offset = 0;
   let token;
-  let open2;
+  let open;
   let close;
   let media;
   while (index2--) {
     token = events[index2][1];
-    if (open2) {
+    if (open) {
       if (token.type === "link" || token.type === "labelLink" && token._inactive) {
         break;
       }
@@ -5032,7 +4925,7 @@ function resolveToLabelEnd(events, context) {
       }
     } else if (close) {
       if (events[index2][0] === "enter" && (token.type === "labelImage" || token.type === "labelLink") && !token._balanced) {
-        open2 = index2;
+        open = index2;
         if (token.type !== "labelLink") {
           offset = 2;
           break;
@@ -5043,9 +4936,9 @@ function resolveToLabelEnd(events, context) {
     }
   }
   const group = {
-    type: events[open2][1].type === "labelLink" ? "link" : "image",
+    type: events[open][1].type === "labelLink" ? "link" : "image",
     start: {
-      ...events[open2][1].start
+      ...events[open][1].start
     },
     end: {
       ...events[events.length - 1][1].end
@@ -5054,7 +4947,7 @@ function resolveToLabelEnd(events, context) {
   const label = {
     type: "label",
     start: {
-      ...events[open2][1].start
+      ...events[open][1].start
     },
     end: {
       ...events[close][1].end
@@ -5063,20 +4956,20 @@ function resolveToLabelEnd(events, context) {
   const text2 = {
     type: "labelText",
     start: {
-      ...events[open2 + offset + 2][1].end
+      ...events[open + offset + 2][1].end
     },
     end: {
       ...events[close - 2][1].start
     }
   };
   media = [["enter", group, context], ["enter", label, context]];
-  media = push(media, events.slice(open2 + 1, open2 + offset + 3));
+  media = push(media, events.slice(open + 1, open + offset + 3));
   media = push(media, [["enter", text2, context]]);
-  media = push(media, resolveAll(context.parser.constructs.insideSpan.null, events.slice(open2 + offset + 4, close - 3), context));
+  media = push(media, resolveAll(context.parser.constructs.insideSpan.null, events.slice(open + offset + 4, close - 3), context));
   media = push(media, [["exit", text2, context], events[close - 2], events[close - 1], ["exit", label, context]]);
   media = push(media, events.slice(close + 1));
   media = push(media, [["exit", group, context]]);
-  splice(events, open2, events.length, media);
+  splice(events, open, events.length, media);
   return events;
 }
 function tokenizeLabelEnd(effects, ok2, nok) {
@@ -5219,9 +5112,9 @@ function tokenizeLabelStartImage(effects, ok2, nok) {
     effects.enter("labelImageMarker");
     effects.consume(code2);
     effects.exit("labelImageMarker");
-    return open2;
+    return open;
   }
-  function open2(code2) {
+  function open(code2) {
     if (code2 === 91) {
       effects.enter("labelMarker");
       effects.consume(code2);
@@ -6464,8 +6357,8 @@ function compiler(options) {
     return length;
   }
   function opener(create2, and) {
-    return open2;
-    function open2(token) {
+    return open;
+    function open(token) {
       enter.call(this, create2(token), token);
       if (and) and.call(this, token);
     }
@@ -6497,18 +6390,18 @@ function compiler(options) {
   }
   function exit2(token, onExitError) {
     const node2 = this.stack.pop();
-    const open2 = this.tokenStack.pop();
-    if (!open2) {
+    const open = this.tokenStack.pop();
+    if (!open) {
       throw new Error("Cannot close `" + token.type + "` (" + stringifyPosition({
         start: token.start,
         end: token.end
       }) + "): it’s not open");
-    } else if (open2[0].type !== token.type) {
+    } else if (open[0].type !== token.type) {
       if (onExitError) {
-        onExitError.call(this, token, open2[0]);
+        onExitError.call(this, token, open[0]);
       } else {
-        const handler = open2[1] || defaultOnError;
-        handler.call(this, token, open2[0]);
+        const handler = open[1] || defaultOnError;
+        handler.call(this, token, open[0]);
       }
     }
     node2.position.end = point(token.end);
@@ -8210,9 +8103,9 @@ function isPlainObject(value) {
 }
 function trough() {
   const fns = [];
-  const pipeline = { run: run2, use };
+  const pipeline = { run, use };
   return pipeline;
-  function run2(...values) {
+  function run(...values) {
     let middlewareIndex = -1;
     const callback = values.pop();
     if (typeof callback !== "function") {
@@ -10638,12 +10531,12 @@ function emphasis(node2, _, state, info) {
     })
   );
   const betweenHead = between.charCodeAt(0);
-  const open2 = encodeInfo(
+  const open = encodeInfo(
     info.before.charCodeAt(info.before.length - 1),
     betweenHead,
     marker
   );
-  if (open2.inside) {
+  if (open.inside) {
     between = encodeCharacterReference(betweenHead) + between.slice(1);
   }
   const betweenTail = between.charCodeAt(between.length - 1);
@@ -10655,7 +10548,7 @@ function emphasis(node2, _, state, info) {
   exit2();
   state.attentionEncodeSurroundingInfo = {
     after: close.outside,
-    before: open2.outside
+    before: open.outside
   };
   return before + between + after;
 }
@@ -11153,12 +11046,12 @@ function strong(node2, _, state, info) {
     })
   );
   const betweenHead = between.charCodeAt(0);
-  const open2 = encodeInfo(
+  const open = encodeInfo(
     info.before.charCodeAt(info.before.length - 1),
     betweenHead,
     marker
   );
-  if (open2.inside) {
+  if (open.inside) {
     between = encodeCharacterReference(betweenHead) + between.slice(1);
   }
   const betweenTail = between.charCodeAt(between.length - 1);
@@ -11170,7 +11063,7 @@ function strong(node2, _, state, info) {
   exit2();
   state.attentionEncodeSurroundingInfo = {
     after: close.outside,
-    before: open2.outside
+    before: open.outside
   };
   return before + between + after;
 }
@@ -12094,30 +11987,30 @@ function gfmStrikethrough(options) {
     let index2 = -1;
     while (++index2 < events.length) {
       if (events[index2][0] === "enter" && events[index2][1].type === "strikethroughSequenceTemporary" && events[index2][1]._close) {
-        let open2 = index2;
-        while (open2--) {
-          if (events[open2][0] === "exit" && events[open2][1].type === "strikethroughSequenceTemporary" && events[open2][1]._open && // If the sizes are the same:
-          events[index2][1].end.offset - events[index2][1].start.offset === events[open2][1].end.offset - events[open2][1].start.offset) {
+        let open = index2;
+        while (open--) {
+          if (events[open][0] === "exit" && events[open][1].type === "strikethroughSequenceTemporary" && events[open][1]._open && // If the sizes are the same:
+          events[index2][1].end.offset - events[index2][1].start.offset === events[open][1].end.offset - events[open][1].start.offset) {
             events[index2][1].type = "strikethroughSequence";
-            events[open2][1].type = "strikethroughSequence";
+            events[open][1].type = "strikethroughSequence";
             const strikethrough2 = {
               type: "strikethrough",
-              start: Object.assign({}, events[open2][1].start),
+              start: Object.assign({}, events[open][1].start),
               end: Object.assign({}, events[index2][1].end)
             };
             const text2 = {
               type: "strikethroughText",
-              start: Object.assign({}, events[open2][1].end),
+              start: Object.assign({}, events[open][1].end),
               end: Object.assign({}, events[index2][1].start)
             };
-            const nextEvents = [["enter", strikethrough2, context], ["enter", events[open2][1], context], ["exit", events[open2][1], context], ["enter", text2, context]];
+            const nextEvents = [["enter", strikethrough2, context], ["enter", events[open][1], context], ["exit", events[open][1], context], ["enter", text2, context]];
             const insideSpan2 = context.parser.constructs.insideSpan.null;
             if (insideSpan2) {
-              splice(nextEvents, nextEvents.length, 0, resolveAll(insideSpan2, events.slice(open2 + 1, index2), context));
+              splice(nextEvents, nextEvents.length, 0, resolveAll(insideSpan2, events.slice(open + 1, index2), context));
             }
             splice(nextEvents, nextEvents.length, 0, [["exit", text2, context], ["enter", events[index2][1], context], ["exit", events[index2][1], context], ["exit", strikethrough2, context]]);
-            splice(events, open2 - 1, index2 - open2 + 3, nextEvents);
-            index2 = open2 + nextEvents.length - 2;
+            splice(events, open - 1, index2 - open + 3, nextEvents);
+            index2 = open + nextEvents.length - 2;
             break;
           }
         }
@@ -12659,8 +12552,8 @@ function gfmTaskListItem() {
 }
 function tokenizeTasklistCheck(effects, ok2, nok) {
   const self2 = this;
-  return open2;
-  function open2(code2) {
+  return open;
+  function open(code2) {
     if (
       // Exit if there’s stuff before.
       self2.previous !== null || // Exit if not in the first content that is the first child of a list
@@ -20191,11 +20084,11 @@ function perl(hljs) {
     /#/
     // valid but infrequent and weird
   ];
-  const PAIRED_DOUBLE_RE = (prefix, open2, close = "\\1") => {
-    const middle = close === "\\1" ? close : regex.concat(close, open2);
+  const PAIRED_DOUBLE_RE = (prefix, open, close = "\\1") => {
+    const middle = close === "\\1" ? close : regex.concat(close, open);
     return regex.concat(
       regex.concat("(?:", prefix, ")"),
-      open2,
+      open,
       /(?:\\.|[^\\\/])*?/,
       middle,
       /(?:\\.|[^\\\/])*?/,
@@ -20203,10 +20096,10 @@ function perl(hljs) {
       REGEX_MODIFIERS
     );
   };
-  const PAIRED_RE = (prefix, open2, close) => {
+  const PAIRED_RE = (prefix, open, close) => {
     return regex.concat(
       regex.concat("(?:", prefix, ")"),
-      open2,
+      open,
       /(?:\\.|[^\\\/])*?/,
       close,
       REGEX_MODIFIERS
@@ -28260,15 +28153,9 @@ const MARKDOWN_CSS = `
 export {
   HISTORY_REV_KEY as H,
   Markdown as M,
-  SAVED_PAGES_KEY as S,
   MARKDOWN_CSS as a,
-  softDeleteHistory as b,
-  listHistory as c,
-  deleteArticle as d,
-  putHistory as e,
-  getArticle as g,
-  lookupWord as l,
-  putArticle as p,
+  listHistory as l,
+  putHistory as p,
   recordHistory as r,
-  streamAiChat as s
+  softDeleteHistory as s
 };

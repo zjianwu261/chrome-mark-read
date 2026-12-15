@@ -1,7 +1,7 @@
 import './pdf'
 import { getSettings, saveSettings, DEFAULT_SETTINGS } from '../shared/storage'
 import type { ExplainSelectionRequest, AiChatRequest, AiChatResponse, AiStreamStart, AiStreamEvent, DictionaryRequest, SavePageRequest } from '../shared/messages'
-import { savePage, flashBadge } from './savePage'
+import { savePage, saveWithNotice } from './savePage'
 import { openSettingsWindow } from './settingsWindow'
 import { ankiAdd, ankiFields, ankiTest } from './anki'
 import { clearImport, enqueueImport, runImport } from './readingListImport'
@@ -68,8 +68,7 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
     return
   }
   if (command !== 'save-page') return
-  const result = await savePage(tab)
-  flashBadge(tab?.id, result.ok)
+  await saveWithNotice(tab)
 })
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
@@ -78,8 +77,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     return
   }
   if (info.menuItemId === SAVE_PAGE_MENU_ID) {
-    const result = await savePage(tab)
-    flashBadge(tab?.id, result.ok)
+    const result = await saveWithNotice(tab)
     if (!result.ok) console.warn('[MarkRead] 保存正文失败：', result.error)
     return
   }
@@ -112,7 +110,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 })
 
-chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | SavePageRequest | { type: 'OPEN_OPTIONS' } | AnkiAddRequest | { type: 'ANKI_TEST' } | { type: 'ANKI_FIELDS'; model: string } | { type: 'RL_IMPORT'; items: { url: string; title: string }[] } | { type: 'RL_IMPORT_CLEAR' } | { type: 'HISTORY_ADD'; input: HistoryInput; force?: boolean } | { type: 'PAGE_DOWNLOAD'; id: string } | { type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW' | 'DRIVE_STATE' }, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | SavePageRequest | { type: 'OPEN_OPTIONS' | 'OPEN_SAVED' } | AnkiAddRequest | { type: 'ANKI_TEST' } | { type: 'ANKI_FIELDS'; model: string } | { type: 'RL_IMPORT'; items: { url: string; title: string }[] } | { type: 'RL_IMPORT_CLEAR' } | { type: 'HISTORY_ADD'; input: HistoryInput; force?: boolean } | { type: 'PAGE_DOWNLOAD'; id: string } | { type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW' | 'DRIVE_STATE' }, _sender, sendResponse) => {
   if (msg?.type === 'ANKI_ADD') {
     ankiAdd(msg).then(sendResponse)
     return true
@@ -147,6 +145,10 @@ chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | S
     const run = { DRIVE_CONNECT: connect, DRIVE_DISCONNECT: disconnect, DRIVE_SYNC_NOW: syncNow, DRIVE_STATE: getDriveState }[msg.type]
     run().then(sendResponse)
     return true
+  }
+  if (msg?.type === 'OPEN_SAVED') {
+    void openSavedPages()
+    return false
   }
   if (msg?.type === 'OPEN_OPTIONS') {
     void openSettingsWindow()

@@ -169,20 +169,35 @@ export function SavedPages() {
     if (!list.length) { setNotice('只能导入 PDF 文件。'); return }
     const folderNow = layout.folder && layout.folder !== ALL && layout.folder !== UNFILED ? layout.folder : undefined
     let lastId = ''
+    // Same file (name + size) already imported: don't add it twice, open the existing one.
+    const existing = (await listPages()).filter((p) => p.kind === 'pdf' && !p.deleted)
+    const skipped: string[] = []
+    let added = 0
+    let failed = false
     for (const [i, f] of list.entries()) {
       setPdfBusy(`正在导入 ${i + 1}/${list.length}：${f.name}`)
+      const title = f.name.replace(/\.pdf$/i, '') || 'PDF'
+      const dup = existing.find((p) => p.title === title && p.size === f.size)
+      if (dup) { skipped.push(f.name); lastId = dup.id; continue }
       try {
         const id = crypto.randomUUID()
-        const title = f.name.replace(/\.pdf$/i, '') || 'PDF'
         const savedAt = new Date().toISOString()
         await putArticle({ id, title, url: '', siteName: '本地 PDF', byline: '', content: '', savedAt, pdf: new Blob([f], { type: 'application/pdf' }) })
         await editPages((l) => [{ id, title, url: '', siteName: '本地 PDF', savedAt, size: f.size, pending: true, kind: 'pdf', folder: folderNow, updatedAt: Date.now() }, ...l])
         lastId = id
+        added++
+        existing.push({ id, title, url: '', siteName: '', savedAt, size: f.size, kind: 'pdf', updatedAt: 0 })
       } catch (e) {
+        failed = true
         setNotice(`导入「${f.name}」失败：${e instanceof Error ? e.message : String(e)}`)
       }
     }
     setPdfBusy('')
+    if (failed) { /* keep the error on screen */ } else if (skipped.length) {
+      setNotice(`${added ? `已导入 ${added} 个 PDF；` : ''}${skipped.length === 1 ? `「${skipped[0]}」` : `${skipped.length} 个文件`}之前已经导入过，没有重复添加${added ? '' : '，已为你打开'}。`)
+    } else if (added) {
+      setNotice(`已导入 ${added} 个 PDF。`)
+    }
     if (lastId) setSel({ key: lastId, src: chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(lastId)}`) })
     void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
   }
