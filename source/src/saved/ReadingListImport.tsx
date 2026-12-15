@@ -11,7 +11,7 @@ const day = (ms: number) => new Date(ms).toLocaleDateString('zh-CN', { month: '2
  * The import itself runs in the background (see background/readingListImport.ts): each page is
  * opened in a background tab, extracted, saved, and marked read. The dialog can be closed anytime.
  */
-export function ReadingListImport({ savedUrls, onClose }: { savedUrls: Set<string>; onClose: () => void }) {
+export function ReadingListImport({ savedUrls, onClose }: { savedUrls: Set<string>; onClose: (message?: string) => void }) {
   const [entries, setEntries] = useState<ReadingListEntry[] | null>(null)
   const [error, setError] = useState('')
   const [startMsg, setStartMsg] = useState<{ ok: boolean; text: string }>()
@@ -46,20 +46,25 @@ export function ReadingListImport({ savedUrls, onClose }: { savedUrls: Set<strin
       return
     }
     setPicked(new Set())
-    setStartMsg({ ok: true, text: `已加入后台导入：${res.queued} 篇${res.skipped ? `，${res.skipped} 篇已在稍后阅读里（跳过）` : ''}。可以关闭这个窗口了。` })
+    if (!res.queued) {
+      setStartMsg({ ok: true, text: `选中的 ${res.skipped ?? 0} 篇都已经在稍后阅读里了，没有重复导入。` })
+      return
+    }
+    // Queued: the left column shows progress from here on, so the dialog can go away.
+    onClose(res.skipped ? `已开始后台导入 ${res.queued} 篇；${res.skipped} 篇已在稍后阅读里，跳过。` : undefined)
   }
 
   const count = selectable.filter((e) => picked.has(e.url)).length
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6" onClick={() => onClose()}>
       <div className="flex max-h-full w-[560px] flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-semibold">从 Chrome 阅读清单导入</h2>
             <p className="text-[12px] text-gray-500">在手机 Chrome 里点 ⋮ →「添加到阅读清单」，同步到这台电脑后会出现在这里。</p>
           </div>
-          <button onClick={onClose} className="rounded-md px-2 py-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="关闭">✕</button>
+          <button onClick={() => onClose()} className="rounded-md px-2 py-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="关闭">✕</button>
         </div>
 
         <div className="min-h-[160px] flex-1 overflow-y-auto px-2 py-2">
@@ -111,7 +116,7 @@ export function ReadingListImport({ savedUrls, onClose }: { savedUrls: Set<strin
             全选未保存的
           </label>
           <span className="flex-1" />
-          <span className="text-[11px] text-gray-400">{running ? '后台导入中，可以关闭这个窗口' : '在后台导入，可随时关闭窗口；保存后标为已读'}</span>
+          <span className="text-[11px] text-gray-400">{running ? '后台导入中，进度显示在左栏' : '点导入后在后台进行，保存后标为已读'}</span>
           <button onClick={() => void start()} disabled={!count}
             className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-[13px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-50">
             {`导入选中${count ? `（${count}）` : ''}`}

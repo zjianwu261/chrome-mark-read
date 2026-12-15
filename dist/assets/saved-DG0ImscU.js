@@ -256,16 +256,20 @@ function ReadingListImport({ savedUrls, onClose }) {
       return;
     }
     setPicked(/* @__PURE__ */ new Set());
-    setStartMsg({ ok: true, text: `已加入后台导入：${res.queued} 篇${res.skipped ? `，${res.skipped} 篇已在稍后阅读里（跳过）` : ""}。可以关闭这个窗口了。` });
+    if (!res.queued) {
+      setStartMsg({ ok: true, text: `选中的 ${res.skipped ?? 0} 篇都已经在稍后阅读里了，没有重复导入。` });
+      return;
+    }
+    onClose(res.skipped ? `已开始后台导入 ${res.queued} 篇；${res.skipped} 篇已在稍后阅读里，跳过。` : void 0);
   };
   const count = selectable.filter((e) => picked.has(e.url)).length;
-  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6", onClick: onClose, children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex max-h-full w-[560px] flex-col rounded-2xl bg-white shadow-xl", onClick: (e) => e.stopPropagation(), children: [
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6", onClick: () => onClose(), children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex max-h-full w-[560px] flex-col rounded-2xl bg-white shadow-xl", onClick: (e) => e.stopPropagation(), children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 border-b border-gray-100 px-5 py-3", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "text-[15px] font-semibold", children: "从 Chrome 阅读清单导入" }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[12px] text-gray-500", children: "在手机 Chrome 里点 ⋮ →「添加到阅读清单」，同步到这台电脑后会出现在这里。" })
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: onClose, className: "rounded-md px-2 py-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700", "aria-label": "关闭", children: "✕" })
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => onClose(), className: "rounded-md px-2 py-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700", "aria-label": "关闭", children: "✕" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-[160px] flex-1 overflow-y-auto px-2 py-2", children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "px-3 py-10 text-center text-[13px] text-red-600", children: error }) : entries === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-10 text-center text-[13px] text-gray-400", children: "读取中…" }) : entries.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "px-3 py-10 text-center text-[13px] leading-relaxed text-gray-400", children: [
       "阅读清单是空的。",
@@ -318,7 +322,7 @@ function ReadingListImport({ savedUrls, onClose }) {
         "全选未保存的"
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[11px] text-gray-400", children: running ? "后台导入中，可以关闭这个窗口" : "在后台导入，可随时关闭窗口；保存后标为已读" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[11px] text-gray-400", children: running ? "后台导入中，进度显示在左栏" : "点导入后在后台进行，保存后标为已读" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(
         "button",
         {
@@ -979,7 +983,10 @@ function SavedPages() {
       ),
       /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: chrome.runtime.getURL("options/index.html"), title: "设置", className: "h-full w-full border-0" })
     ] }) }),
-    importing && /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingListImport, { savedUrls: new Set((pages ?? []).filter((p) => p.url).map((p) => normalizeUrl(p.url))), onClose: () => setImporting(false) }),
+    importing && /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingListImport, { savedUrls: new Set((pages ?? []).filter((p) => p.url).map((p) => normalizeUrl(p.url))), onClose: (message) => {
+      setImporting(false);
+      if (message) setNotice(message);
+    } }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "relative min-w-0 flex-1 bg-white", children: [
       layout.leftHidden && /* @__PURE__ */ jsxRuntimeExports.jsx(
         "button",

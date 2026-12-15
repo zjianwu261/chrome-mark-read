@@ -407,7 +407,7 @@ export function SavedPages() {
       )}
 
       {importing && (
-        <ReadingListImport savedUrls={new Set((pages ?? []).filter((p) => p.url).map((p) => normalizeUrl(p.url)))} onClose={() => setImporting(false)} />
+        <ReadingListImport savedUrls={new Set((pages ?? []).filter((p) => p.url).map((p) => normalizeUrl(p.url)))} onClose={(message) => { setImporting(false); if (message) setNotice(message) }} />
       )}
 
       {/* Right: the reader itself */}
