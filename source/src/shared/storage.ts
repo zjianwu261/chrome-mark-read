@@ -49,7 +49,8 @@ function normalizeActions(raw: unknown): PromptAction[] {
       edited: a.edited === true,
       ...(a.kind === 'dictionary' || a.kind === 'anki' ? { kind: a.kind } : null),
     }))
-    .filter((a) => !['translate', 'summary', 'ask'].includes(a.id))
+    // Retired buttons (词典 was dropped in 0.14: 解释 now covers words, with pronunciation and etymology).
+    .filter((a) => !['translate', 'summary', 'ask', 'dictionary'].includes(a.id) && a.kind !== 'dictionary')
     .filter((a) => a.label.length > 0
       && (a.mode === 'chat' || a.kind === 'dictionary' || a.kind === 'anki' || a.prompt.trim().length > 0))
   return clean.length > 0 ? clean : defaultActions()

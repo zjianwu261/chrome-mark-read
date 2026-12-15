@@ -71,15 +71,6 @@ export const DEFAULT_ACTIONS: PromptAction[] = [
 6. 如果选中的是单个单词（尤其是英文等外语单词），最后加一段「词源」：用两三句话说明它的来源（如拉丁语 / 希腊语 / 古英语）、词根词缀拆解及各部分含义，以及这些如何引出它现在的意思；能帮助记忆的同根词举一两个。不清楚的不要编造。短语或句子不需要这一段。`,
   },
   {
-    id: 'dictionary',
-    label: '词典',
-    kind: 'dictionary',
-    mode: 'run',
-    enabled: true,
-    // Unused: this button calls the dictionary API instead of the model.
-    prompt: '',
-  },
-  {
     id: 'anki',
     label: 'Anki',
     kind: 'anki',

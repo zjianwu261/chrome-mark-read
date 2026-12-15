@@ -3,7 +3,7 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
-import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-D1bavasH.js";
+import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-DLbB4A6m.js";
 const DEFAULT_DECK = "MarkRead";
 const DEFAULT_TAGS = "MarkRead";
 const DEFAULT_FRONT = "{{Content}}";
@@ -457,7 +457,7 @@ function Settings() {
         /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: resetActions, className: "text-xs text-gray-500 hover:text-[#2563EB]", children: "恢复默认" })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mb-3 text-xs text-gray-500", children: [
-        "自定义划词后弹出的按钮和它们的提示词。「词典」按钮直接查免费词典（dictionaryapi.dev，仅英文单词）， 不经过大模型。占位符：",
+        "自定义划词后弹出的按钮和它们的提示词。占位符：",
         /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "mx-1 rounded bg-gray-100 px-1 py-0.5 text-[11px]", children: "{{text}}" }),
         "选中文字、",
         /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "mx-1 rounded bg-gray-100 px-1 py-0.5 text-[11px]", children: "{{context}}" }),

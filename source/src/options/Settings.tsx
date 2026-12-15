@@ -278,8 +278,7 @@ export function Settings() {
             </button>
           </div>
           <p className="mb-3 text-xs text-gray-500">
-            自定义划词后弹出的按钮和它们的提示词。「词典」按钮直接查免费词典（dictionaryapi.dev，仅英文单词），
-            不经过大模型。占位符：
+            自定义划词后弹出的按钮和它们的提示词。占位符：
             <code className="mx-1 rounded bg-gray-100 px-1 py-0.5 text-[11px]">{'{{text}}'}</code>
             选中文字、
             <code className="mx-1 rounded bg-gray-100 px-1 py-0.5 text-[11px]">{'{{context}}'}</code>
