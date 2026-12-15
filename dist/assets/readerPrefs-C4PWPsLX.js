@@ -1,4 +1,4 @@
-import { S as SAVED_PAGES_KEY, g as getArticle } from "./markdownCss-DpfKa_Aj.js";
+import { S as SAVED_PAGES_KEY, g as getArticle, d as deleteArticle } from "./markdownCss-DpfKa_Aj.js";
 import { j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
 const LOCAL_HL_PREFIX = "web-highlights:";
 const SYNC_LINK_PREFIX = "sv:";
@@ -99,6 +99,34 @@ async function migratePages() {
     return out;
   });
   await chrome.storage.local.set({ svMigrated: true });
+  await dedupePages();
+}
+const dedupable = (p) => !p.deleted && !!p.url && p.kind !== "pdf" && !p.id.startsWith("sv:");
+async function dedupePages() {
+  const dropped = [];
+  await editPages((list) => {
+    var _a;
+    const groups = /* @__PURE__ */ new Map();
+    for (const p of list) if (dedupable(p)) {
+      const k = normalizeUrl(p.url);
+      groups.set(k, [...groups.get(k) ?? [], p]);
+    }
+    const keepPatch = /* @__PURE__ */ new Map();
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      group.sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.id.localeCompare(b.id));
+      const [keep, ...rest] = group;
+      const folder = keep.folder || ((_a = rest.find((p) => p.folder)) == null ? void 0 : _a.folder);
+      if (folder !== keep.folder) keepPatch.set(keep.id, { folder, updatedAt: Date.now() });
+      dropped.push(...rest.map((p) => p.id));
+    }
+    if (!dropped.length) return;
+    const gone = new Set(dropped);
+    return list.map((p) => gone.has(p.id) ? { ...p, deleted: true, pending: false, updatedAt: Date.now() } : keepPatch.has(p.id) ? { ...p, ...keepPatch.get(p.id) } : p);
+  });
+  for (const id of dropped) await deleteArticle(id).catch(() => {
+  });
+  return dropped.length;
 }
 const TRACKING = /^(utm_\w+|ref|ref_src|ref_url|fbclid|gclid|mc_cid|mc_eid|si|spm|share_source|share_medium|from|igshid)$/i;
 function normalizeUrl(raw) {

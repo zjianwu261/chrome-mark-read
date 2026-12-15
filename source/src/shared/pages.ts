@@ -1,5 +1,5 @@
 import { SAVED_PAGES_KEY, type SavedPageEntry } from './messages'
-import { getArticle } from './idb'
+import { deleteArticle, getArticle } from './idb'
 import { getSyncedLinks, urlKey } from './sync'
 
 export const PAGES_REV_KEY = 'pagesRev'
@@ -65,6 +65,49 @@ export async function migratePages() {
     return out
   })
   await chrome.storage.local.set({ svMigrated: true })
+  await dedupePages()
+}
+
+/** Pages that can be matched by URL (not PDFs, not old url-only stubs). */
+const dedupable = (p: SavedPageEntry) => !p.deleted && !!p.url && p.kind !== 'pdf' && !p.id.startsWith('sv:')
+
+/** The saved record for this page, if any (same URL after normalizeUrl). */
+export function findSamePage(list: SavedPageEntry[], url: string): SavedPageEntry | undefined {
+  const key = normalizeUrl(url)
+  return list.filter(dedupable).filter((p) => normalizeUrl(p.url) === key)
+    .sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.id.localeCompare(b.id))[0]
+}
+
+/**
+ * The same page saved more than once (older versions, or two devices at once): keep the earliest record
+ * (its folder / archive / reading position), take over a folder from the others if it has none, and
+ * delete the rest (the deletion syncs, and the sync trashes their Drive files). Deterministic, so every
+ * device picks the same keeper.
+ */
+export async function dedupePages(): Promise<number> {
+  const dropped: string[] = []
+  await editPages((list) => {
+    const groups = new Map<string, SavedPageEntry[]>()
+    for (const p of list) if (dedupable(p)) {
+      const k = normalizeUrl(p.url)
+      groups.set(k, [...(groups.get(k) ?? []), p])
+    }
+    const keepPatch = new Map<string, Partial<SavedPageEntry>>()
+    for (const group of groups.values()) {
+      if (group.length < 2) continue
+      group.sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.id.localeCompare(b.id))
+      const [keep, ...rest] = group
+      const folder = keep.folder || rest.find((p) => p.folder)?.folder
+      if (folder !== keep.folder) keepPatch.set(keep.id, { folder, updatedAt: Date.now() })
+      dropped.push(...rest.map((p) => p.id))
+    }
+    if (!dropped.length) return
+    const gone = new Set(dropped)
+    return list.map((p) => gone.has(p.id) ? { ...p, deleted: true, pending: false, updatedAt: Date.now() }
+      : keepPatch.has(p.id) ? { ...p, ...keepPatch.get(p.id) } : p)
+  })
+  for (const id of dropped) await deleteArticle(id).catch(() => {})
+  return dropped.length
 }
 
 const TRACKING = /^(utm_\w+|ref|ref_src|ref_url|fbclid|gclid|mc_cid|mc_eid|si|spm|share_source|share_medium|from|igshid)$/i

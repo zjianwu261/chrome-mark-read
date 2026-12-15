@@ -223,12 +223,19 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
       const day = art.savedAt.slice(0, 10)
       let fileId: string
       let size: number
+      // Saved again: overwrite its Drive file (a new one if that file is gone).
+      const put = async (name: string, body: string | Blob, mime: string) => {
+        if (rec.driveFileId) {
+          try { return await upload(pagesFolder, { id: rec.driveFileId } as DriveFile, name, body, mime) } catch (e) { if (e instanceof NeedAuth) throw e }
+        }
+        return upload(pagesFolder, undefined, name, body, mime)
+      }
       if (art.pdf) {
-        fileId = await upload(pagesFolder, undefined, `${day}_${sanitizeFilename(art.title)}.pdf`, art.pdf, 'application/pdf')
+        fileId = await put(`${day}_${sanitizeFilename(art.title)}.pdf`, art.pdf, 'application/pdf')
         size = art.pdf.size
       } else {
         const html = buildCleanHtml(art)
-        fileId = await upload(pagesFolder, undefined, `${day}_${sanitizeFilename(art.title)}.html`, html, 'text/html')
+        fileId = await put(`${day}_${sanitizeFilename(art.title)}.html`, html, 'text/html')
         size = new TextEncoder().encode(html).length
       }
       await editPages((l) => l.map((p) => p.id === rec.id ? { ...p, driveFileId: fileId, pending: false, uploadError: undefined, size, updatedAt: Date.now() } : p))

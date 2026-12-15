@@ -1,6 +1,6 @@
 import type { ExtractArticleRequest, ExtractArticleResponse, SavePageRequest, SavePageResponse, SavedPageEntry } from '../shared/messages'
 import { putArticle } from '../shared/idb'
-import { editPages, listPages } from '../shared/pages'
+import { editPages, findSamePage, listPages } from '../shared/pages'
 import { getDriveState, syncNow } from './drive'
 import { buildCleanHtml, inlineImages } from './pageHtml'
 
@@ -29,22 +29,31 @@ export async function savePage(tab: chrome.tabs.Tab | undefined, given?: SavePag
     const title = article.title || tab?.title || '未命名'
     const siteName = article.siteName || (url ? new URL(url).hostname : '')
     const content = await inlineImages(article.content)
-    const id = crypto.randomUUID()
-    const savedAt = new Date().toISOString()
+    // Already saved (same URL): refresh that record's content instead of adding a second copy.
+    const same = url ? findSamePage(await listPages(), url) : undefined
+    const id = same?.id ?? crypto.randomUUID()
+    const savedAt = same?.savedAt ?? new Date().toISOString()
     const byline = article.byline || ''
     const size = new TextEncoder().encode(buildCleanHtml({ id, title, url, siteName, byline, savedAt, content })).length
 
     await putArticle({ id, title, url, siteName, byline, content, savedAt })
-    await editPages((list) => [{ id, title, url, siteName, byline, savedAt, size, pending: true, updatedAt: Date.now() }, ...list])
+    if (same) {
+      // Same Drive file is overwritten on upload; folder and reading position stay; saving again takes it out of 归档.
+      await editPages((list) => list.map((p) => p.id === id
+        ? { ...p, title, siteName, byline, size, archived: undefined, pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
+    } else {
+      await editPages((list) => [{ id, title, url, siteName, byline, savedAt, size, pending: true, updatedAt: Date.now() }, ...list])
+    }
+    const again = same ? '（之前保存过，已更新为最新内容）' : ''
 
     if (!(await getDriveState()).connected) {
-      return { ok: true, status: 'offline', message: '已暂存，连接 Google Drive 后自动上传' }
+      return { ok: true, status: 'offline', message: `已暂存${again}，连接 Google Drive 后自动上传` }
     }
     const find = async () => (await listPages()).find((p) => p.id === id) as SavedPageEntry
     let state = await syncNow()
     let rec = await find()
     if (rec.pending && !state.lastError) { state = await syncNow(); rec = await find() } // a sync was already running
-    if (!rec.pending && rec.driveFileId) return { ok: true, status: 'uploaded', message: '已保存到 Google Drive' }
+    if (!rec.pending && rec.driveFileId) return { ok: true, status: 'uploaded', message: `已保存到 Google Drive${again}` }
     return { ok: true, status: 'error', message: `已暂存，上传失败将自动重试：${rec.uploadError || state.lastError || '未知原因'}` }
   } catch (e) {
     return { ok: false, error: `保存失败：${e instanceof Error ? e.message : String(e)}` }
