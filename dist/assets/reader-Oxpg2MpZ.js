@@ -53,7 +53,6 @@ function Toolbar(props) {
     return !!((_a = props.savedLabels) == null ? void 0 : _a.has(label));
   };
   const dot = (label) => mark(label) ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "ie-saved-dot", "aria-label": "已保存" }) : null;
-  const dictionary = props.actions.filter((a) => a.enabled && a.kind === "dictionary");
   const others = props.actions.filter((a) => a.enabled && a.id !== "explain" && a.kind !== "dictionary");
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(
     "div",
@@ -68,10 +67,6 @@ function Toolbar(props) {
         ] }),
         props.highlightLabel && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onHighlight, children: props.highlightLabel }),
         props.highlightLabel && props.onNote && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onNote, children: "笔记" }),
-        dictionary.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { onClick: () => props.onAction(action), title: mark(action.label) ? "已保存过：点击直接查看" : "查词典（不需要 API Key）", children: [
-          action.label,
-          dot(action.label)
-        ] }, action.id)),
         others.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "button",
           {
@@ -84,6 +79,7 @@ function Toolbar(props) {
           },
           action.id
         )),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onCopy, title: "复制选中的文字", children: "复制" }),
         props.status && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "ie-toolbar-status", role: "status", children: props.status })
       ]
     }
@@ -573,6 +569,27 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
         onExplain: () => {
           setMenuPos(null);
           setExplanation({ ...explain, label: "解释", mode: "run", kind: void 0 });
+        },
+        onCopy: async () => {
+          const text = selection.range.toString() || selection.text;
+          let ok = false;
+          try {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+          } catch {
+            try {
+              const sel = window.getSelection();
+              sel == null ? void 0 : sel.removeAllRanges();
+              sel == null ? void 0 : sel.addRange(selection.range);
+              ok = document.execCommand("copy");
+            } catch {
+            }
+          }
+          setStatus(ok ? "已复制" : "复制失败，请用 Ctrl/Cmd+C");
+          const id = idRef.current;
+          if (ok) setTimeout(() => {
+            if (idRef.current === id) dismiss();
+          }, 700);
         },
         highlightLabel: (_b = selection.highlightAction) == null ? void 0 : _b.label,
         onNote: ((_c = selection.highlightAction) == null ? void 0 : _c.setNote) ? () => {

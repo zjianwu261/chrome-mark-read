@@ -325,6 +325,22 @@ export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRang
             setMenuPos(null)
             setExplanation({ ...explain, label: '解释', mode: 'run', kind: undefined })
           }}
+          onCopy={async () => {
+            const text = selection.range.toString() || selection.text
+            let ok = false
+            try { await navigator.clipboard.writeText(text); ok = true } catch {
+              // Clipboard API blocked (insecure page, no focus): copy the live selection the old way.
+              try {
+                const sel = window.getSelection()
+                sel?.removeAllRanges(); sel?.addRange(selection.range)
+                ok = document.execCommand('copy')
+              } catch { /* reported below */ }
+            }
+            setStatus(ok ? '已复制' : '复制失败，请用 Ctrl/Cmd+C')
+            // Close shortly after, unless a new selection has replaced this one meanwhile.
+            const id = idRef.current
+            if (ok) setTimeout(() => { if (idRef.current === id) dismiss() }, 700)
+          }}
           highlightLabel={selection.highlightAction?.label}
           onNote={selection.highlightAction?.setNote ? () => {
             setNoteEdit({ x: menuPos.x, y: menuPos.y, action: selection.highlightAction! })
