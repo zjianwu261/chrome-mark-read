@@ -3,8 +3,8 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
-import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-DLbB4A6m.js";
-const DEFAULT_DECK = "MarkRead";
+import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-DVMC2nf4.js";
+const DEFAULT_DECK = "A1 每时每刻";
 const DEFAULT_TAGS = "MarkRead";
 const DEFAULT_FRONT = "{{Content}}";
 const DEFAULT_BACK = "{{Source}}";
@@ -132,7 +132,7 @@ function AnkiSettings({ settings, update }) {
       connected ? /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: settings.ankiModel ?? "", className: input, onChange: (e) => update({ ankiModel: e.target.value }), children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: "", children: [
           "自动（",
-          conn.autoModel ?? "问答题 / Basic",
+          conn.autoModel ?? "templateHighlight",
           "）"
         ] }),
         conn.models.map((m) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: m, children: m }, m))
@@ -141,7 +141,7 @@ function AnkiSettings({ settings, update }) {
         {
           className: input,
           value: settings.ankiModel ?? "",
-          placeholder: "留空自动用「问答题 / Basic」",
+          placeholder: "留空自动用 templateHighlight（没有时用「问答题 / Basic」）",
           onChange: (e) => update({ ankiModel: e.target.value })
         }
       ),

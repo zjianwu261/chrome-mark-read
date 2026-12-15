@@ -1,6 +1,6 @@
 import { getSettings } from '../shared/storage'
 import type { AnkiAddRequest, AnkiResponse } from '../shared/messages'
-import { DEFAULT_DECK, fieldTemplates, splitTags } from '../shared/anki'
+import { DEFAULT_DECK, DEFAULT_MODEL, fieldTemplates, splitTags } from '../shared/anki'
 
 /**
  * Cards go to Anki through the AnkiConnect add-on (code 2055492159), which listens on
@@ -36,11 +36,14 @@ async function ensurePermission() {
   if (r?.permission !== 'granted') throw new AnkiError('Anki 拒绝了 MarkRead 的访问。可以在 Anki → 工具 → 插件 → AnkiConnect → 配置里，把扩展加入 webCorsOriginList。')
 }
 
+/** Note type used when none is chosen: templateHighlight if Anki has it, else 问答题 / Basic. */
+const autoModel = (models: string[]) => [DEFAULT_MODEL, ...BASIC_MODELS].find((m) => models.includes(m)) ?? models[0]
+
 async function pickModel(wanted?: string): Promise<{ model: string; fields: string[] }> {
   const models = await call<string[]>('modelNames')
   const model = wanted && models.includes(wanted) ? wanted
-    : BASIC_MODELS.find((m) => models.includes(m)) ?? models[0]
-  if (wanted && model !== wanted) throw new AnkiError(`Anki 里没有叫「${wanted}」的笔记类型，请在设置里改一下（留空会自动用「问答题 / Basic」）。`)
+    : autoModel(models)
+  if (wanted && model !== wanted) throw new AnkiError(`Anki 里没有叫「${wanted}」的笔记类型，请在设置里改一下（留空会自动用 templateHighlight 或「问答题 / Basic」）。`)
   if (!model) throw new AnkiError('Anki 里没有可用的笔记类型。')
   const fields = await call<string[]>('modelFieldNames', { modelName: model })
   if (!fields.length) throw new AnkiError(`笔记类型「${model}」没有字段。`)
@@ -114,7 +117,7 @@ export async function ankiTest(): Promise<AnkiResponse & { decks?: string[]; mod
   try {
     await ensurePermission()
     const [decks, models] = await Promise.all([call<string[]>('deckNames'), call<string[]>('modelNames')])
-    const auto = BASIC_MODELS.find((m) => models.includes(m)) ?? models[0]
+    const auto = autoModel(models)
     return { ok: true, message: '已连接 Anki', decks, models, autoModel: auto }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }

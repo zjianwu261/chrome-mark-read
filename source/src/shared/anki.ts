@@ -1,7 +1,9 @@
 import type { Settings } from './types'
 
 /** Anki card settings shared by the settings page and the background (AnkiConnect). */
-export const DEFAULT_DECK = 'MarkRead'
+export const DEFAULT_DECK = 'A1 每时每刻'
+/** Used when no note type is chosen and Anki has it; otherwise 问答题 / Basic. */
+export const DEFAULT_MODEL = 'templateHighlight'
 export const DEFAULT_TAGS = 'MarkRead'
 export const DEFAULT_FRONT = '{{Content}}'
 export const DEFAULT_BACK = '{{Source}}'

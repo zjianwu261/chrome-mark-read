@@ -90,11 +90,11 @@ export function AnkiSettings({ settings, update }: { settings: Settings; update:
         <label className="text-gray-600">笔记类型</label>
         {connected ? (
           <select value={settings.ankiModel ?? ''} className={input} onChange={(e) => update({ ankiModel: e.target.value })}>
-            <option value="">自动（{conn.autoModel ?? '问答题 / Basic'}）</option>
+            <option value="">自动（{conn.autoModel ?? 'templateHighlight'}）</option>
             {conn.models.map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
         ) : (
-          <input className={input} value={settings.ankiModel ?? ''} placeholder="留空自动用「问答题 / Basic」"
+          <input className={input} value={settings.ankiModel ?? ''} placeholder="留空自动用 templateHighlight（没有时用「问答题 / Basic」）"
             onChange={(e) => update({ ankiModel: e.target.value })} />
         )}
 
