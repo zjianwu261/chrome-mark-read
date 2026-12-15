@@ -73,6 +73,16 @@ if (existsSync(`${DIST}/service-worker.js`)) {
   check('service-worker.js has no static import statements', !/^import\s/m.test(src))
 }
 
+// Phone app (PWA) in <repo>/docs, served by GitHub Pages.
+const DOCS = fileURLToPath(new URL('../../docs', import.meta.url))
+for (const f of ['index.html', 'manifest.webmanifest', 'sw.js', 'icons/icon180.png', 'icons/icon512.png']) {
+  check(`docs/${f} exists`, existsSync(`${DOCS}/${f}`))
+}
+if (existsSync(`${DOCS}/index.html`)) {
+  const html = readFileSync(`${DOCS}/index.html`, 'utf8')
+  check('PWA uses relative asset paths', !/(src|href)="\/(?!\/)/.test(html))
+}
+
 if (failed > 0) {
   console.error(`\n${failed} check(s) failed`)
   process.exit(1)

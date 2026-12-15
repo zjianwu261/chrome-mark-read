@@ -53,7 +53,7 @@ function encodePNG(size, pixels) {
   ])
 }
 
-function drawIcon(size) {
+function drawIcon(size, rounded = true) {
   const px = Buffer.alloc(size * size * 4)
   const blue = [0x25, 0x63, 0xeb]
   const white = [0xff, 0xff, 0xff]
@@ -85,7 +85,7 @@ function drawIcon(size) {
   }
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      if (!inRounded(x, y)) continue // transparent outside
+      if (rounded && !inRounded(x, y)) continue // transparent outside
       set(x, y, isGlyph(x, y) ? white : blue)
     }
   }
@@ -96,4 +96,12 @@ mkdirSync(OUT, { recursive: true })
 for (const size of [16, 32, 48, 128]) {
   writeFileSync(`${OUT}/icon${size}.png`, encodePNG(size, drawIcon(size)))
   console.log(`icons/icon${size}.png written`)
+}
+
+// Phone app (PWA) icons: full squares, iOS / Android round the corners themselves.
+const PWA_OUT = fileURLToPath(new URL('../src/pwa/public/icons', import.meta.url))
+mkdirSync(PWA_OUT, { recursive: true })
+for (const size of [180, 192, 512]) {
+  writeFileSync(`${PWA_OUT}/icon${size}.png`, encodePNG(size, drawIcon(size, false)))
+  console.log(`pwa icons/icon${size}.png written`)
 }

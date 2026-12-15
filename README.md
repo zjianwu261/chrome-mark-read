@@ -104,6 +104,32 @@ Drive 在以下时机同步：启动时、每 15 分钟一次、本机有改动�
 
 ---
 
+## 手机版（PWA）
+
+iPhone / iPad 上的 Chrome 和 Safari 不能装这个插件，所以另有一个网页版阅读器：它直接读取插件同步到 Google Drive 的 `MarkRead/` 文件夹，在手机上「添加到主屏幕」后像 App 一样全屏使用。不需要上架 App Store。
+
+目前能做的（第一阶段，只读）：
+- 用插件连接的同一个 Google 账户登录，看到稍后阅读的全部文章；按文件夹、归档筛选，搜索标题。
+- 阅读正文：字号、黑体 / 宋体、浅色 / 米色 / 深色；记住读到哪里，列表上显示「读到 N%」「已读完」。
+- 打开过的文章缓存在手机上，没网也能读（列表上带 ⤓）。
+- PDF 用系统自带的阅读器打开。
+
+还不能做的：高亮、笔记、划词解释、整理文件夹，保存新文章仍在电脑上（或用 Chrome 阅读清单）。阅读位置只记在这台设备上，不和电脑同步。
+
+### 一次性设置
+
+1. **Google Cloud 里加一个 Web 客户端**（必须是插件现在用的**同一个项目**，否则读不到插件建的文件）：
+   打开 [Google Cloud 控制台 → API 和服务 → 凭据](https://console.cloud.google.com/apis/credentials)，确认顶部选的是插件那个项目 →「创建凭据」→「OAuth 客户端 ID」→ 应用类型选「Web 应用」：
+   - 已获授权的 JavaScript 来源：`https://zjianwu261.github.io`
+   - 已获授权的重定向 URI：`https://zjianwu261.github.io/chrome-mark-read/`（结尾的 `/` 不能少）
+
+   创建后复制「客户端 ID」。如果「OAuth 同意屏幕」还在「测试」状态，确认自己的 Google 账户在测试用户里。
+2. **填入 Client ID**：写进 `source/src/pwa/config.ts` 的 `GOOGLE_CLIENT_ID`，然后 `npm run build`（会同时生成 `docs/`），提交推送。Client ID 不是密钥，只能从上面登记的网址使用，可以放进仓库。
+3. **开启 GitHub Pages**：仓库 Settings → Pages → Source 选「Deploy from a branch」，分支 `main`、目录 `/docs`，保存。一两分钟后可以访问 `https://zjianwu261.github.io/chrome-mark-read/`。
+4. **装到手机**：在 iPhone / iPad 的 Safari 打开上面的网址 → 分享按钮 →「添加到主屏幕」。从主屏幕图标打开，点「用 Google 登录」。
+
+Google 的登录有效期是 1 小时，过期后点「刷新」会自动重新登录（一般不用再点同意）。
+
 ## 安装
 
 **直接使用（不需要 Node）**
@@ -137,6 +163,7 @@ API Key 可以在这里申请：[DeepSeek](https://platform.deepseek.com/) · [O
 ```
 .
 ├── dist/                构建产物（已提交，可直接加载）
+├── docs/                手机版（PWA）构建产物，GitHub Pages 从这里发布
 └── source/
     ├── src/
     │   ├── ai/          模型服务适配、流式解析、词典
@@ -147,6 +174,7 @@ API Key 可以在这里申请：[DeepSeek](https://platform.deepseek.com/) · [O
     │   ├── saved/       稍后阅读列表、高亮、查询记录
     │   ├── options/     设置页
     │   ├── explanation/ 独立解释窗口
+    │   ├── pwa/         手机版（PWA）：Google 登录、读取 Drive、阅读页
     │   ├── shared/      存储、消息协议、同步、Markdown
     │   └── prompts.ts   内置提示词
     ├── public/          manifest.json、图标、PDF 阅读器

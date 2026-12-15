@@ -1,0 +1,4 @@
+@import "../reader/reader.css";
+
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }

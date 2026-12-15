@@ -1,14 +1,15 @@
 {
   "name": "markread",
   "private": true,
-  "version": "0.14.1",
+  "version": "0.15.0",
   "description": "MarkRead - 稍后读 + 划词解释（DeepSeek / OpenAI / Ollama），保存到 Google Drive",
   "type": "module",
   "scripts": {
     "icons": "node scripts/gen-icons.mjs",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && vite build && vite build -c vite.content.config.ts && vite build -c vite.background.config.ts && node scripts/copy-pdfjs.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "build": "npm run typecheck && vite build && vite build -c vite.content.config.ts && vite build -c vite.background.config.ts && node scripts/copy-pdfjs.mjs && npm run build:pwa",
+    "smoke": "node scripts/smoke.mjs",
+    "build:pwa": "vite build -c vite.pwa.config.ts"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

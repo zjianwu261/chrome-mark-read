@@ -6,6 +6,7 @@ import type {
 } from '../shared/messages'
 import { findTextRange, squash } from '../shared/findText'
 import { openSavedPages } from '../shared/openSaved'
+import { sanitize } from '../shared/sanitize'
 import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainMatch, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 import { getArticle } from '../shared/idb'
 import { SHADOW_CSS } from '../content/styles'
@@ -31,29 +32,6 @@ type View =
   | { kind: 'loading'; message?: string }
   | { kind: 'error'; message: string; url?: string }
   | { kind: 'ready'; title: string; html: string; byline: string; siteName: string; url: string; savedAt?: string; remote?: boolean }
-
-const DROP = 'script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg'
-
-/** Page content comes from arbitrary sites: keep only inert markup. */
-function sanitize(html: string): string {
-  const doc = new DOMParser().parseFromString(html, 'text/html')
-  doc.querySelectorAll(DROP).forEach((el) => el.remove())
-  for (const el of doc.body.querySelectorAll('*')) {
-    for (const attr of [...el.attributes]) {
-      const name = attr.name.toLowerCase()
-      const value = attr.value.trim().toLowerCase()
-      if (name.startsWith('on') || name === 'style' || name === 'class' || name === 'id'
-        || ((name === 'href' || name === 'src' || name === 'xlink:href') && /^(javascript|vbscript|data:text)/.test(value))) {
-        el.removeAttribute(attr.name)
-      }
-    }
-    if (el.tagName === 'A') {
-      el.setAttribute('target', '_blank')
-      el.setAttribute('rel', 'noreferrer noopener')
-    }
-  }
-  return doc.body.innerHTML
-}
 
 const isReadable = (url?: string) => !!url && /^(https?|file):/.test(url)
 

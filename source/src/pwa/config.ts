@@ -1,0 +1,7 @@
+/**
+ * Google OAuth client for the web version. Create it in the SAME Google Cloud project as the
+ * extension's client (drive.file only sees files made by that project), type「Web 应用」, with the
+ * site URL as an authorised JavaScript origin and redirect URI. See README「手机版（PWA）」.
+ * A client ID is not a secret; it only works from the URLs registered with it.
+ */
+export const GOOGLE_CLIENT_ID = ''

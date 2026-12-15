@@ -1,0 +1,35 @@
+/** Offline copy on this device: the page list and every article opened once (IndexedDB). */
+import type { SavedPageEntry } from '../shared/messages'
+
+export interface CachedArticle { id: string; title: string; url: string; siteName: string; byline: string; savedAt: string; content: string }
+
+const DB = 'markread-pwa'
+let opening: Promise<IDBDatabase> | undefined
+const db = () => opening ??= new Promise((resolve, reject) => {
+  const req = indexedDB.open(DB, 1)
+  req.onupgradeneeded = () => {
+    req.result.createObjectStore('kv')
+    req.result.createObjectStore('articles', { keyPath: 'id' })
+  }
+  req.onsuccess = () => resolve(req.result)
+  req.onerror = () => reject(req.error)
+})
+
+async function run<T>(store: string, mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest): Promise<T> {
+  const tx = (await db()).transaction(store, mode)
+  return new Promise((resolve, reject) => {
+    const req = op(tx.objectStore(store))
+    req.onsuccess = () => resolve(req.result as T)
+    req.onerror = () => reject(req.error)
+  })
+}
+
+export const getCachedPages = () => run<{ pages: SavedPageEntry[]; at: string } | undefined>('kv', 'readonly', (s) => s.get('pages'))
+export const setCachedPages = (pages: SavedPageEntry[]) => run('kv', 'readwrite', (s) => s.put({ pages, at: new Date().toISOString() }, 'pages'))
+export const getCachedArticle = (id: string) => run<CachedArticle | undefined>('articles', 'readonly', (s) => s.get(id))
+export const putCachedArticle = (a: CachedArticle) => run('articles', 'readwrite', (s) => s.put(a))
+export const cachedArticleIds = async () => new Set(await run<string[]>('articles', 'readonly', (s) => s.getAllKeys()))
+/** Drop offline copies of pages that are no longer in the list. */
+export async function pruneArticles(keep: Set<string>) {
+  for (const id of await cachedArticleIds()) if (!keep.has(id)) await run('articles', 'readwrite', (s) => s.delete(id))
+}

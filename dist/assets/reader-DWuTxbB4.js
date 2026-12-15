@@ -47,6 +47,25 @@ function findTextRange(root, text, prefix = "") {
   range.setEnd(nodes[last], offsets[last] + 1);
   return range;
 }
+const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
+function sanitize(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll(DROP).forEach((el) => el.remove());
+  for (const el of doc.body.querySelectorAll("*")) {
+    for (const attr of [...el.attributes]) {
+      const name = attr.name.toLowerCase();
+      const value = attr.value.trim().toLowerCase();
+      if (name.startsWith("on") || name === "style" || name === "class" || name === "id" || (name === "href" || name === "src" || name === "xlink:href") && /^(javascript|vbscript|data:text)/.test(value)) {
+        el.removeAttribute(attr.name);
+      }
+    }
+    if (el.tagName === "A") {
+      el.setAttribute("target", "_blank");
+      el.setAttribute("rel", "noreferrer noopener");
+    }
+  }
+  return doc.body.innerHTML;
+}
 function Toolbar(props) {
   const mark = (label) => {
     var _a;
@@ -714,25 +733,6 @@ async function fetchRemoteArticle(url, titleHint) {
 const OPEN_SAVED_KEY = "readerOpenSaved";
 const SIDEBAR_MIN_VIEWPORT = 1100;
 const SIDEBAR_MIN_EMBED = 900;
-const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
-function sanitize(html) {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  doc.querySelectorAll(DROP).forEach((el) => el.remove());
-  for (const el of doc.body.querySelectorAll("*")) {
-    for (const attr of [...el.attributes]) {
-      const name = attr.name.toLowerCase();
-      const value = attr.value.trim().toLowerCase();
-      if (name.startsWith("on") || name === "style" || name === "class" || name === "id" || (name === "href" || name === "src" || name === "xlink:href") && /^(javascript|vbscript|data:text)/.test(value)) {
-        el.removeAttribute(attr.name);
-      }
-    }
-    if (el.tagName === "A") {
-      el.setAttribute("target", "_blank");
-      el.setAttribute("rel", "noreferrer noopener");
-    }
-  }
-  return doc.body.innerHTML;
-}
 const isReadable = (url) => !!url && /^(https?|file):/.test(url);
 const formatDay = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
 function squashedOffset(root, range) {
