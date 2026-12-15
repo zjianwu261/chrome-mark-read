@@ -32,11 +32,16 @@ export function App() {
   const openReadLater = () => { void openSavedPages().finally(() => window.close()) }
   /** Shortcut actually bound to each command (users can change them in chrome://extensions/shortcuts). */
   const [keys, setKeys] = useState<Record<string, string>>({})
+  const [loadedKeys, setLoadedKeys] = useState(false)
   useEffect(() => {
-    chrome.commands.getAll().then((all) =>
-      setKeys(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? '']))),
-    ).catch(() => {})
+    chrome.commands.getAll().then((all) => {
+      setKeys(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? ''])))
+      setLoadedKeys(true)
+    }).catch(() => {})
   }, [])
+  /** Commands the manifest suggests a key for, but Chrome left unbound. */
+  const missingKeys = ([['save-page', '「保存正文」'], ['open-saved', '「稍后阅读」']] as const)
+    .filter(([name]) => !keys[name]).map(([, label]) => label)
   const keyHint = (name: string, light = false) => keys[name]
     ? <span className={`ml-2 text-[11px] font-normal ${light ? 'text-blue-100' : 'text-gray-400'}`}>{keys[name]}</span>
     : null
@@ -82,6 +87,14 @@ export function App() {
       >
         {keys['save-page'] || keys['open-saved'] ? '修改快捷键' : '设置快捷键'}
       </button>
+      {loadedKeys && missingKeys.length > 0 && (
+        <button
+          onClick={() => { void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }); window.close() }}
+          className="mt-1.5 w-full rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-[11px] leading-relaxed text-amber-800 hover:bg-amber-100"
+        >
+          {missingKeys.join('、')}的快捷键没有生效：Chrome 没有给它分配按键（扩展更新时新加的快捷键不会自动分配，或者和别的扩展冲突）。点这里，在打开的页面里找到 MarkRead 手动设置。
+        </button>
+      )}
 
       {saveResult && (
         <div

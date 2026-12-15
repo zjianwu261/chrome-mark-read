@@ -31,12 +31,15 @@ function App() {
     void openSavedPages().finally(() => window.close());
   };
   const [keys, setKeys] = reactExports.useState({});
+  const [loadedKeys, setLoadedKeys] = reactExports.useState(false);
   reactExports.useEffect(() => {
-    chrome.commands.getAll().then(
-      (all) => setKeys(Object.fromEntries(all.map((c) => [c.name ?? "", c.shortcut ?? ""])))
-    ).catch(() => {
+    chrome.commands.getAll().then((all) => {
+      setKeys(Object.fromEntries(all.map((c) => [c.name ?? "", c.shortcut ?? ""])));
+      setLoadedKeys(true);
+    }).catch(() => {
     });
   }, []);
+  const missingKeys = [["save-page", "「保存正文」"], ["open-saved", "「稍后阅读」"]].filter(([name]) => !keys[name]).map(([, label]) => label);
   const keyHint = (name, light = false) => keys[name] ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `ml-2 text-[11px] font-normal ${light ? "text-blue-100" : "text-gray-400"}`, children: keys[name] }) : null;
   const savePage = async () => {
     setSaving(true);
@@ -92,6 +95,20 @@ function App() {
         className: "mt-1.5 w-full text-center text-[11px] text-gray-400 hover:text-[#2563EB]",
         title: "在 Chrome 的扩展快捷键页面里修改",
         children: keys["save-page"] || keys["open-saved"] ? "修改快捷键" : "设置快捷键"
+      }
+    ),
+    loadedKeys && missingKeys.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+      "button",
+      {
+        onClick: () => {
+          void chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
+          window.close();
+        },
+        className: "mt-1.5 w-full rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-[11px] leading-relaxed text-amber-800 hover:bg-amber-100",
+        children: [
+          missingKeys.join("、"),
+          "的快捷键没有生效：Chrome 没有给它分配按键（扩展更新时新加的快捷键不会自动分配，或者和别的扩展冲突）。点这里，在打开的页面里找到 MarkRead 手动设置。"
+        ]
       }
     ),
     saveResult && /* @__PURE__ */ jsxRuntimeExports.jsx(
