@@ -5,7 +5,7 @@ import { sanitize } from '../shared/sanitize'
 import { SIZE, THEMES, type Prefs, type Theme } from '../shared/readerPrefs'
 import { updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
 import { cachedArticleIds, getCachedArticle, getCachedPages, pruneArticles, putCachedArticle, setCachedPages, type CachedArticle } from './cache'
-import { getPos, getReadAt, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
+import { loadMargin, MARGIN, saveMargin, getPos, getReadAt, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
 import { SwipeRow, Toast } from './Swipe'
 import { AddLink, InboxSection, pendingAdd, takeAddParam } from './Inbox'
 import type { InboxItem } from '../shared/inbox'
@@ -319,6 +319,8 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, onArc
   const [article, setArticle] = useState<CachedArticle>()
   const [error, setError] = useState<string>()
   const [showPrefs, setShowPrefs] = useState(false)
+  const [margin, setMarginState] = useState(loadMargin)
+  const setMargin = (v: number) => { const m = Math.min(MARGIN.max, Math.max(MARGIN.min, v)); setMarginState(m); saveMargin(m) }
   const [toast, setToast] = useState<string>()
   const html = useMemo(() => article ? sanitize(article.content) : '', [article])
   const restored = useRef(false)
@@ -401,6 +403,13 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, onArc
             <button className="chip rounded-lg px-3 py-1" disabled={prefs.size >= SIZE.max} onClick={() => setPrefs({ ...prefs, size: prefs.size + 1 })}>A+</button>
           </div>
           <div className="flex items-center gap-2">
+            <span className="muted w-10">边距</span>
+            <button className="chip rounded-lg px-3 py-1" disabled={margin <= MARGIN.min} onClick={() => setMargin(margin - MARGIN.step)} aria-label="边距减小">−</button>
+            <span className="w-8 text-center">{margin}</span>
+            <button className="chip rounded-lg px-3 py-1" disabled={margin >= MARGIN.max} onClick={() => setMargin(margin + MARGIN.step)} aria-label="边距增大">+</button>
+            {margin !== MARGIN.def && <button className="muted px-2 py-1 text-xs" onClick={() => setMargin(MARGIN.def)}>默认</button>}
+          </div>
+          <div className="flex items-center gap-2">
             <span className="muted w-10">字体</span>
             <button className="chip rounded-lg px-3 py-1" aria-pressed={prefs.font === 'sans'} onClick={() => setPrefs({ ...prefs, font: 'sans' })}>黑体</button>
             <button className="chip rounded-lg px-3 py-1" aria-pressed={prefs.font === 'serif'} onClick={() => setPrefs({ ...prefs, font: 'serif' })}>宋体</button>
@@ -416,7 +425,8 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, onArc
         </div>
       )}
 
-      <main className="px-5 pb-[calc(env(safe-area-inset-bottom)+96px)] pt-5">
+      <main className="pb-[calc(env(safe-area-inset-bottom)+96px)] pt-5"
+        style={{ paddingLeft: `max(${margin}px, env(safe-area-inset-left))`, paddingRight: `max(${margin}px, env(safe-area-inset-right))` }}>
         {page?.kind === 'pdf' ? (
           <PdfNotice page={page} />
         ) : error ? (
