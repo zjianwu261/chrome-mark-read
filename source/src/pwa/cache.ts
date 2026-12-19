@@ -33,3 +33,5 @@ export const cachedArticleIds = async () => new Set(await run<string[]>('article
 export async function pruneArticles(keep: Set<string>) {
   for (const id of await cachedArticleIds()) if (!keep.has(id)) await run('articles', 'readwrite', (s) => s.delete(id))
 }
+export const getKv = <T,>(key: string) => run<T | undefined>('kv', 'readonly', (s) => s.get(key))
+export const setKv = (key: string, value: unknown) => run('kv', 'readwrite', (s) => s.put(value, key))

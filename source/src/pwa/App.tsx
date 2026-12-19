@@ -6,6 +6,12 @@ import { SIZE, THEMES, type Prefs, type Theme } from '../shared/readerPrefs'
 import { configured, everSignedIn, fetchBlob, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
 import { cachedArticleIds, getCachedArticle, getCachedPages, pruneArticles, putCachedArticle, setCachedPages, type CachedArticle } from './cache'
 import { getPos, loadPrefs, READ_DONE, savePrefs, setPos } from './prefs'
+import { Annotator, MarksList } from './Annotate'
+import { loadMarks, markUrl, marksFor, onMarks, syncMarks } from './marks'
+import { DEFAULT_AI, loadAi, saveAi, type AiPrefs } from './ai'
+import { MARKDOWN_CSS } from '../shared/markdownCss'
+import { DEEPSEEK_MODELS } from '../ai/deepseek'
+import { OPENAI_MODELS } from '../ai/openai'
 
 const ALL = '*'
 const UNFILED = ''
@@ -24,6 +30,7 @@ export function App() {
   const [offline, setOffline] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<string | undefined>(articleId)
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs)
+  const [showSettings, setShowSettings] = useState(false)
   const setPrefs = (p: Prefs) => { setPrefsState(p); savePrefs(p) }
 
   // Back button / swipe: the open article lives in the URL hash (#a=<id>).
@@ -54,6 +61,7 @@ export function App() {
       await setCachedPages(list)
       await pruneArticles(new Set(list.map((p) => p.id)))
       setPages(list)
+      await syncMarks()
       setSyncedAt(new Date().toISOString())
       setOffline(await cachedArticleIds())
     } catch (e) {
@@ -77,10 +85,14 @@ export function App() {
 
   if (!configured()) return <Setup />
 
+  const settings = showSettings && <AiSettings onClose={() => setShowSettings(false)} />
   if (open) {
     const page = pages?.find((p) => p.id === open)
-    return <Reader key={open} id={open} page={page} prefs={prefs} setPrefs={setPrefs} onBack={closeArticle}
-      onCached={onCached} />
+    return <>
+      <Reader key={open} id={open} page={page} prefs={prefs} setPrefs={setPrefs} onBack={closeArticle}
+        onCached={onCached} onSettings={() => setShowSettings(true)} />
+      {settings}
+    </>
   }
 
   if (needLogin && !pages) {
@@ -96,9 +108,49 @@ export function App() {
     )
   }
 
-  return <List pages={pages ?? []} loading={!pages} syncing={syncing} syncedAt={syncedAt} status={status ?? signError}
+  return <>{settings}<List onSettings={() => setShowSettings(true)} pages={pages ?? []} loading={!pages} syncing={syncing} syncedAt={syncedAt} status={status ?? signError}
     needLogin={needLogin} offline={offline} onSync={() => void sync()} onOpen={openArticle}
-    onSignOut={() => { signOut(); setNeedLogin(true); setPages(undefined) }} />
+    onSignOut={() => { signOut(); setNeedLogin(true); setPages(undefined) }} /></>
+}
+
+/** 划词解释 needs a model: provider, key and model live only on this phone. */
+function AiSettings({ onClose }: { onClose: () => void }) {
+  const [p, setP] = useState<AiPrefs>(loadAi)
+  const models = p.provider === 'deepseek' ? DEEPSEEK_MODELS : p.provider === 'openai' ? OPENAI_MODELS : []
+  const field = 'w-full rounded-xl bg-gray-100 px-3 py-2 text-[16px] outline-none'
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-white text-gray-900">
+      <div className="mx-auto max-w-md px-4 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-[calc(env(safe-area-inset-top)+12px)]">
+        <div className="mb-4 flex items-center">
+          <h1 className="flex-1 text-lg font-semibold">划词解释设置</h1>
+          <button onClick={onClose} className="px-2 py-1 text-[15px] text-gray-500">取消</button>
+        </div>
+        <label className="mb-1 block text-sm text-gray-500">模型服务</label>
+        <div className="mb-4 flex gap-2">
+          {(['deepseek', 'openai', 'ollama'] as const).map((id) => (
+            <button key={id} onClick={() => setP({ ...p, provider: id, model: '' })}
+              className={`flex-1 rounded-xl border px-3 py-2 text-sm ${p.provider === id ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]' : 'border-gray-200'}`}>
+              {id === 'deepseek' ? 'DeepSeek' : id === 'openai' ? 'OpenAI' : 'Ollama'}
+            </button>
+          ))}
+        </div>
+        {p.provider !== 'ollama' && <>
+          <label className="mb-1 block text-sm text-gray-500">API Key</label>
+          <input className={field + ' mb-4'} type="password" autoComplete="off" value={p.apiKey} onChange={(e) => setP({ ...p, apiKey: e.target.value })} placeholder="sk-…" />
+        </>}
+        <label className="mb-1 block text-sm text-gray-500">模型</label>
+        <input className={field + ' mb-1'} list="mr-models" value={p.model} onChange={(e) => setP({ ...p, model: e.target.value })} placeholder={models[0] ?? 'llama3'} />
+        <datalist id="mr-models">{models.map((m) => <option key={m} value={m} />)}</datalist>
+        <p className="mb-4 text-xs text-gray-400">留空用默认：{models[0] ?? '见 Ollama'}</p>
+        <label className="mb-1 block text-sm text-gray-500">Base URL（可选）</label>
+        <input className={field + ' mb-1'} value={p.baseUrl} onChange={(e) => setP({ ...p, baseUrl: e.target.value })} placeholder={p.provider === 'ollama' ? 'http://电脑IP:11434' : '留空用官方地址'} />
+        {p.provider === 'ollama' && <p className="mb-4 text-xs text-gray-400">手机上的网页只能访问 https 地址；Ollama 需要放在 https 反向代理后面，并允许跨域（OLLAMA_ORIGINS）。</p>}
+        <p className="mb-6 mt-3 text-xs text-gray-400">这些设置只存在这台手机上，不会同步，也不会上传到 Drive。Key 只会发给你选的模型服务商。</p>
+        <button onClick={() => { saveAi(p); onClose() }} className="w-full rounded-xl bg-[#2563EB] px-4 py-3 font-medium text-white">保存</button>
+        {p !== DEFAULT_AI && p.apiKey && <button onClick={() => { const d = { ...DEFAULT_AI }; setP(d); saveAi(d) }} className="mt-3 w-full py-2 text-sm text-red-600">清除 Key</button>}
+      </div>
+    </div>
+  )
 }
 
 function Setup() {
@@ -113,11 +165,11 @@ function Setup() {
 // ---- list ---------------------------------------------------------------------------------------
 
 interface ListProps {
-  pages: SavedPageEntry[]; loading: boolean; syncing: boolean; syncedAt?: string; status?: string; needLogin: boolean
+  onSettings: () => void; pages: SavedPageEntry[]; loading: boolean; syncing: boolean; syncedAt?: string; status?: string; needLogin: boolean
   offline: Set<string>; onSync: () => void; onOpen: (id: string) => void; onSignOut: () => void
 }
 
-function List({ pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
+function List({ onSettings, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
   const [q, setQ] = useState('')
   const [folder, setFolder] = useState(() => localStorage.getItem('mr-folder') ?? ALL)
   const pick = (f: string) => { setFolder(f); localStorage.setItem('mr-folder', f) }
@@ -141,6 +193,7 @@ function List({ pages, loading, syncing, syncedAt, status, needLogin, offline, o
         <div className="mb-2 flex items-center gap-2">
           <h1 className="flex-1 text-lg font-semibold">稍后阅读</h1>
           <button onClick={onSync} disabled={syncing} className="rounded-lg px-2 py-1 text-sm text-[#2563EB] disabled:opacity-50">{syncing ? '同步中…' : '刷新'}</button>
+          <button onClick={onSettings} className="rounded-lg px-2 py-1 text-sm text-gray-500" aria-label="设置">⚙</button>
           <button onClick={() => { if (confirm('退出 Google 登录？这台设备上缓存的文章会保留。')) onSignOut() }} className="rounded-lg px-2 py-1 text-sm text-gray-400">退出</button>
         </div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索标题、网站" type="search"
@@ -189,15 +242,25 @@ function List({ pages, loading, syncing, syncedAt, status, needLogin, offline, o
 
 // ---- reader -------------------------------------------------------------------------------------
 
-interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; onBack: () => void; onCached: (id: string) => void }
+interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void }
 
-function Reader({ id, page, prefs, setPrefs, onBack, onCached }: ReaderProps) {
+function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings }: ReaderProps) {
   const [article, setArticle] = useState<CachedArticle>()
   const [error, setError] = useState<string>()
   const [showPrefs, setShowPrefs] = useState(false)
   const [toast, setToast] = useState<string>()
   const html = useMemo(() => article ? sanitize(article.content) : '', [article])
   const restored = useRef(false)
+  const content = useRef<HTMLDivElement>(null)
+  const [showMarks, setShowMarks] = useState(false)
+  const url = markUrl(page?.url || article?.url || '')
+  const [markCount, setMarkCount] = useState(0)
+  useEffect(() => {
+    if (!url) return
+    const count = () => setMarkCount(Object.keys(marksFor(url)).length)
+    void loadMarks().then(count)
+    return onMarks(count)
+  }, [url])
 
   useEffect(() => {
     let alive = true
@@ -254,6 +317,7 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached }: ReaderProps) {
       <header className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <button onClick={onBack} className="px-2 py-1 text-[15px] text-[var(--link)]">‹ 列表</button>
         <div className="muted min-w-0 flex-1 truncate text-center text-sm">{article?.siteName || page?.siteName}</div>
+        {article && <button onClick={() => setShowMarks(true)} className="px-2 py-1 text-[15px]" aria-label="本页高亮">✎{markCount > 0 && <span className="ml-0.5 text-xs">{markCount}</span>}</button>}
         <button onClick={() => setShowPrefs((v) => !v)} className="px-3 py-1 text-[15px]" aria-pressed={showPrefs}>Aa</button>
       </header>
 
@@ -295,10 +359,13 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached }: ReaderProps) {
               {[article.byline, article.siteName, new Date(article.savedAt).toLocaleDateString('zh-CN')].filter(Boolean).join(' · ')}
               {article.url && <> · <a href={article.url} target="_blank" rel="noreferrer noopener">原网页</a></>}
             </p>
-            <div dangerouslySetInnerHTML={{ __html: html }} />
+            <div ref={content} dangerouslySetInnerHTML={{ __html: html }} />
           </article>
         )}
       </main>
+      <style>{MARKDOWN_CSS}</style>
+      {article && url && <Annotator root={content} url={url} html={html} onNeedSettings={onSettings} />}
+      {showMarks && url && <MarksList root={content} url={url} onClose={() => setShowMarks(false)} />}
       {toast && <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+20px)] left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white">{toast}</div>}
     </div>
   )

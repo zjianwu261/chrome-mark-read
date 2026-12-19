@@ -2,3 +2,10 @@
 
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
+
+/* Selection bar and bottom sheets in the reader (follow the reader theme). */
+.reader .sel-bar { background: var(--fg); color: var(--bg); }
+.reader .sel-bar button { flex: 1; padding: 12px 4px; font-size: 15px; }
+.reader .sel-bar button + button { border-left: 1px solid color-mix(in srgb, var(--bg) 25%, transparent); }
+.reader .sheet { background: var(--bg); color: var(--fg); }
+.reader .sheet .ie-md { color: var(--fg); --ie-font-size: 15px; }

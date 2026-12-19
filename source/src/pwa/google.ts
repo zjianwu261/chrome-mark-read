@@ -1,14 +1,17 @@
 /**
  * Google sign-in (OAuth implicit flow by full-page redirect: works inside an iOS home-screen app,
- * where pop-ups don't) and read-only access to the extension's Drive folder.
+ * where pop-ups don't) and access to the extension's Drive folder: pages are read only, highlights
+ * are read and written (merged with the extension's copy the same way the extension merges).
  *
  * Drive layout (written by the extension, see src/background/drive.ts):
  *   My Drive/MarkRead/            folder with appProperties instaexplain=root
  *     pages.json                  {version:1, records:[SavedPageEntry]}
  *     pages/<day>_<title>.html    one per article (record.driveFileId), .pdf for imported PDFs
+ *     highlights.json             HighlightsFile: url -> markId -> mark, plus deletion tombstones
  */
 import { GOOGLE_CLIENT_ID } from './config'
 import type { SavedPageEntry } from '../shared/messages'
+import { mergeHighlights, stable, type HighlightsFile } from '../shared/highlightsMerge'
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const TOKEN_KEY = 'mr-token'
@@ -77,10 +80,10 @@ export function takeRedirect(): string | undefined {
   localStorage.setItem(SIGNED_KEY, '1')
 }
 
-async function api(path: string): Promise<Response> {
+async function api(path: string, init: RequestInit = {}): Promise<Response> {
   const t = readToken()
   if (!t) throw new NeedAuth('登录已过期')
-  const res = await fetch('https://www.googleapis.com' + path, { headers: { Authorization: `Bearer ${t.access}` } })
+  const res = await fetch('https://www.googleapis.com' + path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${t.access}` } })
   if (res.status === 401) { localStorage.removeItem(TOKEN_KEY); throw new NeedAuth('登录已过期') }
   if (!res.ok) throw new Error(`Drive 请求失败（${res.status}）`)
   return res
@@ -91,16 +94,54 @@ async function list(q: string): Promise<{ id: string; name: string }[]> {
   return (await res.json()).files ?? []
 }
 
+let rootId: string | undefined
+async function root(): Promise<string> {
+  if (rootId) return rootId
+  const [found] = await list(`mimeType='${FOLDER_MIME}' and trashed=false and appProperties has { key='instaexplain' and value='root' }`)
+  if (!found) throw new Error('Google Drive 里还没有 MarkRead 的数据。请先在电脑上的插件里连接 Google Drive 并同步一次；如果已经同步过，检查手机版的 Client ID 是否和插件在同一个 Google Cloud 项目里。')
+  return rootId = found.id
+}
+const fileIn = async (name: string) => (await list(`'${await root()}' in parents and trashed=false and name='${name}'`))[0]
+
 /** The list of saved pages, as the extension last synced it (deleted ones dropped, newest first). */
 export async function fetchPages(): Promise<SavedPageEntry[]> {
-  const [root] = await list(`mimeType='${FOLDER_MIME}' and trashed=false and appProperties has { key='instaexplain' and value='root' }`)
-  if (!root) throw new Error('Google Drive 里还没有 MarkRead 的数据。请先在电脑上的插件里连接 Google Drive 并同步一次；如果已经同步过，检查手机版的 Client ID 是否和插件在同一个 Google Cloud 项目里。')
-  const [file] = (await list(`'${root.id}' in parents and trashed=false and name='pages.json'`))
+  const file = await fileIn('pages.json')
   if (!file) return []
   const data = await (await api(`/drive/v3/files/${file.id}?alt=media`)).json() as { records?: SavedPageEntry[] }
   return (data.records ?? [])
     .filter((p) => p && p.id && !p.deleted && p.driveFileId)
     .sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
+}
+
+export const emptyHighlights = (): HighlightsFile => ({ version: 1, marks: {}, tombstones: {} })
+
+async function remoteHighlights(): Promise<{ id?: string; data: HighlightsFile }> {
+  const file = await fileIn('highlights.json')
+  if (!file) return { data: emptyHighlights() }
+  const raw = await (await api(`/drive/v3/files/${file.id}?alt=media`)).json() as Partial<HighlightsFile>
+  return { id: file.id, data: { version: 1, marks: raw.marks ?? {}, tombstones: raw.tombstones ?? {} } }
+}
+
+/**
+ * Two-way highlight sync: merges this device's copy with Drive's, uploads the result when it
+ * differs from what Drive has, and returns it (the new local copy).
+ */
+export async function syncHighlights(mine: HighlightsFile): Promise<HighlightsFile> {
+  const remote = await remoteHighlights()
+  const merged = mergeHighlights(mine, remote.data)
+  if (stable(merged) === stable(remote.data)) return merged
+  const body = JSON.stringify(merged)
+  if (remote.id) {
+    await api(`/upload/drive/v3/files/${remote.id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body })
+  } else {
+    const boundary = 'mr' + crypto.randomUUID()
+    const meta = JSON.stringify({ name: 'highlights.json', mimeType: 'application/json', parents: [await root()] })
+    await api('/upload/drive/v3/files?uploadType=multipart', {
+      method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body: `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`,
+    })
+  }
+  return merged
 }
 
 export const fetchText = async (fileId: string) => (await api(`/drive/v3/files/${fileId}?alt=media`)).text()
