@@ -13,7 +13,8 @@ import { ReadingListImport } from './ReadingListImport'
 import { useImportJobs } from './useImportJobs'
 import { READ_DONE, READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
 import { ALL, ARCHIVE, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
-import { getFolders, moveToFolder, setArchived } from '../shared/folders'
+import { getFolders, moveToFolder, setArchived, setRating } from '../shared/folders'
+import { Stars } from '../shared/Stars'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { LOCAL_HL_PREFIX, editHighlights, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 
@@ -33,8 +34,8 @@ const LEFT = { min: 260, max: 640, def: 360 }
 interface Layout { left: number; leftHidden: boolean; folder?: string; sort?: SortKey }
 
 /** Order of the 正文 list. 最近阅读 uses the reading position's timestamp (this computer only). */
-type SortKey = 'added' | 'read' | 'title'
-const SORTS: Record<SortKey, string> = { added: '最近添加', read: '最近阅读', title: '标题' }
+type SortKey = 'added' | 'read' | 'rating' | 'title'
+const SORTS: Record<SortKey, string> = { added: '最近添加', read: '最近阅读', rating: '评分', title: '标题' }
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -277,6 +278,8 @@ export function SavedPages() {
   const sort = layout.sort ?? 'added'
   if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
   // Opened ones first (most recent first), never-opened ones after them by date added.
+  // 评分: most stars first, unrated last, ties by date added.
+  else if (sort === 'rating') shown.sort((a, b) => ((b.rating ?? 0) - (a.rating ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   else if (sort === 'read') shown.sort((a, b) => ((readAt[b.id] ?? 0) - (readAt[a.id] ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
   // 高亮 tab: the article open on the right only (「全部」 lists every page's marks).
@@ -473,6 +476,10 @@ export function SavedPages() {
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500">
                       {p.kind === 'pdf' && <span className="rounded bg-red-50 px-1 font-medium text-red-600">PDF</span>}
                       {activeFolder === ALL && p.folder && <span className="max-w-[120px] truncate rounded bg-blue-50 px-1 text-[#2563EB]" title="所在文件夹">{p.folder}</span>}
+                      {/* Rated: stars always shown; unrated: on hover / when open, to rate it from the list. */}
+                      <span className={p.rating || active ? 'inline-flex text-gray-400' : 'hidden text-gray-400 group-hover:inline-flex'}>
+                        <Stars value={p.rating} size={12} onChange={(v) => void setRating(p.id, v)} />
+                      </span>
                       {p.siteName && <span className="max-w-[140px] truncate">{p.siteName}</span>}
                       <span>{sort === 'read' && readAt[p.id] ? `读于 ${formatDate(new Date(readAt[p.id]).toISOString())}` : formatDate(p.savedAt)}</span>
                       {p.size > 0 && <span>{formatSize(p.size)}</span>}

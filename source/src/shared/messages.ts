@@ -130,6 +130,8 @@ export interface SavedPageEntry {
   archived?: boolean
   /** 稍后阅读 folder name; absent = 未分类. Shared between devices. */
   folder?: string
+  /** 1–5 stars given by the reader; absent = not rated. Shared between devices. */
+  rating?: number
   deleted?: boolean
   /** The Drive file was moved to trash by this device. Local only. */
   fileTrashed?: boolean

@@ -41,6 +41,49 @@ async function setArchived(ids, archived) {
   const set = new Set(ids);
   await editPages((list) => list.map((p) => set.has(p.id) && !!p.archived !== archived ? { ...p, archived: archived || void 0, updatedAt: Date.now() } : p));
 }
+async function setRating(id, rating) {
+  await editPages((list) => list.map((p) => p.id === id && p.rating !== rating ? { ...p, rating, updatedAt: Date.now() } : p));
+}
+function Stars({ value, onChange, size = 14, className = "" }) {
+  const v = value ?? 0;
+  return /* @__PURE__ */ jsxRuntimeExports.jsx(
+    "span",
+    {
+      className: `inline-flex items-center ${className}`,
+      role: onChange ? "radiogroup" : "img",
+      "aria-label": v ? `${v} 星` : "未评分",
+      onClick: (e) => e.stopPropagation(),
+      children: [1, 2, 3, 4, 5].map((n) => {
+        const on = n <= v;
+        const star = /* @__PURE__ */ jsxRuntimeExports.jsx("svg", { width: size, height: size, viewBox: "0 0 20 20", "aria-hidden": true, children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "path",
+          {
+            d: "M10 1.8l2.5 5.3 5.8.7-4.3 4 1.1 5.7L10 14.7 4.9 17.5 6 11.8 1.7 7.8l5.8-.7z",
+            fill: on ? "#F59E0B" : "none",
+            stroke: on ? "#F59E0B" : "currentColor",
+            strokeOpacity: on ? 1 : 0.45,
+            strokeWidth: "1.4",
+            strokeLinejoin: "round"
+          }
+        ) });
+        return onChange ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            role: "radio",
+            "aria-checked": n === v,
+            "aria-label": `${n} 星`,
+            title: n === v ? "再点一次清除评分" : `${n} 星`,
+            className: "p-[1px] leading-none",
+            onClick: () => onChange(n === v ? void 0 : n),
+            children: star
+          },
+          n
+        ) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "p-[1px] leading-none", children: star }, n);
+      })
+    }
+  );
+}
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(v)));
 function ResizeHandle({ width, min, max, defaultWidth, edge, onChange, onCommit, style }) {
   const onPointerDown = (e) => {
@@ -133,12 +176,14 @@ export {
   SIZE as S,
   THEMES as T,
   WIDTHS as W,
-  ResizeHandle as a,
-  savePrefs as b,
-  createFolder as c,
-  deleteFolder as d,
-  READ_POS_PREFIX as e,
+  Stars as a,
+  setRating as b,
+  ResizeHandle as c,
+  savePrefs as d,
+  deleteFolder as e,
+  createFolder as f,
   getFolders as g,
+  READ_POS_PREFIX as h,
   loadPrefs as l,
   moveToFolder as m,
   onPrefsChanged as o,

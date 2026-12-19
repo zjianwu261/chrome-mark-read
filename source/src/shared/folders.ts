@@ -56,3 +56,9 @@ export async function setArchived(ids: string[], archived: boolean) {
   await editPages((list) => list.map((p) => set.has(p.id) && !!p.archived !== archived
     ? { ...p, archived: archived || undefined, updatedAt: Date.now() } : p))
 }
+
+/** 1–5 stars (undefined clears). Synced like archiving: the record gets a fresh updatedAt. */
+export async function setRating(id: string, rating: number | undefined) {
+  await editPages((list) => list.map((p) => p.id === id && p.rating !== rating
+    ? { ...p, rating, updatedAt: Date.now() } : p))
+}

@@ -122,7 +122,7 @@ export async function fetchPages(): Promise<SavedPageEntry[]> {
  * which the extension merges like an edit made on another computer (a deleted record also gets its
  * Drive file trashed there). Returns the new list.
  */
-export async function updatePage(id: string, patch: Pick<SavedPageEntry, 'archived' | 'deleted'>): Promise<SavedPageEntry[]> {
+export async function updatePage(id: string, patch: Pick<SavedPageEntry, 'archived' | 'deleted' | 'rating'>): Promise<SavedPageEntry[]> {
   const file = await fileIn('pages.json')
   if (!file) throw new Error('Drive 上没有文章列表。')
   const data = await (await api(`/drive/v3/files/${file.id}?alt=media`)).json() as { version?: number; records?: SavedPageEntry[] }

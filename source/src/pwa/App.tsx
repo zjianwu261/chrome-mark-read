@@ -15,6 +15,7 @@ import { Annotator, MarksList } from './Annotate'
 import { loadMarks, markUrl, marksFor, onMarks, syncMarks } from './marks'
 import { DEFAULT_AI, loadAi, saveAi, type AiPrefs } from './ai'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
+import { Stars } from '../shared/Stars'
 import { DEEPSEEK_MODELS } from '../ai/deepseek'
 import { OPENAI_MODELS } from '../ai/openai'
 
@@ -64,7 +65,7 @@ export function App() {
     setToast({ text, undo })
     toastTimer.current = setTimeout(() => setToast(undefined), undo ? 5000 : 3000)
   }
-  const writePage = async (id: string, patch: { archived?: boolean; deleted?: boolean }, optimistic: (ps: SavedPageEntry[]) => SavedPageEntry[]) => {
+  const writePage = async (id: string, patch: { archived?: boolean; deleted?: boolean; rating?: number }, optimistic: (ps: SavedPageEntry[]) => SavedPageEntry[]) => {
     let before: SavedPageEntry[] | undefined
     setPages((ps) => { before = ps; return ps && optimistic(ps) })
     try {
@@ -90,6 +91,9 @@ export function App() {
         (ps) => del ? [...ps, p].sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? '')) : ps.map((x) => x.id === p.id ? { ...x, archived: !archived } : x))
     })
   }
+  /** Stars (synced through pages.json like archiving). */
+  const ratePage = (p: SavedPageEntry, rating: number | undefined) =>
+    void writePage(p.id, { rating }, (ps) => ps.map((x) => x.id === p.id ? { ...x, rating } : x))
   /** 重新抓取 from the phone: the computer does it (via inbox.json), then the new copy comes down on the next open. */
   const requestRefetch = async (p: SavedPageEntry) => {
     if (!confirm('请电脑重新打开原网页抓取正文，覆盖现在保存的内容？（高亮、阅读位置、文件夹保留）')) return
@@ -158,6 +162,7 @@ export function App() {
         onCached={onCached} onSettings={() => setShowSettings(true)} listReady={!!pages && !syncing}
         onArchive={page && (() => { const unarchive = !!page.archived; void changePage(page, unarchive ? 'unarchive' : 'archive'); if (!unarchive) closeArticle() })}
         onDelete={page && (() => { void changePage(page, 'delete'); closeArticle() })}
+        onRate={page && ((v) => ratePage(page, v))}
         onRefetch={page && page.kind !== 'pdf' && /^https?:/i.test(page.url) ? () => void requestRefetch(page) : undefined} />
       {settings}
       {toastView}
@@ -260,6 +265,7 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
   })
   if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
   // 最近阅读: opened ones first (newest first), never-opened ones after them by date added.
+  else if (sort === 'rating') shown.sort((a, b) => ((b.rating ?? 0) - (a.rating ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   else if (sort === 'read') shown.sort((a, b) => (getReadAt(b.id) - getReadAt(a.id)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   const chip = (f: string, label: string) => (
     <button key={f} onClick={() => pick(f)}
@@ -312,6 +318,7 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
                   {p.title || p.url}
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-gray-400">
+                  {!!p.rating && <span className="shrink-0 text-[#F59E0B]" aria-label={`${p.rating} 星`}>{'★'.repeat(p.rating)}</span>}
                   <span className="truncate">{p.siteName}</span>
                   <span className="shrink-0">{sort === 'read' && getReadAt(p.id) ? `读于 ${day(new Date(getReadAt(p.id)).toISOString())}` : day(p.savedAt)}</span>
                   {p.folder && folder === ALL && <span className="shrink-0">· {p.folder}</span>}
@@ -333,9 +340,9 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
 // ---- reader -------------------------------------------------------------------------------------
 
 interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void; listReady: boolean
-  onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void }
+  onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void; onRate?: (v: number | undefined) => void }
 
-function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listReady, onArchive, onDelete, onRefetch }: ReaderProps) {
+function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listReady, onArchive, onDelete, onRefetch, onRate }: ReaderProps) {
   const [article, setArticle] = useState<CachedArticle>()
   const [error, setError] = useState<string>()
   const [showPrefs, setShowPrefs] = useState(false)
@@ -544,6 +551,12 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listR
               {article.url && <> · <a href={article.url} target="_blank" rel="noreferrer noopener">原网页</a></>}
             </p>
             <div ref={content} dangerouslySetInnerHTML={{ __html: html }} />
+            {onRate && (
+              <div className="mb-6 mt-10 flex flex-col items-center gap-2 border-t pt-6" style={{ borderColor: 'var(--line)' }} data-rate>
+                <span className="muted text-sm">{page?.rating ? '你的评分' : '给这篇打分'}</span>
+                <Stars value={page?.rating} size={30} onChange={onRate} />
+              </div>
+            )}
           </article>
         )}
       </main>

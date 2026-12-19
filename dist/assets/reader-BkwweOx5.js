@@ -5,7 +5,7 @@ import { g as getArticle, p as putArticle, S as SAVED_PAGES_KEY } from "./idb-CO
 import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-rP-O0yv8.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-DVMC2nf4.js";
 import { M as Markdown, a as MARKDOWN_CSS } from "./markdownCss-ClglovQM.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, a as ResizeHandle, N as NOTES_WIDTH, b as savePrefs } from "./readerPrefs-BPr60GyI.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, a as Stars, b as setRating, c as ResizeHandle, N as NOTES_WIDTH, d as savePrefs } from "./readerPrefs-MpyVwjdL.js";
 const SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA"]);
 const squash = (s) => s.replace(/\s+/g, "");
 function findTextRange(root, text, prefix = "") {
@@ -935,6 +935,7 @@ function Reader() {
   const html = view.kind === "ready" ? view.html : "";
   const archiveId = savedId || PARAM_SAVED || "";
   const [archived, setArchivedState] = reactExports.useState();
+  const [rating, setRatingState] = reactExports.useState();
   const [refetching, setRefetching] = reactExports.useState();
   const refetch = async () => {
     if (!archiveId || refetching === "正在重新抓取…") return;
@@ -946,8 +947,9 @@ function Reader() {
   reactExports.useEffect(() => {
     if (!archiveId) return setArchivedState(void 0);
     const look = () => void listPages().then((l) => {
-      var _a;
-      return setArchivedState(!!((_a = l.find((p) => p.id === archiveId)) == null ? void 0 : _a.archived));
+      const rec = l.find((p) => p.id === archiveId);
+      setArchivedState(!!(rec == null ? void 0 : rec.archived));
+      setRatingState(rec == null ? void 0 : rec.rating);
     });
     look();
     const listener = (c, area) => {
@@ -1450,6 +1452,10 @@ function Reader() {
                     children: archived ? "取消归档" : "🗄 归档"
                   }
                 ),
+                archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(Stars, { value: rating, size: 15, onChange: (v) => {
+                  setRatingState(v);
+                  void setRating(archiveId, v);
+                }, className: "ml-1" }),
                 archiveId && !view.remote && /^https?:/i.test(view.url) && /* @__PURE__ */ jsxRuntimeExports.jsx(
                   "button",
                   {

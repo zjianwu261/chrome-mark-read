@@ -17,7 +17,8 @@ import { fetchRemoteArticle } from './remote'
 import { rangeAtPoint } from '../shared/caret'
 import { READ_DONE, posKey, type ReadPos } from '../shared/readPos'
 import { listPages } from '../shared/pages'
-import { setArchived } from '../shared/folders'
+import { setArchived, setRating } from '../shared/folders'
+import { Stars } from '../shared/Stars'
 import { SAVED_PAGES_KEY } from '../shared/messages'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { DEFAULT_PREFS, NOTES_WIDTH, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
@@ -240,6 +241,7 @@ export function Reader() {
   // ---- Archive the saved article being read (稍后阅读) ----
   const archiveId = savedId || PARAM_SAVED || ''
   const [archived, setArchivedState] = useState<boolean>()
+  const [rating, setRatingState] = useState<number>()
   // 重新抓取: re-extract the original page into this saved article, then show the new copy.
   const [refetching, setRefetching] = useState<string>()
   const refetch = async () => {
@@ -251,7 +253,7 @@ export function Reader() {
   }
   useEffect(() => {
     if (!archiveId) return setArchivedState(undefined)
-    const look = () => void listPages().then((l) => setArchivedState(!!l.find((p) => p.id === archiveId)?.archived))
+    const look = () => void listPages().then((l) => { const rec = l.find((p) => p.id === archiveId); setArchivedState(!!rec?.archived); setRatingState(rec?.rating) })
     look()
     const listener = (c: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === 'local' && c[SAVED_PAGES_KEY]) look() }
     chrome.storage.onChanged.addListener(listener)
@@ -659,6 +661,9 @@ export function Reader() {
                     title={archived ? '放回稍后阅读的「全部」' : '读完了？归档后不再出现在「全部」里，可在「归档」里找到'}>
                     {archived ? '取消归档' : '🗄 归档'}
                   </button>
+                )}
+                {archiveId && archived !== undefined && (
+                  <Stars value={rating} size={15} onChange={(v) => { setRatingState(v); void setRating(archiveId, v) }} className="ml-1" />
                 )}
                 {archiveId && !view.remote && /^https?:/i.test(view.url) && (
                   <button className="chip rounded-md px-2 py-0.5" onClick={() => void refetch()} disabled={refetching === '正在重新抓取…'}

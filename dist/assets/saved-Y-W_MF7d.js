@@ -6,7 +6,7 @@ import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from ".
 import { n as normalizeUrl, m as migratePages, l as listPages, e as editHighlights, a as editPages, L as LOCAL_HL_PREFIX } from "./pages-De23nAbz.js";
 import { a as MARKDOWN_CSS, s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, M as Markdown, p as putHistory } from "./markdownCss-ClglovQM.js";
 import { g as getArticle, p as putArticle, d as deleteArticle } from "./idb-COUos-tq.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, b as savePrefs, s as setArchived, m as moveToFolder, F as FOLDER_MAX, d as deleteFolder, r as renameFolder, c as createFolder, a as ResizeHandle, R as READ_DONE, g as getFolders, e as READ_POS_PREFIX } from "./readerPrefs-BPr60GyI.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, d as savePrefs, s as setArchived, m as moveToFolder, F as FOLDER_MAX, e as deleteFolder, r as renameFolder, f as createFolder, c as ResizeHandle, R as READ_DONE, a as Stars, b as setRating, g as getFolders, h as READ_POS_PREFIX } from "./readerPrefs-MpyVwjdL.js";
 const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
 const dayOf = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
 const timeOf = (iso) => new Date(iso).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
@@ -483,7 +483,7 @@ async function readHighlights() {
 }
 const LAYOUT_KEY = "savedLayout";
 const LEFT = { min: 260, max: 640, def: 360 };
-const SORTS = { added: "最近添加", read: "最近阅读", title: "标题" };
+const SORTS = { added: "最近添加", read: "最近阅读", rating: "评分", title: "标题" };
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -736,6 +736,7 @@ function SavedPages() {
   const shown = (pages ?? []).filter((p) => (activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder)) && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q))));
   const sort = layout.sort ?? "added";
   if (sort === "title") shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, "zh"));
+  else if (sort === "rating") shown.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
   else if (sort === "read") shown.sort((a, b) => (readAt[b.id] ?? 0) - (readAt[a.id] ?? 0) || (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0);
   const currentForHl = sel ?? (live[0] ? { key: live[0].id } : void 0);
@@ -1060,6 +1061,7 @@ function SavedPages() {
                     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500", children: [
                       p.kind === "pdf" && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-red-50 px-1 font-medium text-red-600", children: "PDF" }),
                       activeFolder === ALL && p.folder && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "max-w-[120px] truncate rounded bg-blue-50 px-1 text-[#2563EB]", title: "所在文件夹", children: p.folder }),
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: p.rating || active ? "inline-flex text-gray-400" : "hidden text-gray-400 group-hover:inline-flex", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Stars, { value: p.rating, size: 12, onChange: (v) => void setRating(p.id, v) }) }),
                       p.siteName && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "max-w-[140px] truncate", children: p.siteName }),
                       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: sort === "read" && readAt[p.id] ? `读于 ${formatDate(new Date(readAt[p.id]).toISOString())}` : formatDate(p.savedAt) }),
                       p.size > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatSize(p.size) }),
