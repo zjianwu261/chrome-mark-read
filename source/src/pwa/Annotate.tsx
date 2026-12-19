@@ -124,7 +124,7 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
             if (!aiReady()) { onNeedSettings(); return }
             setSheet({ target: t, run: true })
           })}>解释</button>
-          {/* No 「高亮」 for a new selection (marks come from 笔记 / 解释); a selection on marks can still remove them. */}
+          {/* No 「高亮」 for a new selection (marks come with 解释 / 笔记); a selection on marks can still remove them. */}
           {highlighted && <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void editMarks(url, (s) => {
             for (const id of t.covering) delete s[id]
           }))}>取消高亮</button>}
@@ -160,7 +160,7 @@ function Sheet({ url, target, run, note: startNote, saved, onClose, onNeedSettin
   const write = (change: (m: HighlightMark) => void, dropIfEmpty = false) => editMarks(url, (s) => {
     const m = s[target.id] ??= JSON.parse(JSON.stringify(target.mark)) as HighlightMark
     change(m)
-    if (dropIfEmpty && !target.exists && !m.note && !m.explain?.length) delete s[target.id]
+    if (dropIfEmpty && !m.note && !m.explain?.length) delete s[target.id] // highlights go with their explanations (and note)
   })
   const addExplain = (text: string) => write((m) => { m.explain = pushExplain(m.explain, { action: EXPLAIN_LABEL, text, at: new Date().toISOString() }) })
 
@@ -224,7 +224,7 @@ function Sheet({ url, target, run, note: startNote, saved, onClose, onNeedSettin
                 <button className="chip rounded-lg px-3 py-1.5" onClick={() => { setEditing(false); setNoteText(mark?.note ?? '') }}>取消</button>
                 <button className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-white" onClick={() => {
                   const v = noteText.trim()
-                  void write((m) => { if (v) m.note = v; else delete m.note })
+                  void write((m) => { if (v) m.note = v; else delete m.note }, true)
                   setEditing(false)
                 }}>保存笔记</button>
               </div>
@@ -245,6 +245,7 @@ function Sheet({ url, target, run, note: startNote, saved, onClose, onNeedSettin
                   if (!m) return
                   const left = dropExplain(m.explain, i)
                   if (left) m.explain = left; else delete m.explain
+                  if (!m.explain && !m.note) delete s[target.id] // no explanation left: no highlight
                 })}>清除</button>
               </div>
               <Markdown text={e.text} />

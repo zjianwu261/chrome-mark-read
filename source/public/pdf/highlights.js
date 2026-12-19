@@ -151,6 +151,7 @@ export async function enableHighlights(pdf, eventBus, filename, viewer) {
         const t = ensure(saved)
         if (note && note.trim()) t.note = note.trim().slice(0, NOTE_MAX)
         else delete t.note
+        if (!t.note && !t.explain?.length) delete saved[id] // highlights go with their explanations (and note)
       }),
       addExplain: (entry) => edit((saved) => {
         const t = ensure(saved)
@@ -166,7 +167,7 @@ export async function enableHighlights(pdf, eventBus, filename, viewer) {
         if (i >= 0) t.explain.splice(i, 1)
         if (!t.explain.length) delete t.explain
         // A highlight that only existed to hold this answer goes away with it.
-        if (!existingId && !t.note && !t.explain) delete saved[id]
+        if (!t.note && !t.explain) delete saved[id] // highlights go with their explanations
       }),
     }
   }
@@ -270,7 +271,7 @@ export async function enableHighlights(pdf, eventBus, filename, viewer) {
     countEl.textContent = entries.length
     toggle.textContent = `批注 ${entries.length}`
     if (!entries.length) {
-      list.innerHTML = '<li class="notes-empty">在 PDF 里选中文字，用工具栏的「高亮」「笔记」或「解释 → 保存」，会列在这里。</li>'
+      list.innerHTML = '<li class="notes-empty">在 PDF 里选中文字，用工具栏的「笔记」或「解释」，会列在这里。</li>'
       return
     }
     list.innerHTML = entries.map(([id, m]) => {
@@ -333,6 +334,7 @@ export async function enableHighlights(pdf, eventBus, filename, viewer) {
       void edit((saved) => {
         saved[id]?.explain?.splice(i, 1)
         if (saved[id] && !saved[id].explain?.length) delete saved[id].explain
+        if (saved[id] && !saved[id].explain && !saved[id].note) delete saved[id] // no explanation left: no highlight
       })
     }
   })

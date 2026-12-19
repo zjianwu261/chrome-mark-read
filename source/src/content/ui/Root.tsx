@@ -284,13 +284,10 @@ export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRang
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [explanation, noteEdit, dismiss])
 
-  /** 「Anki」 button: highlight the selection (if not already), then add a card. Result shows in the toolbar. */
+  /** 「Anki」 button: add a card (no highlight: highlights go with explanations). Result shows in the toolbar. */
   const addToAnki = async (sel: ActiveSelection) => {
     const id = idRef.current
     setStatus('正在加入 Anki…')
-    try {
-      if (sel.highlightAction?.label === '高亮') await sel.highlightAction.apply()
-    } catch { /* the card matters more than the highlight */ }
     const src = getSource?.() ?? { url: location.href, title: document.title }
     let res: AnkiResponse | undefined
     try {

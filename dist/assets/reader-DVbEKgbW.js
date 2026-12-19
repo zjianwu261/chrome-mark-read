@@ -104,7 +104,7 @@ function Toolbar(props) {
           "button",
           {
             onClick: () => props.onAction(action),
-            title: action.kind === "anki" ? "高亮并加入 Anki（需要打开 Anki 并安装 AnkiConnect）" : mark(action.label) ? "已保存过：点击直接查看" : void 0,
+            title: action.kind === "anki" ? "加入 Anki（需要打开 Anki 并安装 AnkiConnect）" : mark(action.label) ? "已保存过：点击直接查看" : void 0,
             children: [
               action.label,
               action.kind !== "anki" && dot(action.label)
@@ -309,9 +309,11 @@ function webHighlights() {
       }),
       note: existing ? (_b = marks[existing]) == null ? void 0 : _b.note : void 0,
       setNote: (text) => edit((saved) => {
+        var _a2;
         const target = existing && saved[existing] || (saved[newId] ?? (saved[newId] = mark));
         if (text) target.note = text;
         else delete target.note;
+        if (!target.note && !((_a2 = target.explain) == null ? void 0 : _a2.length)) delete saved[existing && saved[existing] ? existing : newId];
       }),
       explains: exact ? (_c = marks[exact]) == null ? void 0 : _c.explain : (_d = marks[newId]) == null ? void 0 : _d.explain,
       addExplain: (entry) => edit((saved) => {
@@ -325,7 +327,7 @@ function webHighlights() {
         const left = dropExplain(target.explain, match);
         if (left) target.explain = left;
         else delete target.explain;
-        if (!exact && !target.note && !target.explain) delete saved[id];
+        if (!target.note && !target.explain) delete saved[id];
       })
     };
   };
@@ -557,13 +559,8 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [explanation, noteEdit, dismiss]);
   const addToAnki = async (sel) => {
-    var _a2;
     const id = idRef.current;
     setStatus("正在加入 Anki…");
-    try {
-      if (((_a2 = sel.highlightAction) == null ? void 0 : _a2.label) === "高亮") await sel.highlightAction.apply();
-    } catch {
-    }
     const src = (getSource == null ? void 0 : getSource()) ?? { url: location.href, title: document.title };
     let res;
     try {
@@ -575,9 +572,9 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
     if (res == null ? void 0 : res.ok) {
       setStatus(res.message ?? "已加入 Anki ✓");
       setTimeout(() => {
-        var _a3;
+        var _a2;
         if (id !== idRef.current) return;
-        (_a3 = window.getSelection()) == null ? void 0 : _a3.removeAllRanges();
+        (_a2 = window.getSelection()) == null ? void 0 : _a2.removeAllRanges();
         dismiss();
       }, 1500);
     } else {
@@ -1084,9 +1081,13 @@ function Reader() {
       return target;
     };
     const setNote = (note) => writeMarks((saved) => {
+      var _a2;
       const target = targetOf(saved);
       if (note) target.note = note.slice(0, NOTE_MAX);
       else delete target.note;
+      if (!target.note && !((_a2 = target.explain) == null ? void 0 : _a2.length)) {
+        for (const [k, v] of Object.entries(saved)) if (v === target) delete saved[k];
+      }
     });
     const flat = (s) => (s ?? "").replace(/\s+/g, " ").trim();
     const known = marksRef.current.find((m) => m.id === existingId);
@@ -1108,7 +1109,7 @@ function Reader() {
       const left = dropExplain(target.explain, match);
       if (left) target.explain = left;
       else delete target.explain;
-      if (!exactId && !target.note && !target.explain) delete saved[id];
+      if (!target.note && !target.explain) delete saved[id];
     });
     const explains = exactId ? known == null ? void 0 : known.explain : (_b = marksRef.current.find((m) => m.id === newMark().id)) == null ? void 0 : _b.explain;
     if (inside.length) {
@@ -1363,6 +1364,7 @@ function Reader() {
           var _a2, _b, _c;
           (_b = (_a2 = saved[m.id]) == null ? void 0 : _a2.explain) == null ? void 0 : _b.splice(i, 1);
           if (saved[m.id] && !((_c = saved[m.id].explain) == null ? void 0 : _c.length)) delete saved[m.id].explain;
+          if (saved[m.id] && !saved[m.id].explain && !saved[m.id].note) delete saved[m.id];
         }), children: "删除这条解释" })
       ] }, i))
     ] }, m.id);
