@@ -1,6 +1,7 @@
 import { Component, StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../options/index.css'
+import './theme.css'
 import { SavedPages } from './SavedPages'
 
 /** One malformed record must not blank the whole manager page. */

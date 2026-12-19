@@ -515,6 +515,11 @@ async function migrateExplanations() {
 }
 function SavedPages() {
   const [pages, setPages] = reactExports.useState(null);
+  const [theme, setTheme] = reactExports.useState("light");
+  reactExports.useEffect(() => {
+    void loadPrefs().then((p) => setTheme(p.theme));
+    return onPrefsChanged((p) => setTheme(p.theme));
+  }, []);
   const [localIds, setLocalIds] = reactExports.useState(/* @__PURE__ */ new Set());
   const [search, setSearch] = reactExports.useState("");
   const [notice, setNotice] = reactExports.useState("");
@@ -526,6 +531,38 @@ function SavedPages() {
   const [progress, setProgress] = reactExports.useState({});
   const [readAt, setReadAt] = reactExports.useState({});
   const [sel, setSel] = reactExports.useState();
+  const frame = reactExports.useRef(null);
+  const hlList = reactExports.useRef(null);
+  const [readingUrl, setReadingUrl] = reactExports.useState("");
+  const [focusMark, setFocusMark] = reactExports.useState();
+  reactExports.useEffect(() => {
+    const onMessage = (e) => {
+      var _a;
+      if (e.origin !== location.origin || e.source !== ((_a = frame.current) == null ? void 0 : _a.contentWindow)) return;
+      const d = e.data;
+      if ((d == null ? void 0 : d.source) !== "markread-reader" || !d.url) return;
+      if (d.type === "open") {
+        setReadingUrl(d.url);
+        setFocusMark(void 0);
+      }
+      if (d.type === "mark" && d.id) setFocusMark({ url: d.url, id: d.id, n: Date.now() });
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+  const sameUrl = (a, b) => !!a && !!b && normalizeUrl(a) === normalizeUrl(b);
+  reactExports.useEffect(() => {
+    var _a;
+    if (tab !== "highlights" || !hlList.current) return;
+    const sel2 = focusMark ? `[data-mark-id="${CSS.escape(focusMark.id)}"]` : "[data-current-page]";
+    (_a = hlList.current.querySelector(sel2)) == null ? void 0 : _a.scrollIntoView({ block: focusMark ? "center" : "start", behavior: "smooth" });
+  }, [tab, readingUrl, focusMark]);
+  const gotoMark = (url, id) => {
+    var _a;
+    setFocusMark({ url, id, n: Date.now() });
+    if (sameUrl(url, readingUrl) && ((_a = frame.current) == null ? void 0 : _a.contentWindow)) frame.current.contentWindow.postMessage({ source: "markread-page", type: "goto", id }, location.origin);
+    else openReader(url, url, void 0, id);
+  };
   const [importing, setImporting] = reactExports.useState(false);
   const importJobs = useImportJobs();
   const [settingsOpen, setSettingsOpen] = reactExports.useState(false);
@@ -699,7 +736,7 @@ function SavedPages() {
   const tabClass = (on) => `flex-1 rounded-lg px-2 py-1 text-[13px] ${on ? "bg-white font-medium shadow-sm" : "text-gray-500 hover:text-gray-800"}`;
   const btn = "rounded-md border border-gray-200 px-2 py-0.5 text-[11px] text-gray-500 hover:bg-gray-50";
   const delBtn = "rounded-md border border-gray-200 px-2 py-0.5 text-[11px] text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600";
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex h-screen overflow-hidden bg-[#F6F7F9] text-[#111827]", children: [
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "page-theme flex h-screen overflow-hidden bg-[#F6F7F9] text-[#111827]", "data-theme": theme, children: [
     !layout.leftHidden && /* @__PURE__ */ jsxRuntimeExports.jsxs("aside", { className: "relative flex flex-none flex-col border-r border-gray-200 bg-[#F6F7F9]", style: { width: layout.left }, children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx(
         ResizeHandle,
@@ -822,51 +859,67 @@ function SavedPages() {
               void importPdfs(e.dataTransfer.files);
             }
           },
-          children: tab === "history" ? /* @__PURE__ */ jsxRuntimeExports.jsx(HistoryTab, { q, openReader: (u, t) => openReader(u, t || u) }) : tab === "highlights" ? shownHighlights.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: q ? "没有匹配的结果" : "还没有高亮。在网页上选中文字，点工具栏里的「高亮」。" }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { className: "space-y-2", children: [
+          children: tab === "history" ? /* @__PURE__ */ jsxRuntimeExports.jsx(HistoryTab, { q, openReader: (u, t) => openReader(u, t || u) }) : tab === "highlights" ? shownHighlights.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: q ? "没有匹配的结果" : "还没有高亮。在网页上选中文字，点工具栏里的「高亮」。" }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { ref: hlList, className: "space-y-2", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: MARKDOWN_CSS }),
-            shownHighlights.map((h) => /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { className: `rounded-xl border bg-white p-3 ${(current == null ? void 0 : current.key) === h.url ? "border-[#2563EB]" : "border-gray-200"}`, children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex items-center gap-1.5", children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx(
-                  "button",
-                  {
-                    onClick: () => openReader(h.url, h.url),
-                    title: h.url,
-                    className: "min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[#2563EB] hover:underline",
-                    children: h.url
-                  }
-                ),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => clearHighlights(h.url), className: delBtn, children: "删除" })
-              ] }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: h.marks.map((m) => {
-                var _a;
-                return /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { className: "border-l-[3px] border-yellow-300 bg-yellow-50 px-2 py-1 text-[12px] leading-relaxed", children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    "button",
-                    {
-                      className: "block text-left hover:text-[#2563EB]",
-                      title: "在右侧定位到这条高亮",
-                      onClick: () => openReader(h.url, h.url, void 0, m.id),
-                      children: m.text
-                    }
-                  ),
-                  m.note && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-1 whitespace-pre-wrap border-t border-yellow-200 pt-1 text-gray-600", "data-note": true, children: m.note }),
-                  (_a = m.explain) == null ? void 0 : _a.map((e, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { className: "group mt-1 text-gray-600", children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsxs("summary", { className: "cursor-pointer", children: [
-                      e.action,
-                      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "group-open:hidden", children: [
-                        " · ",
-                        (e.text ?? "").replace(/\s+/g, " ").slice(0, 30),
-                        "…"
-                      ] }),
-                      " ",
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[#2563EB] group-open:hidden", children: "展开" }),
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "hidden text-[#2563EB] group-open:inline", children: "收起" })
-                    ] }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx(Markdown, { text: e.text })
-                  ] }, i))
-                ] }, m.id);
-              }) })
-            ] }, h.url))
+            shownHighlights.map((h) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+              "li",
+              {
+                "data-current-page": sameUrl(h.url, readingUrl) || void 0,
+                className: `scroll-mt-2 rounded-xl border bg-white p-3 ${sameUrl(h.url, readingUrl) || (current == null ? void 0 : current.key) === h.url ? "border-[#2563EB]" : "border-gray-200"}`,
+                children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex items-center gap-1.5", children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx(
+                      "button",
+                      {
+                        onClick: () => openReader(h.url, h.url),
+                        title: h.url,
+                        className: "min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[#2563EB] hover:underline",
+                        children: h.url
+                      }
+                    ),
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => clearHighlights(h.url), className: delBtn, children: "删除" })
+                  ] }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: h.marks.map((m) => {
+                    var _a;
+                    return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                      "li",
+                      {
+                        "data-mark-id": m.id,
+                        className: `border-l-[3px] bg-yellow-50 px-2 py-1 text-[12px] leading-relaxed transition-shadow ${(focusMark == null ? void 0 : focusMark.id) === m.id && sameUrl(focusMark.url, h.url) ? "border-[#2563EB] ring-2 ring-[#2563EB]/40" : "border-yellow-300"}`,
+                        children: [
+                          /* @__PURE__ */ jsxRuntimeExports.jsx(
+                            "button",
+                            {
+                              className: "block text-left hover:text-[#2563EB]",
+                              title: "在右侧定位到这条高亮",
+                              onClick: () => gotoMark(h.url, m.id),
+                              children: m.text
+                            }
+                          ),
+                          m.note && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-1 whitespace-pre-wrap border-t border-yellow-200 pt-1 text-gray-600", "data-note": true, children: m.note }),
+                          (_a = m.explain) == null ? void 0 : _a.map((e, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { className: "group mt-1 text-gray-600", children: [
+                            /* @__PURE__ */ jsxRuntimeExports.jsxs("summary", { className: "cursor-pointer", children: [
+                              e.action,
+                              /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "group-open:hidden", children: [
+                                " · ",
+                                (e.text ?? "").replace(/\s+/g, " ").slice(0, 30),
+                                "…"
+                              ] }),
+                              " ",
+                              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[#2563EB] group-open:hidden", children: "展开" }),
+                              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "hidden text-[#2563EB] group-open:inline", children: "收起" })
+                            ] }),
+                            /* @__PURE__ */ jsxRuntimeExports.jsx(Markdown, { text: e.text })
+                          ] }, i))
+                        ]
+                      },
+                      m.id
+                    );
+                  }) })
+                ]
+              },
+              h.url
+            ))
           ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex gap-1.5", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -1065,7 +1118,7 @@ function SavedPages() {
           children: "列表 »"
         }
       ),
-      current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src + "#" + reloadNonce) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" })
+      current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { ref: frame, src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src + "#" + reloadNonce) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" })
     ] })
   ] });
 }

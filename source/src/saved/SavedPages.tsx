@@ -8,6 +8,7 @@ import type { DriveState } from '../background/drive'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { deleteArticle, getArticle, putArticle } from '../shared/idb'
 import { ReaderControls } from './ReaderControls'
+import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
 import { ReadingListImport } from './ReadingListImport'
 import { useImportJobs } from './useImportJobs'
 import { READ_DONE, READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
@@ -64,6 +65,9 @@ async function migrateExplanations() {
 
 export function SavedPages() {
   const [pages, setPages] = useState<SavedPageEntry[] | null>(null)
+  // The left column takes the reader's colour theme (浅色 / 米色 / 深色).
+  const [theme, setTheme] = useState<Theme>('light')
+  useEffect(() => { void loadPrefs().then((p) => setTheme(p.theme)); return onPrefsChanged((p) => setTheme(p.theme)) }, [])
   const [localIds, setLocalIds] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
@@ -77,6 +81,35 @@ export function SavedPages() {
   const [readAt, setReadAt] = useState<Record<string, number>>({})
   /** What the right-hand reader shows; undefined = the newest saved page. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
+  // 高亮 tab <-> the reader on the right: the article being read (its URL as the reader reports it) and the mark in focus.
+  const frame = useRef<HTMLIFrameElement>(null)
+  const hlList = useRef<HTMLUListElement>(null)
+  const [readingUrl, setReadingUrl] = useState('')
+  const [focusMark, setFocusMark] = useState<{ url: string; id: string; n: number }>()
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== location.origin || e.source !== frame.current?.contentWindow) return
+      const d = e.data as { source?: string; type?: string; url?: string; id?: string }
+      if (d?.source !== 'markread-reader' || !d.url) return
+      if (d.type === 'open') { setReadingUrl(d.url); setFocusMark(undefined) }
+      if (d.type === 'mark' && d.id) setFocusMark({ url: d.url, id: d.id, n: Date.now() })
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+  const sameUrl = (a: string, b: string) => !!a && !!b && normalizeUrl(a) === normalizeUrl(b)
+  // Keep the list on what is being read: the article's highlights, or the mark just clicked in the text.
+  useEffect(() => {
+    if (tab !== 'highlights' || !hlList.current) return
+    const sel = focusMark ? `[data-mark-id="${CSS.escape(focusMark.id)}"]` : '[data-current-page]'
+    hlList.current.querySelector(sel)?.scrollIntoView({ block: focusMark ? 'center' : 'start', behavior: 'smooth' })
+  }, [tab, readingUrl, focusMark])
+  /** A mark clicked in the 高亮 tab: scroll the open article to it, or open the article there. */
+  const gotoMark = (url: string, id: string) => {
+    setFocusMark({ url, id, n: Date.now() })
+    if (sameUrl(url, readingUrl) && frame.current?.contentWindow) frame.current.contentWindow.postMessage({ source: 'markread-page', type: 'goto', id }, location.origin)
+    else openReader(url, url, undefined, id)
+  }
   const [importing, setImporting] = useState(false)
   const importJobs = useImportJobs()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -252,7 +285,7 @@ export function SavedPages() {
   const delBtn = 'rounded-md border border-gray-200 px-2 py-0.5 text-[11px] text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600'
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#F6F7F9] text-[#111827]">
+    <div className="page-theme flex h-screen overflow-hidden bg-[#F6F7F9] text-[#111827]" data-theme={theme}>
       {/* Left: list, search, tabs, reading controls, settings */}
       {!layout.leftHidden && (
       <aside className="relative flex flex-none flex-col border-r border-gray-200 bg-[#F6F7F9]" style={{ width: layout.left }}>
@@ -324,10 +357,11 @@ export function SavedPages() {
                 {q ? '没有匹配的结果' : '还没有高亮。在网页上选中文字，点工具栏里的「高亮」。'}
               </div>
             ) : (
-              <ul className="space-y-2">
+              <ul ref={hlList} className="space-y-2">
                 <style>{MARKDOWN_CSS}</style>
                 {shownHighlights.map((h) => (
-                  <li key={h.url} className={`rounded-xl border bg-white p-3 ${current?.key === h.url ? 'border-[#2563EB]' : 'border-gray-200'}`}>
+                  <li key={h.url} data-current-page={sameUrl(h.url, readingUrl) || undefined}
+                    className={`scroll-mt-2 rounded-xl border bg-white p-3 ${sameUrl(h.url, readingUrl) || current?.key === h.url ? 'border-[#2563EB]' : 'border-gray-200'}`}>
                     <div className="mb-2 flex items-center gap-1.5">
                       <button onClick={() => openReader(h.url, h.url)} title={h.url}
                         className="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[#2563EB] hover:underline">{h.url}</button>
@@ -335,9 +369,10 @@ export function SavedPages() {
                     </div>
                     <ul className="space-y-1.5">
                       {h.marks.map((m) => (
-                        <li key={m.id} className="border-l-[3px] border-yellow-300 bg-yellow-50 px-2 py-1 text-[12px] leading-relaxed">
+                        <li key={m.id} data-mark-id={m.id}
+                          className={`border-l-[3px] bg-yellow-50 px-2 py-1 text-[12px] leading-relaxed transition-shadow ${focusMark?.id === m.id && sameUrl(focusMark.url, h.url) ? 'border-[#2563EB] ring-2 ring-[#2563EB]/40' : 'border-yellow-300'}`}>
                           <button className="block text-left hover:text-[#2563EB]" title="在右侧定位到这条高亮"
-                            onClick={() => openReader(h.url, h.url, undefined, m.id)}>{m.text}</button>
+                            onClick={() => gotoMark(h.url, m.id)}>{m.text}</button>
                           {m.note && <div className="mt-1 whitespace-pre-wrap border-t border-yellow-200 pt-1 text-gray-600" data-note>{m.note}</div>}
                           {m.explain?.map((e, i) => (
                             <details key={i} className="group mt-1 text-gray-600">
@@ -474,7 +509,7 @@ export function SavedPages() {
             style={{ writingMode: 'vertical-rl' }}>列表 »</button>
         )}
         {current ? (
-          <iframe key={current.src + '#' + reloadNonce} src={current.src} title="阅读" className="h-full w-full border-0" />
+          <iframe ref={frame} key={current.src + '#' + reloadNonce} src={current.src} title="阅读" className="h-full w-full border-0" />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-gray-400">
             {pages === null ? '加载中…' : '在左侧选择一篇文章开始阅读'}

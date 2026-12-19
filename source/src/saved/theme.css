@@ -1,0 +1,38 @@
+/*
+ * The manager page follows the reader's colour theme (浅色 / 米色 / 深色): the left column is recoloured here.
+ * Unlayered rules beat Tailwind's utilities layer, so plain class selectors are enough.
+ */
+.page-theme[data-theme="sepia"] { --pg: #ebe0c6; --card: #f4ecd8; --fg: #433422; --muted: #7a6a55; --faint: #9c8a70; --line: #d9caa8; --soft: #e3d6b8; --hover: #e6d9bb; --accent-bg: #e8d9b5; }
+.page-theme[data-theme="dark"] { --pg: #18191c; --card: #232428; --fg: #e3e3e6; --muted: #a3a3ab; --faint: #7c7c85; --line: #3a3b41; --soft: #2e2f34; --hover: #2c2d32; --accent-bg: #1f2a3d; }
+
+.page-theme:is([data-theme="sepia"], [data-theme="dark"]) {
+  color-scheme: light;
+  & { background: var(--pg); color: var(--fg); }
+  & .bg-\[\#F6F7F9\] { background: var(--pg); }
+  & .bg-white { background: var(--card); }
+  & .bg-gray-100, & .bg-gray-200\/70 { background: var(--soft); }
+  & .bg-blue-50 { background: var(--accent-bg); }
+  & .text-\[\#111827\], & .text-gray-800, & .text-gray-700 { color: var(--fg); }
+  & .text-gray-600, & .text-gray-500 { color: var(--muted); }
+  & .text-gray-400 { color: var(--faint); }
+  & .border-gray-100, & .border-gray-200, & .border-gray-300 { border-color: var(--line); }
+  & .hover\:bg-gray-50:hover, & .hover\:bg-gray-100:hover, & .hover\:bg-gray-200\/70:hover { background: var(--hover); }
+  & .hover\:text-gray-700:hover, & .hover\:text-gray-800:hover { color: var(--fg); }
+  & .hover\:border-gray-300:hover { border-color: var(--muted); }
+  & .border-\[\#2563EB\], & .focus\:border-\[\#2563EB\]:focus, & .hover\:border-\[\#2563EB\]:hover { border-color: #2563EB; }
+  & input, & select, & textarea { color: var(--fg); }
+  & input::placeholder { color: var(--faint); }
+}
+.page-theme[data-theme="dark"] {
+  color-scheme: dark;
+  & .text-\[\#2563EB\], & .hover\:text-\[\#2563EB\]:hover { color: #7ab4ff; }
+  & .bg-yellow-50 { background: #3a3420; }
+  & .border-yellow-300 { border-color: #a38a2c; }
+  & .bg-amber-50 { background: #3a2f1c; }
+  & .border-amber-200 { border-color: #6b5426; }
+  & .text-amber-800 { color: #f0c987; }
+  & .bg-emerald-50 { background: #1d3328; }
+  & .text-emerald-700 { color: #7fd6a8; }
+  & .bg-red-50 { background: #3a2022; }
+  & .text-red-600 { color: #ff8a8a; }
+}

@@ -1215,6 +1215,28 @@ function Reader() {
     CSS.highlights.set("reader-mark-flash", new Highlight(r));
     window.setTimeout(() => CSS.highlights.delete("reader-mark-flash"), 2500);
   };
+  const flashRef = reactExports.useRef(flashMark);
+  flashRef.current = flashMark;
+  reactExports.useEffect(() => {
+    if (!EMBED || !pageUrl) return;
+    const post = (msg) => window.parent.postMessage({ source: "markread-reader", url: pageUrl, ...msg }, location.origin);
+    post({ type: "open" });
+    const onClick = (e) => {
+      const hit = rangeAtPoint(painted.current, e.clientX, e.clientY);
+      if (hit) post({ type: "mark", id: hit[0] });
+    };
+    const onMessage = (e) => {
+      if (e.origin !== location.origin || e.source !== window.parent) return;
+      const d = e.data;
+      if ((d == null ? void 0 : d.source) === "markread-page" && d.type === "goto" && d.id) flashRef.current(d.id);
+    };
+    document.addEventListener("click", onClick);
+    window.addEventListener("message", onMessage);
+    return () => {
+      document.removeEventListener("click", onClick);
+      window.removeEventListener("message", onMessage);
+    };
+  }, [pageUrl]);
   const orderedMarks = [...marks].sort((a, b) => {
     const ra = painted.current.get(a.id);
     const rb = painted.current.get(b.id);
