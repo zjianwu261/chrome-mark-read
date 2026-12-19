@@ -4,4 +4,4 @@
  * site URL as an authorised JavaScript origin and redirect URI. See README「手机版（PWA）」.
  * A client ID is not a secret; it only works from the URLs registered with it.
  */
-export const GOOGLE_CLIENT_ID = ''
+export const GOOGLE_CLIENT_ID = '447167454630-glvdr0k72s75ojb2b6unqrif3osklsha.apps.googleusercontent.com'
