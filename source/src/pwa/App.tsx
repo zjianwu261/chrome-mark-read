@@ -3,9 +3,10 @@ import type { SavedPageEntry } from '../shared/messages'
 import { parsePageHtml } from '../background/pageHtml'
 import { sanitize } from '../shared/sanitize'
 import { SIZE, THEMES, type Prefs, type Theme } from '../shared/readerPrefs'
-import { configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
+import { updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
 import { cachedArticleIds, getCachedArticle, getCachedPages, pruneArticles, putCachedArticle, setCachedPages, type CachedArticle } from './cache'
 import { getPos, getReadAt, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
+import { SwipeRow, Toast } from './Swipe'
 import { AddLink, InboxSection, pendingAdd, takeAddParam } from './Inbox'
 import type { InboxItem } from '../shared/inbox'
 import { normalizeUrl } from '../shared/pages'
@@ -52,6 +53,42 @@ export function App() {
     if (history.state?.mr === 'article') history.back()
     else { history.replaceState(null, '', location.pathname); setOpen(undefined) }
   }
+  // Archive / delete (list swipes, reader dock): shown at once, written to Drive's pages.json, undoable.
+  const [toast, setToast] = useState<{ text: string; undo?: () => void }>()
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>()
+  const showToast = (text: string, undo?: () => void) => {
+    clearTimeout(toastTimer.current)
+    setToast({ text, undo })
+    toastTimer.current = setTimeout(() => setToast(undefined), undo ? 5000 : 3000)
+  }
+  const writePage = async (id: string, patch: { archived?: boolean; deleted?: boolean }, optimistic: (ps: SavedPageEntry[]) => SavedPageEntry[]) => {
+    let before: SavedPageEntry[] | undefined
+    setPages((ps) => { before = ps; return ps && optimistic(ps) })
+    try {
+      const list = await updatePage(id, patch)
+      setPages(list)
+      await setCachedPages(list)
+      return true
+    } catch (e) {
+      setPages(before)
+      showToast(e instanceof NeedAuth ? '登录已过期：点「刷新」重新登录后再试。' : !navigator.onLine ? '没有网络，没能改动。' : `没能改动：${e instanceof Error ? e.message : String(e)}`)
+      return false
+    }
+  }
+  const changePage = async (p: SavedPageEntry, action: 'archive' | 'unarchive' | 'delete') => {
+    const del = action === 'delete'
+    const archived = action === 'archive'
+    const done = writePage(p.id, del ? { deleted: true } : { archived },
+      (ps) => del ? ps.filter((x) => x.id !== p.id) : ps.map((x) => x.id === p.id ? { ...x, archived } : x))
+    showToast(del ? '已删除' : archived ? '已归档' : '已放回列表', async () => {
+      setToast(undefined)
+      if (!(await done)) return
+      await writePage(p.id, del ? { deleted: false } : { archived: !archived },
+        (ps) => del ? [...ps, p].sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? '')) : ps.map((x) => x.id === p.id ? { ...x, archived: !archived } : x))
+    })
+  }
+  const toastView = toast && <Toast text={toast.text} undo={!!toast.undo} onUndo={toast.undo} />
+
   const onCached = useCallback((id: string) => setOffline((s) => new Set(s).add(id)), [])
 
   const sync = useCallback(async () => {
@@ -99,8 +136,11 @@ export function App() {
     const page = pages?.find((p) => p.id === open)
     return <>
       <Reader key={open} id={open} page={page} prefs={prefs} setPrefs={setPrefs} onBack={closeArticle}
-        onCached={onCached} onSettings={() => setShowSettings(true)} />
+        onCached={onCached} onSettings={() => setShowSettings(true)}
+        onArchive={page && (() => { const unarchive = !!page.archived; void changePage(page, unarchive ? 'unarchive' : 'archive'); if (!unarchive) closeArticle() })}
+        onDelete={page && (() => { void changePage(page, 'delete'); closeArticle() })} />
       {settings}
+      {toastView}
     </>
   }
 
@@ -123,7 +163,8 @@ export function App() {
   return <>{settings}{addSheet}<List onSettings={() => setShowSettings(true)} onAdd={() => setAdding(undefined)}
     inbox={<InboxSection items={inbox} onChange={setInbox} />} pages={pages ?? []} loading={!pages} syncing={syncing} syncedAt={syncedAt} status={status ?? signError}
     needLogin={needLogin} offline={offline} onSync={() => void sync()} onOpen={openArticle}
-    onSignOut={() => { signOut(); setNeedLogin(true); setPages(undefined) }} /></>
+    onSignOut={() => { signOut(); setNeedLogin(true); setPages(undefined) }}
+    onArchive={(p) => void changePage(p, p.archived ? 'unarchive' : 'archive')} onDelete={(p) => void changePage(p, 'delete')} />{toastView}</>
 }
 
 /** 划词解释 needs a model: provider, key and model live only on this phone. */
@@ -178,11 +219,12 @@ function Setup() {
 // ---- list ---------------------------------------------------------------------------------------
 
 interface ListProps {
+  onArchive: (p: SavedPageEntry) => void; onDelete: (p: SavedPageEntry) => void
   onSettings: () => void; onAdd: () => void; inbox: React.ReactNode; pages: SavedPageEntry[]; loading: boolean; syncing: boolean; syncedAt?: string; status?: string; needLogin: boolean
   offline: Set<string>; onSync: () => void; onOpen: (id: string) => void; onSignOut: () => void
 }
 
-function List({ onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
+function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
   const [q, setQ] = useState('')
   const [folder, setFolder] = useState(() => localStorage.getItem('mr-folder') ?? ALL)
   const pick = (f: string) => { setFolder(f); localStorage.setItem('mr-folder', f) }
@@ -242,6 +284,8 @@ function List({ onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, sta
           const done = pos != null && pos >= READ_DONE
           return (
             <li key={p.id}>
+              <SwipeRow right={{ label: p.archived ? '放回列表' : '归档', color: '#16a34a', run: () => onArchive(p) }}
+                left={{ label: '删除', color: '#dc2626', run: () => onDelete(p) }}>
               <button onClick={() => onOpen(p.id)} className="block w-full border-b border-gray-100 px-4 py-3 text-left active:bg-gray-50">
                 <div className={`text-[15px] font-medium leading-snug ${done ? 'text-gray-400' : 'text-gray-900'}`}>
                   {p.kind === 'pdf' && <span className="mr-1 rounded bg-red-50 px-1 text-[11px] text-red-600">PDF</span>}
@@ -256,6 +300,7 @@ function List({ onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, sta
                   {offline.has(p.id) && <span className="shrink-0" title="已缓存，可离线阅读">⤓</span>}
                 </div>
               </button>
+              </SwipeRow>
             </li>
           )
         })}
@@ -267,9 +312,10 @@ function List({ onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, sta
 
 // ---- reader -------------------------------------------------------------------------------------
 
-interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void }
+interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void
+  onArchive?: () => void; onDelete?: () => void }
 
-function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings }: ReaderProps) {
+function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, onArchive, onDelete }: ReaderProps) {
   const [article, setArticle] = useState<CachedArticle>()
   const [error, setError] = useState<string>()
   const [showPrefs, setShowPrefs] = useState(false)
@@ -343,7 +389,6 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings }: Rea
       <header className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <button onClick={onBack} className="px-2 py-1 text-[15px] text-[var(--link)]">‹ 列表</button>
         <div className="muted min-w-0 flex-1 truncate text-center text-sm">{article?.siteName || page?.siteName}</div>
-        {article && <button onClick={() => setShowMarks(true)} className="px-2 py-1 text-[15px]" aria-label="本页高亮">✎{markCount > 0 && <span className="ml-0.5 text-xs">{markCount}</span>}</button>}
         <button onClick={() => setShowPrefs((v) => !v)} className="px-3 py-1 text-[15px]" aria-pressed={showPrefs}>Aa</button>
       </header>
 
@@ -371,7 +416,7 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings }: Rea
         </div>
       )}
 
-      <main className="px-5 pb-[calc(env(safe-area-inset-bottom)+48px)] pt-5">
+      <main className="px-5 pb-[calc(env(safe-area-inset-bottom)+96px)] pt-5">
         {page?.kind === 'pdf' ? (
           <PdfNotice page={page} />
         ) : error ? (
@@ -392,8 +437,60 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings }: Rea
       <style>{MARKDOWN_CSS}</style>
       {article && url && <Annotator root={content} url={url} html={html} onNeedSettings={onSettings} />}
       {showMarks && url && <MarksList root={content} url={url} onClose={() => setShowMarks(false)} />}
-      {toast && <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+20px)] left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white">{toast}</div>}
+      <Dock archived={!!page?.archived} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)}
+        shareUrl={article?.url || page?.url} title={article?.title || page?.title} onArchive={onArchive} onDelete={onDelete} />
+      {toast && <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white">{toast}</div>}
     </div>
+  )
+}
+
+const icon = (d: string) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
+)
+const ICONS = {
+  archive: 'M3 5h18v4H3zM5 9v10h14V9M10 13h4',
+  unarchive: 'M3 5h18v4H3zM5 9v10h14V9M12 17v-6M9.5 13.5 12 11l2.5 2.5',
+  marks: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  share: 'M12 3v12M8 7l4-4 4 4M5 12v7h14v-7',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+}
+
+/**
+ * Bottom dock while reading (like X): 归档 / 高亮 / 分享 / 删除. Slides away while scrolling down
+ * through the text, comes back on scrolling up or at the end.
+ */
+function Dock({ archived, marks, onMarks, shareUrl, title, onArchive, onDelete }: {
+  archived: boolean; marks?: number; onMarks: () => void; shareUrl?: string; title?: string; onArchive?: () => void; onDelete?: () => void
+}) {
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    let last = scrollY
+    const onScroll = () => {
+      const y = scrollY
+      const atEnd = y + innerHeight >= document.documentElement.scrollHeight - 40
+      if (atEnd || y < 60) setHidden(false)
+      else if (Math.abs(y - last) > 8) setHidden(y > last)
+      last = y
+    }
+    addEventListener('scroll', onScroll, { passive: true })
+    return () => removeEventListener('scroll', onScroll)
+  }, [])
+  const share = async () => {
+    if (!shareUrl) return
+    if (navigator.share) { try { await navigator.share({ url: shareUrl, title }) } catch { /* cancelled */ } }
+    else await navigator.clipboard?.writeText(shareUrl)
+  }
+  const item = 'flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px] disabled:opacity-30'
+  return (
+    <nav className="bar dock fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)]"
+      style={{ transform: hidden ? 'translateY(100%)' : undefined, transition: 'transform .25s ease' }}>
+      <div className="mx-auto flex max-w-md px-2">
+        <button className={item} disabled={!onArchive} onClick={onArchive}>{icon(archived ? ICONS.unarchive : ICONS.archive)}{archived ? '取消归档' : '归档'}</button>
+        <button className={item} disabled={marks == null} onClick={onMarks}>{icon(ICONS.marks)}{marks ? `高亮 ${marks}` : '高亮'}</button>
+        <button className={item} disabled={!shareUrl} onClick={() => void share()}>{icon(ICONS.share)}分享</button>
+        <button className={item + ' text-red-600'} disabled={!onDelete} onClick={onDelete}>{icon(ICONS.trash)}删除</button>
+      </div>
+    </nav>
   )
 }
 

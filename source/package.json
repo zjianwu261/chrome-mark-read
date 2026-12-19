@@ -1,7 +1,7 @@
 {
   "name": "markread",
   "private": true,
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "MarkRead - 稍后读 + 划词解释（DeepSeek / OpenAI / Ollama），保存到 Google Drive",
   "type": "module",
   "scripts": {

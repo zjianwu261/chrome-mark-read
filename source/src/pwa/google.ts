@@ -104,14 +104,37 @@ async function root(): Promise<string> {
 }
 const fileIn = async (name: string) => (await list(`'${await root()}' in parents and trashed=false and name='${name}'`))[0]
 
+const visible = (records: SavedPageEntry[]) => records
+  .filter((p) => p && p.id && !p.deleted && p.driveFileId)
+  .sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
+
 /** The list of saved pages, as the extension last synced it (deleted ones dropped, newest first). */
 export async function fetchPages(): Promise<SavedPageEntry[]> {
   const file = await fileIn('pages.json')
   if (!file) return []
   const data = await (await api(`/drive/v3/files/${file.id}?alt=media`)).json() as { records?: SavedPageEntry[] }
-  return (data.records ?? [])
-    .filter((p) => p && p.id && !p.deleted && p.driveFileId)
-    .sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
+  return visible(data.records ?? [])
+}
+
+/**
+ * Archive / unarchive / delete from the phone: edits the record in pages.json with a fresh updatedAt,
+ * which the extension merges like an edit made on another computer (a deleted record also gets its
+ * Drive file trashed there). Returns the new list.
+ */
+export async function updatePage(id: string, patch: Pick<SavedPageEntry, 'archived' | 'deleted'>): Promise<SavedPageEntry[]> {
+  const file = await fileIn('pages.json')
+  if (!file) throw new Error('Drive 上没有文章列表。')
+  const data = await (await api(`/drive/v3/files/${file.id}?alt=media`)).json() as { version?: number; records?: SavedPageEntry[] }
+  const records = data.records ?? []
+  const rec = records.find((r) => r.id === id)
+  if (!rec) throw new Error('Drive 上找不到这篇文章，刷新一下列表。')
+  for (const [k, v] of Object.entries(patch)) {
+    if (v) (rec as unknown as Record<string, unknown>)[k] = v
+    else delete (rec as unknown as Record<string, unknown>)[k]
+  }
+  rec.updatedAt = Math.max(Date.now(), (rec.updatedAt ?? 0) + 1)
+  await putJson('pages.json', file.id, { ...data, version: 1, records })
+  return visible(records)
 }
 
 export const emptyHighlights = (): HighlightsFile => ({ version: 1, marks: {}, tombstones: {} })
