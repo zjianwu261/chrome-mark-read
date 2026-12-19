@@ -1,7 +1,8 @@
 /** Offline copy on this device: the page list and every article opened once (IndexedDB). */
 import type { SavedPageEntry } from '../shared/messages'
 
-export interface CachedArticle { id: string; title: string; url: string; siteName: string; byline: string; savedAt: string; content: string }
+/** `ver` = the record's updatedAt when downloaded: a newer record (e.g. 重新抓取 on the computer) means a newer copy on Drive. */
+export interface CachedArticle { id: string; title: string; url: string; siteName: string; byline: string; savedAt: string; content: string; ver?: number }
 
 const DB = 'markread-pwa'
 let opening: Promise<IDBDatabase> | undefined

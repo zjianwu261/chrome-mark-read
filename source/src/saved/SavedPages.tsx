@@ -147,6 +147,16 @@ export function SavedPages() {
 
   // Soft-delete: the record is marked deleted (merged to other devices), the local copy is dropped and
   // the sync trashes the Drive file.
+  // 重新抓取 from the list: busy / error per article; the reader on the right reloads when it shows that one.
+  const [refetch, setRefetch] = useState<Record<string, string>>({})
+  const [reloadNonce, setReloadNonce] = useState(0)
+  const refetchPage = async (p: SavedPageEntry) => {
+    setRefetch((r) => ({ ...r, [p.id]: '正在重新抓取…' }))
+    const res = await chrome.runtime.sendMessage({ type: 'PAGE_REFETCH', id: p.id }).catch((e) => ({ ok: false, error: String(e) })) as { ok: boolean; error?: string }
+    setRefetch((r) => { const { [p.id]: _x, ...rest } = r; return res?.ok ? rest : { ...rest, [p.id]: `失败：${res?.error ?? '后台没有响应'}` } })
+    if (res?.ok) setReloadNonce((n) => n + 1)
+  }
+
   const remove = async (p: SavedPageEntry) => {
     if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return
     setSel((cur) => (cur?.key === p.id ? undefined : cur))
@@ -423,8 +433,13 @@ export function SavedPages() {
                       )}
                       <button onClick={() => void setArchived([p.id], !p.archived)} className={btn}
                         title={p.archived ? '放回「全部」（保留原文件夹）' : '归档后不在「全部」和文件夹里显示，在「归档」里能找到'}>{p.archived ? '取消归档' : '归档'}</button>
+                      {p.kind !== 'pdf' && /^https?:/i.test(p.url) && (
+                        <button onClick={() => void refetchPage(p)} disabled={!!refetch[p.id]?.startsWith('正在')} className={btn}
+                          title="重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）">{refetch[p.id]?.startsWith('正在') ? '抓取中…' : '重新抓取'}</button>
+                      )}
                       <button onClick={() => void remove(p)} className={delBtn}>删除</button>
                     </div>
+                    {refetch[p.id]?.startsWith('失败') && <p className="mt-1 text-[11px] text-red-600">重新抓取{refetch[p.id]}</p>}
                   </li>
                 )
               })}
@@ -459,7 +474,7 @@ export function SavedPages() {
             style={{ writingMode: 'vertical-rl' }}>列表 »</button>
         )}
         {current ? (
-          <iframe key={current.src} src={current.src} title="阅读" className="h-full w-full border-0" />
+          <iframe key={current.src + '#' + reloadNonce} src={current.src} title="阅读" className="h-full w-full border-0" />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-gray-400">
             {pages === null ? '加载中…' : '在左侧选择一篇文章开始阅读'}

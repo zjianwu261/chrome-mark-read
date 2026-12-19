@@ -597,6 +597,17 @@ function SavedPages() {
     chrome.storage.onChanged.addListener(listener);
     return () => chrome.storage.onChanged.removeListener(listener);
   }, []);
+  const [refetch, setRefetch] = reactExports.useState({});
+  const [reloadNonce, setReloadNonce] = reactExports.useState(0);
+  const refetchPage = async (p) => {
+    setRefetch((r) => ({ ...r, [p.id]: "正在重新抓取…" }));
+    const res = await chrome.runtime.sendMessage({ type: "PAGE_REFETCH", id: p.id }).catch((e) => ({ ok: false, error: String(e) }));
+    setRefetch((r) => {
+      const { [p.id]: _x, ...rest } = r;
+      return (res == null ? void 0 : res.ok) ? rest : { ...rest, [p.id]: `失败：${(res == null ? void 0 : res.error) ?? "后台没有响应"}` };
+    });
+    if (res == null ? void 0 : res.ok) setReloadNonce((n) => n + 1);
+  };
   const remove = async (p) => {
     if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return;
     setSel((cur) => (cur == null ? void 0 : cur.key) === p.id ? void 0 : cur);
@@ -936,6 +947,7 @@ function SavedPages() {
               }
             ),
             pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : activeFolder === ARCHIVE ? "没有归档的文章。" : activeFolder !== ALL ? "这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: shown.map((p) => {
+              var _a, _b, _c;
               const onlyElsewhere = !localIds.has(p.id);
               const active = (current == null ? void 0 : current.key) === p.id;
               return /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -999,7 +1011,21 @@ function SavedPages() {
                           children: p.archived ? "取消归档" : "归档"
                         }
                       ),
+                      p.kind !== "pdf" && /^https?:/i.test(p.url) && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                        "button",
+                        {
+                          onClick: () => void refetchPage(p),
+                          disabled: !!((_a = refetch[p.id]) == null ? void 0 : _a.startsWith("正在")),
+                          className: btn,
+                          title: "重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）",
+                          children: ((_b = refetch[p.id]) == null ? void 0 : _b.startsWith("正在")) ? "抓取中…" : "重新抓取"
+                        }
+                      ),
                       /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => void remove(p), className: delBtn, children: "删除" })
+                    ] }),
+                    ((_c = refetch[p.id]) == null ? void 0 : _c.startsWith("失败")) && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mt-1 text-[11px] text-red-600", children: [
+                      "重新抓取",
+                      refetch[p.id]
                     ] })
                   ]
                 },
@@ -1039,7 +1065,7 @@ function SavedPages() {
           children: "列表 »"
         }
       ),
-      current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" })
+      current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src + "#" + reloadNonce) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" })
     ] })
   ] });
 }

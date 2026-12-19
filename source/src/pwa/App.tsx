@@ -3,7 +3,7 @@ import type { SavedPageEntry } from '../shared/messages'
 import { parsePageHtml } from '../background/pageHtml'
 import { sanitize } from '../shared/sanitize'
 import { SIZE, THEMES, type Prefs, type Theme } from '../shared/readerPrefs'
-import { updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
+import { editInbox, updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
 import { cachedArticleIds, getCachedArticle, getCachedPages, pruneArticles, putCachedArticle, setCachedPages, type CachedArticle } from './cache'
 import { loadMargin, MARGIN, saveMargin, getPos, getReadAt, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
 import { SwipeRow, Toast } from './Swipe'
@@ -87,6 +87,21 @@ export function App() {
         (ps) => del ? [...ps, p].sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? '')) : ps.map((x) => x.id === p.id ? { ...x, archived: !archived } : x))
     })
   }
+  /** 重新抓取 from the phone: the computer does it (via inbox.json), then the new copy comes down on the next open. */
+  const requestRefetch = async (p: SavedPageEntry) => {
+    if (!confirm('请电脑重新打开原网页抓取正文，覆盖现在保存的内容？（高亮、阅读位置、文件夹保留）')) return
+    try {
+      const now = Date.now()
+      setInbox(await editInbox((cur) => {
+        const same = cur.find((it) => it.refetch === p.id && !it.removed && it.state !== 'done')
+        if (same) return [{ ...same, state: 'waiting', error: undefined, updatedAt: now }]
+        return [{ id: crypto.randomUUID(), url: p.url, title: p.title, refetch: p.id, addedAt: new Date().toISOString(), state: 'waiting', updatedAt: now }]
+      }))
+      showToast('已请电脑重新抓取，完成后回到列表刷新')
+    } catch (e) {
+      showToast(e instanceof NeedAuth ? '登录已过期：回到列表点「刷新」后再试。' : !navigator.onLine ? '没有网络。' : `没能提交：${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
   const toastView = toast && <Toast text={toast.text} undo={!!toast.undo} onUndo={toast.undo} />
 
   const onCached = useCallback((id: string) => setOffline((s) => new Set(s).add(id)), [])
@@ -138,7 +153,8 @@ export function App() {
       <Reader key={open} id={open} page={page} prefs={prefs} setPrefs={setPrefs} onBack={closeArticle}
         onCached={onCached} onSettings={() => setShowSettings(true)} listReady={!!pages && !syncing}
         onArchive={page && (() => { const unarchive = !!page.archived; void changePage(page, unarchive ? 'unarchive' : 'archive'); if (!unarchive) closeArticle() })}
-        onDelete={page && (() => { void changePage(page, 'delete'); closeArticle() })} />
+        onDelete={page && (() => { void changePage(page, 'delete'); closeArticle() })}
+        onRefetch={page && page.kind !== 'pdf' && /^https?:/i.test(page.url) ? () => void requestRefetch(page) : undefined} />
       {settings}
       {toastView}
     </>
@@ -313,9 +329,9 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
 // ---- reader -------------------------------------------------------------------------------------
 
 interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void; listReady: boolean
-  onArchive?: () => void; onDelete?: () => void }
+  onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void }
 
-function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listReady, onArchive, onDelete }: ReaderProps) {
+function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listReady, onArchive, onDelete, onRefetch }: ReaderProps) {
   const [article, setArticle] = useState<CachedArticle>()
   const [error, setError] = useState<string>()
   const [showPrefs, setShowPrefs] = useState(false)
@@ -357,14 +373,27 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listR
     void (async () => {
       try {
         const cached = await getCachedArticle(id)
-        if (cached) { if (alive) setArticle(cached); return }
+        // Show the offline copy at once; if the record changed since (re-fetched on the computer), quietly swap in Drive's copy.
+        const stale = !!cached && !!page?.driveFileId && page.kind !== 'pdf' && cached.ver !== page.updatedAt && navigator.onLine
+        if (cached) {
+          if (alive) setArticle(cached)
+          if (!stale) return
+          try {
+            const fresh = parsePageHtml(await fetchText(page!.driveFileId!))
+            if (!fresh) return
+            const a: CachedArticle = { ...fresh, id, ver: page!.updatedAt }
+            await putCachedArticle(a)
+            if (alive && fresh.content !== cached.content) setArticle(a)
+          } catch { /* keep the offline copy */ }
+          return
+        }
         // Opened from a link before the list has loaded: wait for it (this effect runs again then).
         if (!page?.driveFileId && !listReady) return
         if (!page?.driveFileId) throw new Error('列表里找不到这篇文章，回到列表刷新一下。')
         if (page.kind === 'pdf') return
         const parsed = parsePageHtml(await fetchText(page.driveFileId))
         if (!parsed) throw new Error('无法解析 Drive 上的文件。')
-        const a: CachedArticle = { ...parsed, id }
+        const a: CachedArticle = { ...parsed, id, ver: page.updatedAt }
         await putCachedArticle(a)
         onCached(id)
         if (alive) setArticle(a)
@@ -376,7 +405,7 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listR
     })()
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, page?.driveFileId, page?.kind, listReady])
+  }, [id, page?.driveFileId, page?.kind, listReady, page?.updatedAt])
 
   // Reading position: restore once the article is on screen, then remember it while scrolling.
   useEffect(() => {
@@ -466,7 +495,7 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listR
       {article && url && <Annotator root={content} url={url} html={html} onNeedSettings={onSettings} />}
       {showMarks && url && <MarksList root={content} url={url} onClose={() => setShowMarks(false)} />}
       <Dock archived={!!page?.archived} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)}
-        shareUrl={article?.url || page?.url} title={article?.title || page?.title} onArchive={onArchive} onDelete={onDelete} />
+        shareUrl={article?.url || page?.url} title={article?.title || page?.title} onArchive={onArchive} onDelete={onDelete} onRefetch={onRefetch} />
       {toast && <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white">{toast}</div>}
     </div>
   )
@@ -480,6 +509,7 @@ const ICONS = {
   unarchive: 'M3 5h18v4H3zM5 9v10h14V9M12 17v-6M9.5 13.5 12 11l2.5 2.5',
   marks: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   share: 'M12 3v12M8 7l4-4 4 4M5 12v7h14v-7',
+  refetch: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
 }
 
@@ -487,8 +517,8 @@ const ICONS = {
  * Bottom dock while reading (like X): 归档 / 高亮 / 分享 / 删除. Slides away while scrolling down
  * through the text, comes back on scrolling up or at the end.
  */
-function Dock({ archived, marks, onMarks, shareUrl, title, onArchive, onDelete }: {
-  archived: boolean; marks?: number; onMarks: () => void; shareUrl?: string; title?: string; onArchive?: () => void; onDelete?: () => void
+function Dock({ archived, marks, onMarks, shareUrl, title, onArchive, onDelete, onRefetch }: {
+  archived: boolean; marks?: number; onMarks: () => void; shareUrl?: string; title?: string; onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void
 }) {
   const [hidden, setHidden] = useState(false)
   useEffect(() => {
@@ -516,6 +546,7 @@ function Dock({ archived, marks, onMarks, shareUrl, title, onArchive, onDelete }
         <button className={item} disabled={!onArchive} onClick={onArchive}>{icon(archived ? ICONS.unarchive : ICONS.archive)}{archived ? '取消归档' : '归档'}</button>
         <button className={item} disabled={marks == null} onClick={onMarks}>{icon(ICONS.marks)}{marks ? `高亮 ${marks}` : '高亮'}</button>
         <button className={item} disabled={!shareUrl} onClick={() => void share()}>{icon(ICONS.share)}分享</button>
+        <button className={item} disabled={!onRefetch} onClick={onRefetch}>{icon(ICONS.refetch)}重新抓取</button>
         <button className={item + ' text-red-600'} disabled={!onDelete} onClick={onDelete}>{icon(ICONS.trash)}删除</button>
       </div>
     </nav>

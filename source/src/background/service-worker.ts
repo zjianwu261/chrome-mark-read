@@ -5,6 +5,7 @@ import { savePage, saveWithNotice } from './savePage'
 import { openSettingsWindow } from './settingsWindow'
 import { ankiAdd, ankiFields, ankiTest } from './anki'
 import { clearImport, enqueueImport, runImport } from './readingListImport'
+import { refetchPage } from './refetch'
 import type { AnkiAddRequest } from '../shared/messages'
 import { AI_STREAM_PORT } from '../shared/messages'
 import { lookupDictionary } from '../ai/dictionary'
@@ -114,7 +115,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 })
 
-chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | SavePageRequest | { type: 'OPEN_OPTIONS' | 'OPEN_SAVED' } | AnkiAddRequest | { type: 'ANKI_TEST' } | { type: 'ANKI_FIELDS'; model: string } | { type: 'RL_IMPORT'; items: { url: string; title: string }[] } | { type: 'RL_IMPORT_CLEAR' } | { type: 'HISTORY_ADD'; input: HistoryInput; force?: boolean } | { type: 'PAGE_DOWNLOAD'; id: string } | { type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW' | 'DRIVE_STATE' }, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | SavePageRequest | { type: 'OPEN_OPTIONS' | 'OPEN_SAVED' } | AnkiAddRequest | { type: 'ANKI_TEST' } | { type: 'ANKI_FIELDS'; model: string } | { type: 'RL_IMPORT'; items: { url: string; title: string }[] } | { type: 'RL_IMPORT_CLEAR' } | { type: 'HISTORY_ADD'; input: HistoryInput; force?: boolean } | { type: 'PAGE_DOWNLOAD'; id: string } | { type: 'PAGE_REFETCH'; id: string } | { type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW' | 'DRIVE_STATE' }, _sender, sendResponse) => {
   if (msg?.type === 'ANKI_ADD') {
     ankiAdd(msg).then(sendResponse)
     return true
@@ -133,6 +134,10 @@ chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | S
   }
   if (msg?.type === 'ANKI_TEST') {
     ankiTest().then(sendResponse)
+    return true
+  }
+  if (msg?.type === 'PAGE_REFETCH') {
+    refetchPage(msg.id).then(sendResponse)
     return true
   }
   if (msg?.type === 'PAGE_DOWNLOAD') {

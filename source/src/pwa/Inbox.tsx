@@ -96,7 +96,7 @@ export function InboxSection({ items, onChange }: { items: InboxItem[]; onChange
       <ul>
         {shown.map((it) => (
           <li key={it.id} className="py-1.5">
-            <div className="truncate text-[14px] text-gray-700">{it.title || it.url.replace(/^https?:\/\/(www\.)?/, '')}</div>
+            <div className="truncate text-[14px] text-gray-700">{it.refetch && <span className="mr-1 text-xs text-gray-400">重新抓取</span>}{it.title || it.url.replace(/^https?:\/\/(www\.)?/, '')}</div>
             <div className="mt-0.5 flex items-center gap-2 text-xs">
               <span className={it.state === 'failed' ? 'text-red-600' : 'text-amber-600'}>{STATE[it.state]}{it.error ? `：${it.error}` : ''}</span>
               <span className="flex-1" />

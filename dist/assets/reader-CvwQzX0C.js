@@ -701,8 +701,8 @@ function waitComplete(tabId, timeout) {
     }, done);
   });
 }
-async function fetchRemoteArticle(url, titleHint) {
-  const cached = await getArticle(remoteKey(url)).catch(() => void 0);
+async function fetchRemoteArticle(url, titleHint, opts = {}) {
+  const cached = opts.fresh ? void 0 : await getArticle(remoteKey(url)).catch(() => void 0);
   if (cached) return cached;
   const tab = await chrome.tabs.create({ url, active: false });
   try {
@@ -938,6 +938,14 @@ function Reader() {
   const html = view.kind === "ready" ? view.html : "";
   const archiveId = savedId || PARAM_SAVED || "";
   const [archived, setArchivedState] = reactExports.useState();
+  const [refetching, setRefetching] = reactExports.useState();
+  const refetch = async () => {
+    if (!archiveId || refetching === "正在重新抓取…") return;
+    setRefetching("正在重新抓取…");
+    const res = await chrome.runtime.sendMessage({ type: "PAGE_REFETCH", id: archiveId }).catch((e) => ({ ok: false, error: String(e) }));
+    if (res == null ? void 0 : res.ok) location.reload();
+    else setRefetching(`重新抓取失败：${(res == null ? void 0 : res.error) ?? "后台没有响应"}`);
+  };
   reactExports.useEffect(() => {
     if (!archiveId) return setArchivedState(void 0);
     const look = () => void listPages().then((l) => {
@@ -1386,6 +1394,17 @@ function Reader() {
                     children: archived ? "取消归档" : "🗄 归档"
                   }
                 ),
+                archiveId && !view.remote && /^https?:/i.test(view.url) && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    className: "chip rounded-md px-2 py-0.5",
+                    onClick: () => void refetch(),
+                    disabled: refetching === "正在重新抓取…",
+                    title: "重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）",
+                    children: "↻ 重新抓取"
+                  }
+                ),
+                refetching && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: refetching.startsWith("重新抓取失败") ? "text-red-600" : "", children: refetching }),
                 showBack && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-0.5", onClick: backToLive, children: "返回当前网页" })
               ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: view.title }),

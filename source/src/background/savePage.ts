@@ -10,7 +10,7 @@ import { buildCleanHtml, inlineImages } from './pageHtml'
  * record stays `pending` and is uploaded by a later sync (startup, alarm, connect, 立即同步).
  * Nothing is written to local folders or the Downloads directory.
  */
-export async function savePage(tab: chrome.tabs.Tab | undefined, given?: SavePageRequest['article']): Promise<SavePageResponse> {
+export async function savePage(tab: chrome.tabs.Tab | undefined, given?: SavePageRequest['article'], opts: { keepArchived?: boolean } = {}): Promise<SavePageResponse> {
   let article: ExtractArticleResponse | undefined
   if (given) {
     article = { ok: true, ...given }
@@ -40,13 +40,13 @@ export async function savePage(tab: chrome.tabs.Tab | undefined, given?: SavePag
     if (same) {
       // Same Drive file is overwritten on upload; folder and reading position stay; saving again takes it out of 归档.
       await editPages((list) => list.map((p) => p.id === id
-        ? { ...p, title, siteName, byline, size, archived: undefined, pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
+        ? { ...p, title, siteName, byline, size, archived: opts.keepArchived ? p.archived : undefined, pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
     } else {
       await editPages((list) => [{ id, title, url, siteName, byline, savedAt, size, pending: true, updatedAt: Date.now() }, ...list])
     }
     const md = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
     const head = same
-      ? `已经保存过（${md(same.savedAt)}），没有重复添加，内容已更新${same.archived ? '，并从归档放回列表' : ''}`
+      ? `已经保存过（${md(same.savedAt)}），没有重复添加，内容已更新${same.archived && !opts.keepArchived ? '，并从归档放回列表' : ''}`
       : '已保存到稍后阅读'
     const existed = same ? { savedAt: same.savedAt, wasArchived: !!same.archived } : undefined
 

@@ -11,6 +11,8 @@ export interface InboxItem {
   addedAt: string
   state: 'waiting' | 'saving' | 'done' | 'failed'
   error?: string
+  /** 重新抓取 of an article already saved (its record id): re-extract and overwrite instead of adding. */
+  refetch?: string
   /** Dismissed from the phone's list: kept so the other side doesn't bring it back. */
   removed?: boolean
   updatedAt: number

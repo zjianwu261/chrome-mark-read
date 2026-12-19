@@ -3,6 +3,7 @@ import { markRead } from '../shared/readingList'
 import { savePage } from './savePage'
 import { RL_IMPORT_KEY, type ImportJob } from '../shared/importJobs'
 import { normalizeUrl, savedUrlSet } from '../shared/pages'
+import { refetchPage } from './refetch'
 
 /**
  * Reading List import runs here, not in the page: the user picks entries, closes the dialog,
@@ -37,6 +38,18 @@ export async function enqueueImport(items: { url: string; title: string }[]): Pr
   return { queued, skipped }
 }
 
+/** 重新抓取 saved pages (phone requests): queued with the imports so they run one at a time. */
+export async function enqueueRefetch(items: { url: string; title: string; pageId: string }[]): Promise<void> {
+  const jobs = (await read()).filter((j) => !(j.state === 'done' && items.some((it) => it.pageId === j.refetch)))
+  for (const it of items) {
+    const cur = jobs.find((j) => j.refetch === it.pageId)
+    if (cur) { if (cur.state === 'failed') Object.assign(cur, { state: 'waiting', error: undefined }) }
+    else jobs.push({ url: it.url, title: it.title, state: 'waiting', refetch: it.pageId })
+  }
+  await write(jobs)
+  void runImport()
+}
+
 export async function clearImport(): Promise<void> {
   await write((await read()).filter((j) => j.state === 'waiting' || j.state === 'working'))
 }
@@ -54,6 +67,11 @@ export async function runImport(): Promise<void> {
       const job = jobs.find((j) => j.state === 'working') ?? jobs.find((j) => j.state === 'waiting')
       if (!job) break
       await update(job.url, { state: 'working', error: undefined })
+      if (job.refetch) {
+        const res = await refetchPage(job.refetch)
+        await update(job.url, res.ok ? { state: 'done' } : { state: 'failed', error: res.error })
+        continue
+      }
       try {
         // Saved some other way since it was queued: don't save it twice.
         if ((await savedUrlSet()).has(normalizeUrl(job.url))) {

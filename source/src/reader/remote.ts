@@ -24,8 +24,8 @@ function waitComplete(tabId: number, timeout: number): Promise<void> {
  * helper tab, given time to render (JS-heavy sites), extracted with Readability through
  * the content script, and the helper tab is closed again.
  */
-export async function fetchRemoteArticle(url: string, titleHint: string): Promise<StoredArticle> {
-  const cached = await getArticle(remoteKey(url)).catch(() => undefined)
+export async function fetchRemoteArticle(url: string, titleHint: string, opts: { fresh?: boolean } = {}): Promise<StoredArticle> {
+  const cached = opts.fresh ? undefined : await getArticle(remoteKey(url)).catch(() => undefined)
   if (cached) return cached
 
   const tab = await chrome.tabs.create({ url, active: false })

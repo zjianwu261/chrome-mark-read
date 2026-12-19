@@ -16,7 +16,7 @@ import type { SavedPageEntry } from '../shared/messages'
 import { editPages, listPages, migratePages, normalizeUrl, savedUrlSet } from '../shared/pages'
 import { INBOX_FILE, mergeInbox, type InboxFile, type InboxItem } from '../shared/inbox'
 import { RL_IMPORT_KEY, type ImportJob } from '../shared/importJobs'
-import { enqueueImport } from './readingListImport'
+import { enqueueImport, enqueueRefetch } from './readingListImport'
 import { buildCleanHtml, parsePageHtml, sanitizeFilename } from './pageHtml'
 import { LOCAL_HL_PREFIX, TOMBSTONES_KEY, type HighlightRecord, type Tombstones } from '../shared/sync'
 import { mergeHighlights, stable, type HighlightsFile } from '../shared/highlightsMerge'
@@ -257,8 +257,24 @@ async function syncInbox(root: string, file: DriveFile | undefined) {
   const jobs: ImportJob[] = Array.isArray(jobsRaw) ? jobsRaw : []
   const now = Date.now()
   const queue: { url: string; title: string }[] = []
+  const refetch: { url: string; title: string; pageId: string }[] = []
+  const records = await listPages()
   const mine = remote.map((it): InboxItem => {
     if (it.removed || it.state === 'done') return it
+    if (it.refetch) {
+      const rec = records.find((p) => p.id === it.refetch)
+      if (!rec || rec.deleted) return { ...it, state: 'failed', error: '电脑上找不到这篇文章', updatedAt: now }
+      const job = jobs.find((j) => j.refetch === it.refetch)
+      if (it.state === 'saving') {
+        if (job?.state === 'failed') return { ...it, state: 'failed', error: job.error, updatedAt: now }
+        // Done: the record was rewritten after we started (the finished job may already be gone from the queue).
+        if (job?.state === 'done' || (!job && rec.updatedAt > it.updatedAt && !rec.pending)) return { ...it, state: 'done', error: undefined, updatedAt: now }
+        if (job) return it
+      }
+      if (it.state === 'failed') return it
+      refetch.push({ url: rec.url, title: rec.title, pageId: rec.id })
+      return { ...it, state: 'saving', error: undefined, updatedAt: now }
+    }
     const key = normalizeUrl(it.url)
     if (saved.has(key)) return { ...it, state: 'done', error: undefined, updatedAt: now }
     const job = jobs.find((j) => normalizeUrl(j.url) === key)
@@ -269,6 +285,7 @@ async function syncInbox(root: string, file: DriveFile | undefined) {
     return { ...it, state: 'saving', error: undefined, updatedAt: now }
   })
   if (queue.length) await enqueueImport(queue)
+  if (refetch.length) await enqueueRefetch(refetch)
   if (stable(mine) === stable(remote)) return
   // Re-read right before writing so an item added on the phone meanwhile isn't lost.
   const fresh = (await download<Partial<InboxFile>>(file.id))?.items ?? []

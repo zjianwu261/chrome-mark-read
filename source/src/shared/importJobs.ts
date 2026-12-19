@@ -8,4 +8,6 @@ export interface ImportJob {
   error?: string
   /** Done without saving: the page was already in 稍后阅读. */
   skipped?: boolean
+  /** 重新抓取 requested from the phone: save even though it's already saved (overwrites, keeps 归档). */
+  refetch?: string
 }

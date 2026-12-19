@@ -240,6 +240,15 @@ export function Reader() {
   // ---- Archive the saved article being read (稍后阅读) ----
   const archiveId = savedId || PARAM_SAVED || ''
   const [archived, setArchivedState] = useState<boolean>()
+  // 重新抓取: re-extract the original page into this saved article, then show the new copy.
+  const [refetching, setRefetching] = useState<string>()
+  const refetch = async () => {
+    if (!archiveId || refetching === '正在重新抓取…') return
+    setRefetching('正在重新抓取…')
+    const res = await chrome.runtime.sendMessage({ type: 'PAGE_REFETCH', id: archiveId }).catch((e) => ({ ok: false, error: String(e) })) as { ok: boolean; error?: string }
+    if (res?.ok) location.reload()
+    else setRefetching(`重新抓取失败：${res?.error ?? '后台没有响应'}`)
+  }
   useEffect(() => {
     if (!archiveId) return setArchivedState(undefined)
     const look = () => void listPages().then((l) => setArchivedState(!!l.find((p) => p.id === archiveId)?.archived))
@@ -602,6 +611,11 @@ export function Reader() {
                     {archived ? '取消归档' : '🗄 归档'}
                   </button>
                 )}
+                {archiveId && !view.remote && /^https?:/i.test(view.url) && (
+                  <button className="chip rounded-md px-2 py-0.5" onClick={() => void refetch()} disabled={refetching === '正在重新抓取…'}
+                    title="重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）">↻ 重新抓取</button>
+                )}
+                {refetching && <span className={refetching.startsWith('重新抓取失败') ? 'text-red-600' : ''}>{refetching}</span>}
                 {showBack && <button className="chip rounded-md px-2 py-0.5" onClick={backToLive}>返回当前网页</button>}
               </div>
             )}
