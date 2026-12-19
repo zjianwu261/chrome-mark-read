@@ -29,7 +29,11 @@ async function readHighlights(): Promise<PageHighlights[]> {
 /** Left column width / visibility of the 稍后阅读 page, remembered across visits. */
 const LAYOUT_KEY = 'savedLayout'
 const LEFT = { min: 260, max: 640, def: 360 }
-interface Layout { left: number; leftHidden: boolean; folder?: string }
+interface Layout { left: number; leftHidden: boolean; folder?: string; sort?: SortKey }
+
+/** Order of the 正文 list. 最近阅读 uses the reading position's timestamp (this computer only). */
+type SortKey = 'added' | 'read' | 'title'
+const SORTS: Record<SortKey, string> = { added: '最近添加', read: '最近阅读', title: '标题' }
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -70,6 +74,7 @@ export function SavedPages() {
   const [folderList, setFolderList] = useState<string[]>([])
   /** Reading progress per saved page id (0–1). */
   const [progress, setProgress] = useState<Record<string, number>>({})
+  const [readAt, setReadAt] = useState<Record<string, number>>({})
   /** What the right-hand reader shows; undefined = the newest saved page. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
   const [importing, setImporting] = useState(false)
@@ -115,9 +120,11 @@ export function SavedPages() {
       await Promise.all(list.map(async (p) => { if (await getArticle(p.id).catch(() => undefined)) have.add(p.id) }))
       setLocalIds(have)
       const all = await chrome.storage.local.get(null)
-      setProgress(Object.fromEntries(Object.entries(all)
-        .filter(([k]) => k.startsWith(READ_POS_PREFIX + 'saved:'))
-        .map(([k, v]) => [k.slice((READ_POS_PREFIX + 'saved:').length), Number((v as ReadPos)?.ratio) || 0])))
+      const positions = Object.entries(all).filter(([k]) => k.startsWith(READ_POS_PREFIX + 'saved:'))
+        .map(([k, v]) => [k.slice((READ_POS_PREFIX + 'saved:').length), v as ReadPos | undefined] as const)
+      setProgress(Object.fromEntries(positions.map(([id, v]) => [id, Number(v?.ratio) || 0])))
+      // Only articles actually read count (the page auto-opens the newest one, which stamps a 0% position).
+      setReadAt(Object.fromEntries(positions.map(([id, v]) => [id, (Number(v?.ratio) || 0) > 0.01 ? Number(v?.at) || 0 : 0])))
     }
     void load()
     const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
@@ -127,6 +134,9 @@ export function SavedPages() {
         const upd: Record<string, number> = {}
         for (const k of keys) if (k.startsWith(READ_POS_PREFIX + 'saved:')) upd[k.slice((READ_POS_PREFIX + 'saved:').length)] = Number(changes[k].newValue?.ratio) || 0
         if (Object.keys(upd).length) setProgress((p) => ({ ...p, ...upd }))
+        const at: Record<string, number> = {}
+        for (const k of keys) if (k.startsWith(READ_POS_PREFIX + 'saved:')) { const v = changes[k].newValue as ReadPos | undefined; if ((Number(v?.ratio) || 0) > 0.01) at[k.slice((READ_POS_PREFIX + 'saved:').length)] = Number(v?.at) || 0 }
+        if (Object.keys(at).length) setReadAt((r) => ({ ...r, ...at }))
         return
       }
       void load()
@@ -214,6 +224,10 @@ export function SavedPages() {
   const shown = (pages ?? []).filter((p) =>
     (activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder))
     && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? '').toLowerCase().includes(q))))
+  const sort = layout.sort ?? 'added'
+  if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
+  // Opened ones first (most recent first), never-opened ones after them by date added.
+  else if (sort === 'read') shown.sort((a, b) => ((readAt[b.id] ?? 0) - (readAt[a.id] ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
   const shownHighlights = highlights.filter((h) =>
     !q || (h.url ?? '').toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? '', m.note ?? ''].some((t) => t.toLowerCase().includes(q))))
@@ -248,9 +262,17 @@ export function SavedPages() {
               className="flex-none rounded-md px-1.5 py-0.5 text-[15px] leading-none text-gray-400 hover:bg-gray-200/70 hover:text-gray-700">«</button>
           </div>
 
-          <input type="search" placeholder="搜索标题、网址或站点…" value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[13px] outline-none focus:border-[#2563EB]" />
+          <div className="mb-2 flex gap-1.5">
+            <input type="search" placeholder="搜索标题、网址或站点…" value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[13px] outline-none focus:border-[#2563EB]" />
+            {tab === 'pages' && (
+              <select value={sort} onChange={(e) => saveLayout({ sort: e.target.value as SortKey })} aria-label="排序" title="排序"
+                className="flex-none rounded-lg border border-gray-200 bg-white px-1.5 py-1.5 text-[12px] text-gray-600 outline-none focus:border-[#2563EB]">
+                {(Object.keys(SORTS) as SortKey[]).map((k) => <option key={k} value={k}>{SORTS[k]}</option>)}
+              </select>
+            )}
+          </div>
 
           <div className="flex gap-1 rounded-xl bg-gray-200/70 p-1">
             <button className={tabClass(tab === 'pages')} onClick={() => setTab('pages')}>正文 {live.length}</button>
@@ -381,7 +403,7 @@ export function SavedPages() {
                       {p.kind === 'pdf' && <span className="rounded bg-red-50 px-1 font-medium text-red-600">PDF</span>}
                       {activeFolder === ALL && p.folder && <span className="max-w-[120px] truncate rounded bg-blue-50 px-1 text-[#2563EB]" title="所在文件夹">{p.folder}</span>}
                       {p.siteName && <span className="max-w-[140px] truncate">{p.siteName}</span>}
-                      <span>{formatDate(p.savedAt)}</span>
+                      <span>{sort === 'read' && readAt[p.id] ? `读于 ${formatDate(new Date(readAt[p.id]).toISOString())}` : formatDate(p.savedAt)}</span>
                       {p.size > 0 && <span>{formatSize(p.size)}</span>}
                       {(progress[p.id] ?? 0) >= READ_DONE ? <span className="text-emerald-600">已读完</span>
                         : (progress[p.id] ?? 0) > 0.01 ? <span className="text-[#2563EB]">读到 {Math.round(progress[p.id] * 100)}%</span> : null}

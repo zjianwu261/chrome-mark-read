@@ -483,6 +483,7 @@ async function readHighlights() {
 }
 const LAYOUT_KEY = "savedLayout";
 const LEFT = { min: 260, max: 640, def: 360 };
+const SORTS = { added: "最近添加", read: "最近阅读", title: "标题" };
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -523,6 +524,7 @@ function SavedPages() {
   const [syncUsed, setSyncUsed] = reactExports.useState(0);
   const [folderList, setFolderList] = reactExports.useState([]);
   const [progress, setProgress] = reactExports.useState({});
+  const [readAt, setReadAt] = reactExports.useState({});
   const [sel, setSel] = reactExports.useState();
   const [importing, setImporting] = reactExports.useState(false);
   const importJobs = useImportJobs();
@@ -570,7 +572,9 @@ function SavedPages() {
       }));
       setLocalIds(have);
       const all = await chrome.storage.local.get(null);
-      setProgress(Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith(READ_POS_PREFIX + "saved:")).map(([k, v]) => [k.slice((READ_POS_PREFIX + "saved:").length), Number(v == null ? void 0 : v.ratio) || 0])));
+      const positions = Object.entries(all).filter(([k]) => k.startsWith(READ_POS_PREFIX + "saved:")).map(([k, v]) => [k.slice((READ_POS_PREFIX + "saved:").length), v]);
+      setProgress(Object.fromEntries(positions.map(([id, v]) => [id, Number(v == null ? void 0 : v.ratio) || 0])));
+      setReadAt(Object.fromEntries(positions.map(([id, v]) => [id, (Number(v == null ? void 0 : v.ratio) || 0) > 0.01 ? Number(v == null ? void 0 : v.at) || 0 : 0])));
     };
     void load();
     const listener = (changes, area) => {
@@ -580,6 +584,12 @@ function SavedPages() {
         const upd = {};
         for (const k of keys) if (k.startsWith(READ_POS_PREFIX + "saved:")) upd[k.slice((READ_POS_PREFIX + "saved:").length)] = Number((_a = changes[k].newValue) == null ? void 0 : _a.ratio) || 0;
         if (Object.keys(upd).length) setProgress((p) => ({ ...p, ...upd }));
+        const at = {};
+        for (const k of keys) if (k.startsWith(READ_POS_PREFIX + "saved:")) {
+          const v = changes[k].newValue;
+          if ((Number(v == null ? void 0 : v.ratio) || 0) > 0.01) at[k.slice((READ_POS_PREFIX + "saved:").length)] = Number(v == null ? void 0 : v.at) || 0;
+        }
+        if (Object.keys(at).length) setReadAt((r) => ({ ...r, ...at }));
         return;
       }
       void load();
@@ -666,6 +676,9 @@ function SavedPages() {
   const folder = layout.folder ?? ALL;
   const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folders.includes(folder) ? folder : ALL;
   const shown = (pages ?? []).filter((p) => (activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder)) && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q))));
+  const sort = layout.sort ?? "added";
+  if (sort === "title") shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, "zh"));
+  else if (sort === "read") shown.sort((a, b) => (readAt[b.id] ?? 0) - (readAt[a.id] ?? 0) || (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0);
   const shownHighlights = highlights.filter((h) => !q || (h.url ?? "").toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? "", m.note ?? ""].some((t) => t.toLowerCase().includes(q))));
   const syncPercent = Math.round(syncUsed / chrome.storage.sync.QUOTA_BYTES * 100);
@@ -725,16 +738,29 @@ function SavedPages() {
             }
           )
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "input",
-          {
-            type: "search",
-            placeholder: "搜索标题、网址或站点…",
-            value: search,
-            onChange: (e) => setSearch(e.target.value),
-            className: "mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[13px] outline-none focus:border-[#2563EB]"
-          }
-        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex gap-1.5", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              type: "search",
+              placeholder: "搜索标题、网址或站点…",
+              value: search,
+              onChange: (e) => setSearch(e.target.value),
+              className: "min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[13px] outline-none focus:border-[#2563EB]"
+            }
+          ),
+          tab === "pages" && /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "select",
+            {
+              value: sort,
+              onChange: (e) => saveLayout({ sort: e.target.value }),
+              "aria-label": "排序",
+              title: "排序",
+              className: "flex-none rounded-lg border border-gray-200 bg-white px-1.5 py-1.5 text-[12px] text-gray-600 outline-none focus:border-[#2563EB]",
+              children: Object.keys(SORTS).map((k) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: k, children: SORTS[k] }, k))
+            }
+          )
+        ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex gap-1 rounded-xl bg-gray-200/70 p-1", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tabClass(tab === "pages"), onClick: () => setTab("pages"), children: [
             "正文 ",
@@ -937,7 +963,7 @@ function SavedPages() {
                       p.kind === "pdf" && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-red-50 px-1 font-medium text-red-600", children: "PDF" }),
                       activeFolder === ALL && p.folder && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "max-w-[120px] truncate rounded bg-blue-50 px-1 text-[#2563EB]", title: "所在文件夹", children: p.folder }),
                       p.siteName && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "max-w-[140px] truncate", children: p.siteName }),
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatDate(p.savedAt) }),
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: sort === "read" && readAt[p.id] ? `读于 ${formatDate(new Date(readAt[p.id]).toISOString())}` : formatDate(p.savedAt) }),
                       p.size > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatSize(p.size) }),
                       (progress[p.id] ?? 0) >= READ_DONE ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-emerald-600", children: "已读完" }) : (progress[p.id] ?? 0) > 0.01 ? /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-[#2563EB]", children: [
                         "读到 ",
