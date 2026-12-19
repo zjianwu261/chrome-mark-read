@@ -98,7 +98,7 @@ function Toolbar(props) {
           "解释",
           dot("解释")
         ] }),
-        props.highlightLabel && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onHighlight, children: props.highlightLabel }),
+        props.highlightLabel && props.highlightLabel !== "高亮" && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onHighlight, children: props.highlightLabel }),
         props.highlightLabel && props.onNote && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onNote, children: "笔记" }),
         others.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "button",
@@ -1518,7 +1518,7 @@ function Reader() {
                   }
                 )
               ] }),
-              marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，用工具栏的「高亮」「笔记」或「解释」，会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
+              marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，用工具栏的「笔记」或「解释」，会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
             ] })
           ]
         }

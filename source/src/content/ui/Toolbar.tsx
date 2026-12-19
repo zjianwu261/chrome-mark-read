@@ -26,7 +26,8 @@ export function Toolbar(props: Props) {
     <div className="ie-toolbar" style={{ left: props.x, top: props.y }}
       onMouseDown={(event) => event.preventDefault()}>
       <button onClick={props.onExplain} title={mark('解释') ? '已保存过：点击直接查看' : undefined}>解释{dot('解释')}</button>
-      {props.highlightLabel && <button onClick={props.onHighlight}>{props.highlightLabel}</button>}
+      {/* A new selection offers no 「高亮」 button (marks come from 笔记 / saved 解释 / Anki); an existing mark keeps 「取消高亮」. */}
+      {props.highlightLabel && props.highlightLabel !== '高亮' && <button onClick={props.onHighlight}>{props.highlightLabel}</button>}
       {props.highlightLabel && props.onNote && <button onClick={props.onNote}>笔记</button>}
       {others.map((action) => (
         <button key={action.id} onClick={() => props.onAction(action)}

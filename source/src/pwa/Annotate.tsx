@@ -124,10 +124,10 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
             if (!aiReady()) { onNeedSettings(); return }
             setSheet({ target: t, run: true })
           })}>解释</button>
-          <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void editMarks(url, (s) => {
-            if (highlighted) for (const id of t.covering) delete s[id]
-            else s[t.id] ??= t.mark
-          }))}>{highlighted ? '取消高亮' : '高亮'}</button>
+          {/* No 「高亮」 for a new selection (marks come from 笔记 / 解释); a selection on marks can still remove them. */}
+          {highlighted && <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void editMarks(url, (s) => {
+            for (const id of t.covering) delete s[id]
+          }))}>取消高亮</button>}
           <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => setSheet({ target: t, note: true }))}>笔记</button>
           <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void navigator.clipboard?.writeText(t.mark.text))}>复制</button>
         </div>
@@ -280,11 +280,7 @@ function Sheet({ url, target, run, note: startNote, saved, onClose, onNeedSettin
             <button className="flex-1 py-2" onClick={() => aiReady() ? onRerun() : onNeedSettings()}>{explains.length ? '重新生成' : '解释'}</button>
           )}
           {!editing && <button className="flex-1 py-2" onClick={() => setEditing(true)}>{mark?.note ? '改笔记' : '笔记'}</button>}
-          {mark ? (
-            <button className="flex-1 py-2 text-red-600" onClick={() => { void editMarks(url, (s) => { delete s[target.id] }); onClose() }}>取消高亮</button>
-          ) : (
-            <button className="flex-1 py-2" onClick={() => void write(() => {})}>高亮</button>
-          )}
+          {mark && <button className="flex-1 py-2 text-red-600" onClick={() => { void editMarks(url, (s) => { delete s[target.id] }); onClose() }}>取消高亮</button>}
           <button className="flex-1 py-2" onClick={() => void navigator.clipboard?.writeText(target.mark.text)}>复制</button>
         </div>
       </div>
@@ -311,7 +307,7 @@ export function MarksList({ root, url, onClose }: { root: RefObject<HTMLElement 
           <button onClick={onClose} className="muted px-2 text-xl leading-none" aria-label="关闭">×</button>
         </div>
         <ul className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
-          {items.length === 0 && <li className="muted p-8 text-center text-sm">还没有高亮。选中文字后点「高亮」。</li>}
+          {items.length === 0 && <li className="muted p-8 text-center text-sm">还没有高亮。选中文字后点「解释」或「笔记」。</li>}
           {items.map(({ id, m, r }) => (
             <li key={id}>
               <button disabled={!r} className="block w-full border-b px-4 py-3 text-left disabled:opacity-50" style={{ borderColor: 'var(--line)' }}
