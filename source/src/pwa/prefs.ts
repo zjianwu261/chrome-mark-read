@@ -29,7 +29,8 @@ export const saveSort = (v: SortKey) => localStorage.setItem('mr-sort', v)
 /** Side margin of the reading page in px (phone screens are narrow: let the reader trade margin for text). */
 export const MARGIN = { min: 0, max: 40, step: 4, def: 12 }
 export function loadMargin(): number {
-  const v = Number(localStorage.getItem('mr-margin'))
+  const raw = localStorage.getItem('mr-margin')
+  const v = raw == null || raw === '' ? NaN : Number(raw)
   return Number.isFinite(v) && v >= MARGIN.min && v <= MARGIN.max ? v : MARGIN.def
 }
 export const saveMargin = (v: number) => localStorage.setItem('mr-margin', String(v))

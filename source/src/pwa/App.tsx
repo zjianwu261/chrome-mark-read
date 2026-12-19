@@ -136,7 +136,7 @@ export function App() {
     const page = pages?.find((p) => p.id === open)
     return <>
       <Reader key={open} id={open} page={page} prefs={prefs} setPrefs={setPrefs} onBack={closeArticle}
-        onCached={onCached} onSettings={() => setShowSettings(true)}
+        onCached={onCached} onSettings={() => setShowSettings(true)} listReady={!!pages && !syncing}
         onArchive={page && (() => { const unarchive = !!page.archived; void changePage(page, unarchive ? 'unarchive' : 'archive'); if (!unarchive) closeArticle() })}
         onDelete={page && (() => { void changePage(page, 'delete'); closeArticle() })} />
       {settings}
@@ -312,14 +312,29 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
 
 // ---- reader -------------------------------------------------------------------------------------
 
-interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void
+interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void; listReady: boolean
   onArchive?: () => void; onDelete?: () => void }
 
-function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, onArchive, onDelete }: ReaderProps) {
+function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listReady, onArchive, onDelete }: ReaderProps) {
   const [article, setArticle] = useState<CachedArticle>()
   const [error, setError] = useState<string>()
   const [showPrefs, setShowPrefs] = useState(false)
   const [margin, setMarginState] = useState(loadMargin)
+  // The Aa panel closes on a tap anywhere else; that tap only closes it (no link / highlight opens underneath).
+  const prefsPanel = useRef<HTMLDivElement>(null)
+  const prefsButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!showPrefs) return
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (prefsPanel.current?.contains(t) || prefsButton.current?.contains(t)) return
+      e.preventDefault()
+      e.stopPropagation()
+      setShowPrefs(false)
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [showPrefs])
   const setMargin = (v: number) => { const m = Math.min(MARGIN.max, Math.max(MARGIN.min, v)); setMarginState(m); saveMargin(m) }
   const [toast, setToast] = useState<string>()
   const html = useMemo(() => article ? sanitize(article.content) : '', [article])
@@ -338,10 +353,13 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, onArc
 
   useEffect(() => {
     let alive = true
+    setError(undefined)
     void (async () => {
       try {
         const cached = await getCachedArticle(id)
         if (cached) { if (alive) setArticle(cached); return }
+        // Opened from a link before the list has loaded: wait for it (this effect runs again then).
+        if (!page?.driveFileId && !listReady) return
         if (!page?.driveFileId) throw new Error('列表里找不到这篇文章，回到列表刷新一下。')
         if (page.kind === 'pdf') return
         const parsed = parsePageHtml(await fetchText(page.driveFileId))
@@ -358,7 +376,7 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, onArc
     })()
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, page?.driveFileId, page?.kind])
+  }, [id, page?.driveFileId, page?.kind, listReady])
 
   // Reading position: restore once the article is on screen, then remember it while scrolling.
   useEffect(() => {
@@ -391,11 +409,11 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, onArc
       <header className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <button onClick={onBack} className="px-2 py-1 text-[15px] text-[var(--link)]">‹ 列表</button>
         <div className="muted min-w-0 flex-1 truncate text-center text-sm">{article?.siteName || page?.siteName}</div>
-        <button onClick={() => setShowPrefs((v) => !v)} className="px-3 py-1 text-[15px]" aria-pressed={showPrefs}>Aa</button>
+        <button ref={prefsButton} onClick={() => setShowPrefs((v) => !v)} className="px-3 py-1 text-[15px]" aria-pressed={showPrefs}>Aa</button>
       </header>
 
       {showPrefs && (
-        <div className="bar sticky top-[calc(env(safe-area-inset-top)+45px)] z-10 space-y-3 border-b px-4 py-3 text-sm">
+        <div ref={prefsPanel} className="bar sticky top-[calc(env(safe-area-inset-top)+45px)] z-10 space-y-3 border-b px-4 py-3 text-sm">
           <div className="flex items-center gap-2">
             <span className="muted w-10">字号</span>
             <button className="chip rounded-lg px-3 py-1" disabled={prefs.size <= SIZE.min} onClick={() => setPrefs({ ...prefs, size: prefs.size - 1 })}>A−</button>
