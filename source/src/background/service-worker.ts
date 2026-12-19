@@ -12,7 +12,7 @@ import { getProvider } from '../ai/provider'
 import { AIError } from '../ai/types'
 import { reconcileHighlights, startHighlightSync, LOCAL_HL_PREFIX, TOMBSTONES_KEY } from '../shared/sync'
 import { addHistory, HISTORY_REV_KEY, type HistoryInput } from '../shared/history'
-import { connect, disconnect, downloadPage, getDriveState, scheduleSync, syncNow } from './drive'
+import { connect, disconnect, downloadPage, getDriveState, pollInbox, scheduleSync, syncNow } from './drive'
 import { PAGES_REV_KEY, migratePages } from '../shared/pages'
 import { openSavedPages } from '../shared/openSaved'
 
@@ -31,7 +31,11 @@ chrome.runtime.onStartup.addListener(() => { void reconcileHighlights(); void mi
 
 // Google Drive sync: every 15 min, shortly after local changes, and on startup (only when connected).
 chrome.alarms.create('drive-sync', { periodInMinutes: 15 })
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'drive-sync') void syncNow() })
+chrome.alarms.create('inbox-poll', { periodInMinutes: 2 })
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === 'drive-sync') void syncNow()
+  else if (a.name === 'inbox-poll') void pollInbox()
+})
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return
   if (Object.keys(changes).some((k) => k === HISTORY_REV_KEY || k === PAGES_REV_KEY || k === TOMBSTONES_KEY || k.startsWith(LOCAL_HL_PREFIX))) void scheduleSync()

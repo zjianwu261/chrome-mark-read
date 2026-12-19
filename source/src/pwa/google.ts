@@ -12,6 +12,7 @@
 import { GOOGLE_CLIENT_ID } from './config'
 import type { SavedPageEntry } from '../shared/messages'
 import { mergeHighlights, stable, type HighlightsFile } from '../shared/highlightsMerge'
+import { INBOX_FILE, mergeInbox, type InboxFile, type InboxItem } from '../shared/inbox'
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const TOKEN_KEY = 'mr-token'
@@ -130,17 +131,37 @@ export async function syncHighlights(mine: HighlightsFile): Promise<HighlightsFi
   const remote = await remoteHighlights()
   const merged = mergeHighlights(mine, remote.data)
   if (stable(merged) === stable(remote.data)) return merged
-  const body = JSON.stringify(merged)
-  if (remote.id) {
-    await api(`/upload/drive/v3/files/${remote.id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body })
-  } else {
-    const boundary = 'mr' + crypto.randomUUID()
-    const meta = JSON.stringify({ name: 'highlights.json', mimeType: 'application/json', parents: [await root()] })
-    await api('/upload/drive/v3/files?uploadType=multipart', {
-      method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
-      body: `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`,
-    })
+  await putJson('highlights.json', remote.id, merged)
+  return merged
+}
+
+async function putJson(name: string, id: string | undefined, data: unknown) {
+  const body = JSON.stringify(data)
+  if (id) {
+    await api(`/upload/drive/v3/files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body })
+    return
   }
+  const boundary = 'mr' + crypto.randomUUID()
+  const meta = JSON.stringify({ name, mimeType: 'application/json', parents: [await root()] })
+  await api('/upload/drive/v3/files?uploadType=multipart', {
+    method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body: `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`,
+  })
+}
+
+async function remoteInbox(): Promise<{ id?: string; items: InboxItem[] }> {
+  const file = await fileIn(INBOX_FILE)
+  if (!file) return { items: [] }
+  const raw = await (await api(`/drive/v3/files/${file.id}?alt=media`)).json() as Partial<InboxFile>
+  return { id: file.id, items: raw.items ?? [] }
+}
+/** Links waiting to be saved by the computer (and recent outcomes). */
+export const fetchInbox = async () => (await remoteInbox()).items
+/** Change the queue: `change` gets Drive's items and returns the ones to merge in (with a fresh updatedAt). */
+export async function editInbox(change: (items: InboxItem[]) => InboxItem[]): Promise<InboxItem[]> {
+  const remote = await remoteInbox()
+  const merged = mergeInbox(remote.items, change(remote.items))
+  await putJson(INBOX_FILE, remote.id, { version: 1, items: merged } satisfies InboxFile)
   return merged
 }
 

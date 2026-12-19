@@ -3,9 +3,13 @@ import type { SavedPageEntry } from '../shared/messages'
 import { parsePageHtml } from '../background/pageHtml'
 import { sanitize } from '../shared/sanitize'
 import { SIZE, THEMES, type Prefs, type Theme } from '../shared/readerPrefs'
-import { configured, everSignedIn, fetchBlob, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
+import { configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
 import { cachedArticleIds, getCachedArticle, getCachedPages, pruneArticles, putCachedArticle, setCachedPages, type CachedArticle } from './cache'
-import { getPos, loadPrefs, READ_DONE, savePrefs, setPos } from './prefs'
+import { getPos, getReadAt, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
+import { AddLink, InboxSection, pendingAdd, takeAddParam } from './Inbox'
+import type { InboxItem } from '../shared/inbox'
+import { normalizeUrl } from '../shared/pages'
+import { getKv, setKv } from './cache'
 import { Annotator, MarksList } from './Annotate'
 import { loadMarks, markUrl, marksFor, onMarks, syncMarks } from './marks'
 import { DEFAULT_AI, loadAi, saveAi, type AiPrefs } from './ai'
@@ -21,7 +25,10 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 
 const articleId = () => new URLSearchParams(location.hash.slice(1)).get('a') ?? undefined
 
 export function App() {
-  const [signError] = useState(() => takeRedirect())
+  const [signError] = useState(() => { takeAddParam(); return takeRedirect() })
+  const [inbox, setInboxState] = useState<InboxItem[]>([])
+  const setInbox = useCallback((items: InboxItem[]) => { setInboxState(items); void setKv('inbox', items) }, [])
+  const [adding, setAdding] = useState<{ url: string; title: string } | undefined | null>(() => pendingAdd() ?? null)
   const [pages, setPages] = useState<SavedPageEntry[]>()
   const [syncedAt, setSyncedAt] = useState<string>()
   const [status, setStatus] = useState<string>()
@@ -62,6 +69,7 @@ export function App() {
       await pruneArticles(new Set(list.map((p) => p.id)))
       setPages(list)
       await syncMarks()
+      setInbox(await fetchInbox())
       setSyncedAt(new Date().toISOString())
       setOffline(await cachedArticleIds())
     } catch (e) {
@@ -74,6 +82,7 @@ export function App() {
 
   useEffect(() => {
     void (async () => {
+      void getKv<InboxItem[]>('inbox').then((v) => v && setInboxState(v), () => {})
       const cached = await getCachedPages().catch(() => undefined)
       if (cached) { setPages(cached.pages); setSyncedAt(cached.at); setOffline(await cachedArticleIds()) }
       if (!configured()) return
@@ -108,7 +117,11 @@ export function App() {
     )
   }
 
-  return <>{settings}<List onSettings={() => setShowSettings(true)} pages={pages ?? []} loading={!pages} syncing={syncing} syncedAt={syncedAt} status={status ?? signError}
+  const savedUrls = new Set((pages ?? []).map((p) => normalizeUrl(p.url)))
+  const addSheet = adding !== null && !needLogin && <AddLink initial={adding} existing={(u) => savedUrls.has(normalizeUrl(u))}
+    onClose={() => setAdding(null)} onAdded={(items) => { setInbox(items); setAdding(null) }} />
+  return <>{settings}{addSheet}<List onSettings={() => setShowSettings(true)} onAdd={() => setAdding(undefined)}
+    inbox={<InboxSection items={inbox} onChange={setInbox} />} pages={pages ?? []} loading={!pages} syncing={syncing} syncedAt={syncedAt} status={status ?? signError}
     needLogin={needLogin} offline={offline} onSync={() => void sync()} onOpen={openArticle}
     onSignOut={() => { signOut(); setNeedLogin(true); setPages(undefined) }} /></>
 }
@@ -165,23 +178,27 @@ function Setup() {
 // ---- list ---------------------------------------------------------------------------------------
 
 interface ListProps {
-  onSettings: () => void; pages: SavedPageEntry[]; loading: boolean; syncing: boolean; syncedAt?: string; status?: string; needLogin: boolean
+  onSettings: () => void; onAdd: () => void; inbox: React.ReactNode; pages: SavedPageEntry[]; loading: boolean; syncing: boolean; syncedAt?: string; status?: string; needLogin: boolean
   offline: Set<string>; onSync: () => void; onOpen: (id: string) => void; onSignOut: () => void
 }
 
-function List({ onSettings, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
+function List({ onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
   const [q, setQ] = useState('')
   const [folder, setFolder] = useState(() => localStorage.getItem('mr-folder') ?? ALL)
   const pick = (f: string) => { setFolder(f); localStorage.setItem('mr-folder', f) }
   const folders = useMemo(() => [...new Set(pages.filter((p) => !p.archived && p.folder).map((p) => p.folder!))].sort((a, b) => a.localeCompare(b, 'zh')), [pages])
   const archivedCount = pages.filter((p) => p.archived).length
   const hasUnfiled = folders.length > 0 && pages.some((p) => !p.archived && !p.folder)
+  const [sort, setSort] = useState<SortKey>(loadSort)
   const shown = pages.filter((p) => {
     if (folder === ARCHIVE ? !p.archived : p.archived) return false
     if (folder !== ALL && folder !== ARCHIVE && (p.folder ?? UNFILED) !== folder) return false
     const k = q.trim().toLowerCase()
     return !k || p.title.toLowerCase().includes(k) || p.siteName?.toLowerCase().includes(k) || p.url.toLowerCase().includes(k)
   })
+  if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
+  // 最近阅读: opened ones first (newest first), never-opened ones after them by date added.
+  else if (sort === 'read') shown.sort((a, b) => (getReadAt(b.id) - getReadAt(a.id)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   const chip = (f: string, label: string) => (
     <button key={f} onClick={() => pick(f)}
       className={`shrink-0 rounded-full border px-3 py-1 text-[13px] ${folder === f ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]' : 'border-gray-200 text-gray-600'}`}>{label}</button>
@@ -192,12 +209,19 @@ function List({ onSettings, pages, loading, syncing, syncedAt, status, needLogin
       <header className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+10px)] backdrop-blur">
         <div className="mb-2 flex items-center gap-2">
           <h1 className="flex-1 text-lg font-semibold">稍后阅读</h1>
+          <button onClick={onAdd} className="rounded-lg px-2 py-1 text-sm text-[#2563EB]">＋ 链接</button>
           <button onClick={onSync} disabled={syncing} className="rounded-lg px-2 py-1 text-sm text-[#2563EB] disabled:opacity-50">{syncing ? '同步中…' : '刷新'}</button>
           <button onClick={onSettings} className="rounded-lg px-2 py-1 text-sm text-gray-500" aria-label="设置">⚙</button>
           <button onClick={() => { if (confirm('退出 Google 登录？这台设备上缓存的文章会保留。')) onSignOut() }} className="rounded-lg px-2 py-1 text-sm text-gray-400">退出</button>
         </div>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索标题、网站" type="search"
-          className="mb-2 w-full rounded-xl bg-gray-100 px-3 py-2 text-[15px] outline-none" />
+        <div className="mb-2 flex gap-2">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索标题、网站" type="search"
+            className="min-w-0 flex-1 rounded-xl bg-gray-100 px-3 py-2 text-[16px] outline-none" />
+          <select value={sort} onChange={(e) => { const v = e.target.value as SortKey; setSort(v); saveSort(v) }} aria-label="排序"
+            className="shrink-0 rounded-xl bg-gray-100 px-2 py-2 text-[14px] text-gray-600 outline-none">
+            {(Object.keys(SORTS) as SortKey[]).map((k) => <option key={k} value={k}>{SORTS[k]}</option>)}
+          </select>
+        </div>
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
           {chip(ALL, '全部')}
           {hasUnfiled && chip(UNFILED, '未分类')}
@@ -208,6 +232,7 @@ function List({ onSettings, pages, loading, syncing, syncedAt, status, needLogin
 
       {needLogin && <button onClick={() => signIn(false)} className="m-4 block w-[calc(100%-2rem)] rounded-xl bg-[#2563EB] px-4 py-3 text-white">用 Google 登录，同步最新列表</button>}
       {status && <p className="mx-4 mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{status}</p>}
+      {inbox}
       {loading && <p className="p-8 text-center text-sm text-gray-400">正在载入…</p>}
       {!loading && shown.length === 0 && <p className="p-8 text-center text-sm text-gray-400">{q ? '没有匹配的文章' : '这里还没有文章'}</p>}
 
@@ -224,7 +249,7 @@ function List({ onSettings, pages, loading, syncing, syncedAt, status, needLogin
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-gray-400">
                   <span className="truncate">{p.siteName}</span>
-                  <span className="shrink-0">{day(p.savedAt)}</span>
+                  <span className="shrink-0">{sort === 'read' && getReadAt(p.id) ? `读于 ${day(new Date(getReadAt(p.id)).toISOString())}` : day(p.savedAt)}</span>
                   {p.folder && folder === ALL && <span className="shrink-0">· {p.folder}</span>}
                   {done ? <span className="shrink-0 text-emerald-600">已读完</span>
                     : pos != null ? <span className="shrink-0 text-[#2563EB]">读到 {Math.round(pos * 100)}%</span> : null}
@@ -251,6 +276,7 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings }: Rea
   const [toast, setToast] = useState<string>()
   const html = useMemo(() => article ? sanitize(article.content) : '', [article])
   const restored = useRef(false)
+  useEffect(() => touchRead(id), [id])
   const content = useRef<HTMLDivElement>(null)
   const [showMarks, setShowMarks] = useState(false)
   const url = markUrl(page?.url || article?.url || '')

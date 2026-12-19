@@ -13,7 +13,10 @@
 import { listHistory, mergeHistory, mergeRecords, putHistory, sameHistoryRecord, type HistoryRecord } from '../shared/history'
 import { getArticle, deleteArticle, putArticle } from '../shared/idb'
 import type { SavedPageEntry } from '../shared/messages'
-import { editPages, listPages, migratePages } from '../shared/pages'
+import { editPages, listPages, migratePages, normalizeUrl, savedUrlSet } from '../shared/pages'
+import { INBOX_FILE, mergeInbox, type InboxFile, type InboxItem } from '../shared/inbox'
+import { RL_IMPORT_KEY, type ImportJob } from '../shared/importJobs'
+import { enqueueImport } from './readingListImport'
 import { buildCleanHtml, parsePageHtml, sanitizeFilename } from './pageHtml'
 import { LOCAL_HL_PREFIX, TOMBSTONES_KEY, type HighlightRecord, type Tombstones } from '../shared/sync'
 import { mergeHighlights, stable, type HighlightsFile } from '../shared/highlightsMerge'
@@ -242,12 +245,43 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
   return firstError
 }
 
+/**
+ * Links queued on the phone (inbox.json): save them through the Reading List import queue and
+ * report each one's outcome back (the phone shows 等待中 / 已保存 / 失败).
+ */
+async function syncInbox(root: string, file: DriveFile | undefined) {
+  if (!file) return
+  const remote = (await download<Partial<InboxFile>>(file.id))?.items ?? []
+  const saved = await savedUrlSet()
+  const jobsRaw = (await chrome.storage.local.get(RL_IMPORT_KEY))[RL_IMPORT_KEY]
+  const jobs: ImportJob[] = Array.isArray(jobsRaw) ? jobsRaw : []
+  const now = Date.now()
+  const queue: { url: string; title: string }[] = []
+  const mine = remote.map((it): InboxItem => {
+    if (it.removed || it.state === 'done') return it
+    const key = normalizeUrl(it.url)
+    if (saved.has(key)) return { ...it, state: 'done', error: undefined, updatedAt: now }
+    const job = jobs.find((j) => normalizeUrl(j.url) === key)
+    if (it.state === 'saving' && job?.state === 'failed') return { ...it, state: 'failed', error: job.error, updatedAt: now }
+    if (it.state === 'failed') return it // the phone retries by setting it back to waiting
+    if (it.state === 'saving' && (job?.state === 'waiting' || job?.state === 'working')) return it
+    queue.push({ url: it.url, title: it.title ?? '' })
+    return { ...it, state: 'saving', error: undefined, updatedAt: now }
+  })
+  if (queue.length) await enqueueImport(queue)
+  if (stable(mine) === stable(remote)) return
+  // Re-read right before writing so an item added on the phone meanwhile isn't lost.
+  const fresh = (await download<Partial<InboxFile>>(file.id))?.items ?? []
+  await upload(root, file, INBOX_FILE, { version: 1, items: mergeInbox(mine, fresh) } satisfies InboxFile)
+}
+
 async function runSync() {
   const root = await ensureFolder(FOLDER, 'root')
   const files = await list(`'${root}' in parents and trashed=false`)
   const byName = new Map(files.map((f) => [f.name, f]))
   const pageError = await syncPages(root, files)
   const folder = root
+  await syncInbox(root, byName.get(INBOX_FILE))
 
   // history: one file per month
   const local = await listHistory()
@@ -276,6 +310,22 @@ async function runSync() {
   const hasAny = Object.keys(mergedHl.marks).length || Object.keys(mergedHl.tombstones).length
   if (hasAny && stable(mergedHl) !== stable(remoteFull)) await upload(folder, hlFile, 'highlights.json', mergedHl)
   if (pageError) throw new Error(`有正文上传失败：${pageError}`)
+}
+
+/**
+ * Cheap check (one small request) whether the phone queued a link since we last looked; if so, sync now
+ * instead of waiting for the 15-minute sync.
+ */
+export async function pollInbox(): Promise<void> {
+  if (running || !(await getDriveState()).connected) return
+  try {
+    const res = await api(`/drive/v3/files?spaces=drive&fields=${encodeURIComponent('files(modifiedTime)')}&q=${encodeURIComponent(`name='${INBOX_FILE}' and trashed=false`)}`)
+    const stamp = (((await res.json()).files ?? []) as { modifiedTime?: string }[]).map((f) => f.modifiedTime).join()
+    const key = 'inboxSeen'
+    if (!stamp || (await chrome.storage.local.get(key))[key] === stamp) return
+    await chrome.storage.local.set({ [key]: stamp })
+    void syncNow()
+  } catch { /* offline / signed out: the regular sync reports problems */ }
 }
 
 let running: Promise<DriveState> | undefined
