@@ -511,6 +511,31 @@ export function Reader() {
     window.addEventListener('message', onMessage)
     return () => { document.removeEventListener('click', onClick); window.removeEventListener('message', onMessage) }
   }, [pageUrl])
+  // ...and tells it which marks are on screen now, so the list follows the reading (updates while scrolling).
+  useEffect(() => {
+    if (!EMBED || !pageUrl) return
+    let last: string | undefined
+    let frame = 0
+    const report = () => {
+      frame = 0
+      const seen: [string, number][] = []
+      for (const [id, r] of painted.current) {
+        const rects = Array.from(r.getClientRects())
+        if (rects.some((q) => q.bottom > 0 && q.top < window.innerHeight && q.height > 0)) seen.push([id, rects[0]?.top ?? 0])
+      }
+      const ids = seen.sort((a, b) => a[1] - b[1]).map(([id]) => id)
+      const key = ids.join()
+      if (key === last) return
+      last = key
+      window.parent.postMessage({ source: 'markread-reader', url: pageUrl, type: 'visible', ids }, location.origin)
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(report) }
+    report()
+    const late = window.setTimeout(report, 800) // images load and move the text
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => { cancelAnimationFrame(frame); clearTimeout(late); window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule) }
+  }, [pageUrl, paintRev])
   // Document order (marks the text search could not place go last).
   const orderedMarks = [...marks].sort((a, b) => {
     const ra = painted.current.get(a.id)

@@ -1237,6 +1237,38 @@ function Reader() {
       window.removeEventListener("message", onMessage);
     };
   }, [pageUrl]);
+  reactExports.useEffect(() => {
+    if (!EMBED || !pageUrl) return;
+    let last;
+    let frame = 0;
+    const report = () => {
+      var _a;
+      frame = 0;
+      const seen = [];
+      for (const [id, r] of painted.current) {
+        const rects = Array.from(r.getClientRects());
+        if (rects.some((q) => q.bottom > 0 && q.top < window.innerHeight && q.height > 0)) seen.push([id, ((_a = rects[0]) == null ? void 0 : _a.top) ?? 0]);
+      }
+      const ids = seen.sort((a, b) => a[1] - b[1]).map(([id]) => id);
+      const key = ids.join();
+      if (key === last) return;
+      last = key;
+      window.parent.postMessage({ source: "markread-reader", url: pageUrl, type: "visible", ids }, location.origin);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(report);
+    };
+    report();
+    const late = window.setTimeout(report, 800);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(late);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [pageUrl, paintRev]);
   const orderedMarks = [...marks].sort((a, b) => {
     const ra = painted.current.get(a.id);
     const rb = painted.current.get(b.id);

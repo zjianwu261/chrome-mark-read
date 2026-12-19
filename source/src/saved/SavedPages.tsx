@@ -85,16 +85,20 @@ export function SavedPages() {
   const frame = useRef<HTMLIFrameElement>(null)
   const hlList = useRef<HTMLUListElement>(null)
   const [readingUrl, setReadingUrl] = useState('')
-  const [hlAll, setHlAll] = useState(false)
+  // 高亮 tab scope: what is on screen in the reader now (default), the whole article, or every page.
+  const [hlScope, setHlScope] = useState<'screen' | 'article' | 'all'>('screen')
+  const hlAll = hlScope === 'all'
+  const [visibleMarks, setVisibleMarks] = useState<string[]>()
   // Another article chosen: forget the old one until the reader reports the new one (fallback: the list's URL).
-  useEffect(() => { setReadingUrl(''); setFocusMark(undefined) }, [sel?.src])
+  useEffect(() => { setReadingUrl(''); setFocusMark(undefined); setVisibleMarks(undefined) }, [sel?.src])
   const [focusMark, setFocusMark] = useState<{ url: string; id: string; n: number }>()
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== location.origin || e.source !== frame.current?.contentWindow) return
-      const d = e.data as { source?: string; type?: string; url?: string; id?: string }
+      const d = e.data as { source?: string; type?: string; url?: string; id?: string; ids?: string[] }
       if (d?.source !== 'markread-reader' || !d.url) return
       if (d.type === 'open') { setReadingUrl(d.url); setFocusMark(undefined) }
+      if (d.type === 'visible' && Array.isArray(d.ids)) setVisibleMarks(d.ids)
       if (d.type === 'mark' && d.id) setFocusMark({ url: d.url, id: d.id, n: Date.now() })
     }
     window.addEventListener('message', onMessage)
@@ -281,7 +285,9 @@ export function SavedPages() {
   const pageHighlights = highlights.filter((h) => sameUrl(h.url, readingNow))
   const pageMarkCount = pageHighlights.reduce((n, h) => n + h.marks.length, 0)
   const titleOf = (url: string) => (pages ?? []).find((p) => sameUrl(p.url, url))?.title || url
-  const shownHighlights = (hlAll ? highlights : pageHighlights).filter((h) =>
+  // On screen: only the marks the reader reports as visible, in reading order (until it reports, the whole article).
+  const screenHighlights = visibleMarks ? pageHighlights.map((h) => ({ ...h, marks: visibleMarks.map((id) => h.marks.find((m) => m.id === id)).filter((m): m is NonNullable<typeof m> => !!m) })).filter((h) => h.marks.length) : pageHighlights
+  const shownHighlights = (hlScope === 'all' ? highlights : hlScope === 'screen' ? screenHighlights : pageHighlights).filter((h) =>
     !q || (h.url ?? '').toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? '', m.note ?? ''].some((t) => t.toLowerCase().includes(q))))
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
   const first = live[0]
@@ -328,7 +334,7 @@ export function SavedPages() {
 
           <div className="flex gap-1 rounded-xl bg-gray-200/70 p-1">
             <button className={tabClass(tab === 'pages')} onClick={() => setTab('pages')}>正文 {live.length}</button>
-            <button className={tabClass(tab === 'highlights')} onClick={() => setTab('highlights')}>高亮 {hlAll ? highlights.length : pageMarkCount}</button>
+            <button className={tabClass(tab === 'highlights')} onClick={() => setTab('highlights')}>高亮 {pageMarkCount}</button>
             <button className={tabClass(tab === 'history')} onClick={() => setTab('history')}>查询记录</button>
           </div>
 
@@ -363,12 +369,17 @@ export function SavedPages() {
           ) : tab === 'highlights' ? (
             <>
             <div className="mb-2 flex items-center gap-2 text-[12px] text-gray-500">
-              <span className="min-w-0 flex-1 truncate">{hlAll ? '全部网页的高亮与解释' : '当前文章的高亮与解释'}</span>
-              <button className="flex-none text-[#2563EB] hover:underline" onClick={() => setHlAll(!hlAll)}>{hlAll ? '只看当前文章' : `全部（${highlights.length}）`}</button>
+              <span className="min-w-0 flex-1 truncate">{hlScope === 'screen' ? '正文当前这一屏的划线与解释' : hlScope === 'article' ? `这篇文章的全部划线（${pageMarkCount}）` : '所有网页的划线'}</span>
+              <div className="flex flex-none gap-0.5 rounded-lg bg-gray-200/70 p-0.5">
+                {([['screen', '当前屏'], ['article', '整篇'], ['all', '全部']] as const).map(([k, label]) => (
+                  <button key={k} onClick={() => setHlScope(k)}
+                    className={`rounded-md px-1.5 py-0.5 text-[11px] ${hlScope === k ? 'bg-white font-medium shadow-sm' : 'hover:text-gray-800'}`}>{label}</button>
+                ))}
+              </div>
             </div>
             {shownHighlights.length === 0 ? (
               <div className="py-16 text-center text-[13px] text-gray-400">
-                {q ? '没有匹配的结果' : hlAll ? '还没有高亮。在网页上选中文字，点工具栏里的「高亮」。' : '这篇还没有高亮和解释。在右边正文里选中文字，点「高亮」或「解释」。'}
+                {q ? '没有匹配的结果' : hlAll ? '还没有高亮。在网页上选中文字，点工具栏里的「高亮」。' : !pageMarkCount ? '这篇还没有高亮和解释。在右边正文里选中文字，点「高亮」或「解释」。' : `这一屏没有划线。这篇共 ${pageMarkCount} 条，读到有划线的地方会显示在这里。`}
               </div>
             ) : (
               <ul ref={hlList} className="space-y-2">
@@ -389,7 +400,7 @@ export function SavedPages() {
                             onClick={() => gotoMark(h.url, m.id)}>{m.text}</button>
                           {m.note && <div className="mt-1 whitespace-pre-wrap border-t border-yellow-200 pt-1 text-gray-600" data-note>{m.note}</div>}
                           {m.explain?.map((e, i) => (
-                            <details key={i} className="group mt-1 text-gray-600">
+                            <details key={`${hlScope}-${i}`} open={hlScope === 'screen'} className="group mt-1 text-gray-600">
                               <summary className="cursor-pointer">{e.action}<span className="group-open:hidden"> · {(e.text ?? '').replace(/\s+/g, ' ').slice(0, 30)}…</span> <span className="text-[#2563EB] group-open:hidden">展开</span><span className="hidden text-[#2563EB] group-open:inline">收起</span></summary>
                               <Markdown text={e.text} />
                             </details>

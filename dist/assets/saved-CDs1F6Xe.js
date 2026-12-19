@@ -535,10 +535,13 @@ function SavedPages() {
   const frame = reactExports.useRef(null);
   const hlList = reactExports.useRef(null);
   const [readingUrl, setReadingUrl] = reactExports.useState("");
-  const [hlAll, setHlAll] = reactExports.useState(false);
+  const [hlScope, setHlScope] = reactExports.useState("screen");
+  const hlAll = hlScope === "all";
+  const [visibleMarks, setVisibleMarks] = reactExports.useState();
   reactExports.useEffect(() => {
     setReadingUrl("");
     setFocusMark(void 0);
+    setVisibleMarks(void 0);
   }, [sel == null ? void 0 : sel.src]);
   const [focusMark, setFocusMark] = reactExports.useState();
   reactExports.useEffect(() => {
@@ -551,6 +554,7 @@ function SavedPages() {
         setReadingUrl(d.url);
         setFocusMark(void 0);
       }
+      if (d.type === "visible" && Array.isArray(d.ids)) setVisibleMarks(d.ids);
       if (d.type === "mark" && d.id) setFocusMark({ url: d.url, id: d.id, n: Date.now() });
     };
     window.addEventListener("message", onMessage);
@@ -742,7 +746,8 @@ function SavedPages() {
     var _a2;
     return ((_a2 = (pages ?? []).find((p) => sameUrl(p.url, url))) == null ? void 0 : _a2.title) || url;
   };
-  const shownHighlights = (hlAll ? highlights : pageHighlights).filter((h) => !q || (h.url ?? "").toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? "", m.note ?? ""].some((t) => t.toLowerCase().includes(q))));
+  const screenHighlights = visibleMarks ? pageHighlights.map((h) => ({ ...h, marks: visibleMarks.map((id) => h.marks.find((m) => m.id === id)).filter((m) => !!m) })).filter((h) => h.marks.length) : pageHighlights;
+  const shownHighlights = (hlScope === "all" ? highlights : hlScope === "screen" ? screenHighlights : pageHighlights).filter((h) => !q || (h.url ?? "").toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? "", m.note ?? ""].some((t) => t.toLowerCase().includes(q))));
   const syncPercent = Math.round(syncUsed / chrome.storage.sync.QUOTA_BYTES * 100);
   const first = live[0];
   const pendingCount = (pages ?? []).filter((p) => p.pending).length;
@@ -830,7 +835,7 @@ function SavedPages() {
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tabClass(tab === "highlights"), onClick: () => setTab("highlights"), children: [
             "高亮 ",
-            hlAll ? highlights.length : pageMarkCount
+            pageMarkCount
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: tabClass(tab === "history"), onClick: () => setTab("history"), children: "查询记录" })
         ] }),
@@ -875,10 +880,18 @@ function SavedPages() {
           },
           children: tab === "history" ? /* @__PURE__ */ jsxRuntimeExports.jsx(HistoryTab, { q, openReader: (u, t) => openReader(u, t || u) }) : tab === "highlights" ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex items-center gap-2 text-[12px] text-gray-500", children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 flex-1 truncate", children: hlAll ? "全部网页的高亮与解释" : "当前文章的高亮与解释" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "flex-none text-[#2563EB] hover:underline", onClick: () => setHlAll(!hlAll), children: hlAll ? "只看当前文章" : `全部（${highlights.length}）` })
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 flex-1 truncate", children: hlScope === "screen" ? "正文当前这一屏的划线与解释" : hlScope === "article" ? `这篇文章的全部划线（${pageMarkCount}）` : "所有网页的划线" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex flex-none gap-0.5 rounded-lg bg-gray-200/70 p-0.5", children: [["screen", "当前屏"], ["article", "整篇"], ["all", "全部"]].map(([k, label]) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "button",
+                {
+                  onClick: () => setHlScope(k),
+                  className: `rounded-md px-1.5 py-0.5 text-[11px] ${hlScope === k ? "bg-white font-medium shadow-sm" : "hover:text-gray-800"}`,
+                  children: label
+                },
+                k
+              )) })
             ] }),
-            shownHighlights.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: q ? "没有匹配的结果" : hlAll ? "还没有高亮。在网页上选中文字，点工具栏里的「高亮」。" : "这篇还没有高亮和解释。在右边正文里选中文字，点「高亮」或「解释」。" }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { ref: hlList, className: "space-y-2", children: [
+            shownHighlights.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: q ? "没有匹配的结果" : hlAll ? "还没有高亮。在网页上选中文字，点工具栏里的「高亮」。" : !pageMarkCount ? "这篇还没有高亮和解释。在右边正文里选中文字，点「高亮」或「解释」。" : `这一屏没有划线。这篇共 ${pageMarkCount} 条，读到有划线的地方会显示在这里。` }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { ref: hlList, className: "space-y-2", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: MARKDOWN_CSS }),
               shownHighlights.map((h) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
                 "li",
@@ -916,7 +929,7 @@ function SavedPages() {
                               }
                             ),
                             m.note && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-1 whitespace-pre-wrap border-t border-yellow-200 pt-1 text-gray-600", "data-note": true, children: m.note }),
-                            (_a2 = m.explain) == null ? void 0 : _a2.map((e, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { className: "group mt-1 text-gray-600", children: [
+                            (_a2 = m.explain) == null ? void 0 : _a2.map((e, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { open: hlScope === "screen", className: "group mt-1 text-gray-600", children: [
                               /* @__PURE__ */ jsxRuntimeExports.jsxs("summary", { className: "cursor-pointer", children: [
                                 e.action,
                                 /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "group-open:hidden", children: [
@@ -929,7 +942,7 @@ function SavedPages() {
                                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "hidden text-[#2563EB] group-open:inline", children: "收起" })
                               ] }),
                               /* @__PURE__ */ jsxRuntimeExports.jsx(Markdown, { text: e.text })
-                            ] }, i))
+                            ] }, `${hlScope}-${i}`))
                           ]
                         },
                         m.id
