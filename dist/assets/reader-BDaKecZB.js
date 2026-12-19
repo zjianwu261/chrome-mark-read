@@ -61,12 +61,24 @@ function sanitize(html) {
         el.removeAttribute(attr.name);
       }
     }
+    if (el.tagName === "IMG") fixLazyImage(el);
     if (el.tagName === "A") {
       el.setAttribute("target", "_blank");
       el.setAttribute("rel", "noreferrer noopener");
     }
   }
   return doc.body.innerHTML;
+}
+const LAZY_ATTRS = ["data-src", "data-original", "data-lazy-src", "data-actualsrc", "data-url"];
+function fixLazyImage(img) {
+  const src = img.getAttribute("src") ?? "";
+  const real = LAZY_ATTRS.map((a) => {
+    var _a;
+    return (_a = img.getAttribute(a)) == null ? void 0 : _a.trim();
+  }).find((v) => v && /^(https?:)?\/\//i.test(v));
+  if (real && (!src || src.startsWith("data:") || /placeholder|blank|loading|spacer/i.test(src))) img.setAttribute("src", real);
+  img.setAttribute("referrerpolicy", "no-referrer");
+  img.setAttribute("loading", "lazy");
 }
 function Toolbar(props) {
   const mark = (label) => {

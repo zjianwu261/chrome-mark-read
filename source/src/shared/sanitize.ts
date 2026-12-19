@@ -13,10 +13,26 @@ export function sanitize(html: string): string {
         el.removeAttribute(attr.name)
       }
     }
+    if (el.tagName === 'IMG') fixLazyImage(el as HTMLImageElement)
     if (el.tagName === 'A') {
       el.setAttribute('target', '_blank')
       el.setAttribute('rel', 'noreferrer noopener')
     }
   }
   return doc.body.innerHTML
+}
+
+const LAZY_ATTRS = ['data-src', 'data-original', 'data-lazy-src', 'data-actualsrc', 'data-url']
+
+/**
+ * Lazy-loaded images (WeChat 公众号, many blogs) keep the real address in data-src and a blank
+ * placeholder in src until scrolled into view: pages saved before that show empty boxes. Use the real
+ * address, and load images without a Referer — image hosts like mmbiz.qpic.cn refuse other sites' Referer.
+ */
+function fixLazyImage(img: HTMLImageElement) {
+  const src = img.getAttribute('src') ?? ''
+  const real = LAZY_ATTRS.map((a) => img.getAttribute(a)?.trim()).find((v) => v && /^(https?:)?\/\//i.test(v))
+  if (real && (!src || src.startsWith('data:') || /placeholder|blank|loading|spacer/i.test(src))) img.setAttribute('src', real)
+  img.setAttribute('referrerpolicy', 'no-referrer')
+  img.setAttribute('loading', 'lazy')
 }
