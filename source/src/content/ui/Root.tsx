@@ -376,6 +376,8 @@ export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRang
           onSave={selection.highlightAction?.addExplain}
           saved={selection.highlightAction?.explains}
           onRemoveSaved={selection.highlightAction?.removeExplain}
+          note={selection.highlightAction?.note}
+          onSaveNote={selection.highlightAction?.setNote}
           source={getSource?.()}
           checkContext={checkContext}
           onClose={() => setExplanation(null)}

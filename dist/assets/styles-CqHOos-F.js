@@ -1,6 +1,6 @@
 import { r as reactExports, j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
-import { s as streamAiChat, l as lookupWord } from "./idb-COUos-tq.js";
-import { r as recordHistory, M as Markdown, a as MARKDOWN_CSS } from "./markdownCss-ClglovQM.js";
+import { s as streamAiChat, l as lookupWord, N as NOTE_MAX } from "./idb-DAQptKq1.js";
+import { r as recordHistory, M as Markdown, a as MARKDOWN_CSS } from "./markdownCss-BV1weE1u.js";
 import { P as PLACEHOLDER_TEXT, a as PLACEHOLDER_CONTEXT, r as renderPrompt } from "./storage-DVMC2nf4.js";
 const MIN_WIDTH = 300;
 const MIN_HEIGHT = 200;
@@ -64,7 +64,22 @@ function computePosition(range) {
     return { left: 32, top: window.scrollY + 120 };
   }
 }
-function InlineExplanation({ highlight, checkContext, onClose, onSave, source, saved, onRemoveSaved, autoSave = true }) {
+function InlineExplanation({ highlight, checkContext, onClose, onSave, source, saved, onRemoveSaved, autoSave = true, note: initialNote, onSaveNote }) {
+  const [note, setNote] = reactExports.useState(initialNote ?? "");
+  const [noteDraft, setNoteDraft] = reactExports.useState();
+  const [noteError, setNoteError] = reactExports.useState(false);
+  const saveNote = async () => {
+    if (noteDraft === void 0 || !onSaveNote) return;
+    const text = noteDraft.trim().slice(0, NOTE_MAX);
+    try {
+      await onSaveNote(text);
+      setNote(text);
+      setNoteDraft(void 0);
+      setNoteError(false);
+    } catch {
+      setNoteError(true);
+    }
+  };
   const sourceRef = reactExports.useRef(source);
   sourceRef.current = source;
   const [savedAnswer, setSavedAnswer] = reactExports.useState();
@@ -372,6 +387,7 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source, s
               children: isSaved ? "已保存 ✓" : saveError ? "重试保存" : "保存"
             }
           ),
+          onSaveNote && noteDraft === void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ie-save", onClick: () => setNoteDraft(note), title: "读完解释，写下自己的想法（保存在这处划线上）", children: note ? "改笔记" : "笔记" }),
           reused && !loading && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ie-save", onClick: regenerate, title: "这条是之前保存的结果；点这里重新查询 / 生成（会调用一次 API，新结果保存后替换旧的）", children: "重新生成" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx(
             "button",
@@ -459,6 +475,39 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source, s
             ]
           }
         ),
+        onSaveNote && (noteDraft !== void 0 || note) && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "ie-inline-note", children: noteDraft === void 0 ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "ie-inline-note-text", title: "点击修改笔记", onClick: () => setNoteDraft(note), children: [
+          "📝 ",
+          note
+        ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "textarea",
+            {
+              className: "ie-note-input",
+              rows: 3,
+              maxLength: NOTE_MAX,
+              autoFocus: true,
+              placeholder: "看完解释，写下你的想法…（Ctrl/Cmd+Enter 保存）",
+              value: noteDraft,
+              onChange: (e) => setNoteDraft(e.target.value),
+              onKeyDown: (e) => {
+                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  void saveNote();
+                }
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  setNoteDraft(void 0);
+                }
+              }
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "ie-note-row", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "ie-note-count", children: noteError ? "保存失败，请重试" : `${noteDraft.length}/${NOTE_MAX}` }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { flex: 1 } }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ie-note-cancel", onClick: () => setNoteDraft(void 0), children: "取消" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ie-note-save", onClick: () => void saveNote(), children: "保存" })
+          ] })
+        ] }) }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "ie-inline-footer", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "ie-input-row", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx(
             "textarea",
@@ -671,6 +720,8 @@ ${MARKDOWN_CSS}
 .ie-note-explain .ie-md { --ie-font-size: 12.5px; padding: 4px 2px; }
 .ie-save { padding: 2px 8px; font-size: 12px; border-radius: 7px; background: #EFF4FE; color: #2563EB; margin-right: 4px; }
 .ie-save:disabled { background: transparent; color: #059669; cursor: default; }
+.ie-inline-note { padding: 8px 14px; border-top: 1px solid #F0F1F3; }
+.ie-inline-note-text { font-size: 13px; line-height: 1.6; color: #374151; white-space: pre-wrap; cursor: text; max-height: 120px; overflow: auto; }
 .ie-note-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .ie-note-count { font-size: 11px; color: #9CA3AF; }
 .ie-note-cancel, .ie-note-save { padding: 4px 12px; font-size: 12.5px; border-radius: 7px; }

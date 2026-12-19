@@ -1,4 +1,4 @@
-import { n as normalizeUrl, a as editPages } from "./pages-De23nAbz.js";
+import { n as normalizeUrl, e as editPages } from "./pages-D5iMQoYI.js";
 import { j as jsxRuntimeExports } from "./index-Zg-FVpX6.js";
 const READ_POS_PREFIX = "readPos:";
 const posKey = (savedId, url) => savedId ? `${READ_POS_PREFIX}saved:${savedId}` : url ? `${READ_POS_PREFIX}url:${normalizeUrl(url)}` : "";

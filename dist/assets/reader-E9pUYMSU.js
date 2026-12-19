@@ -1,11 +1,11 @@
 import { j as jsxRuntimeExports, r as reactExports, c as clientExports } from "./index-Zg-FVpX6.js";
 import { o as openSavedPages } from "./openSaved-Da-QRjnv.js";
-import { N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, L as LOCAL_HL_PREFIX, l as listPages } from "./pages-De23nAbz.js";
-import { g as getArticle, p as putArticle, S as SAVED_PAGES_KEY } from "./idb-COUos-tq.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-rP-O0yv8.js";
+import { N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, g as getArticle, a as putArticle, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY } from "./idb-DAQptKq1.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./styles-CqHOos-F.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-DVMC2nf4.js";
-import { M as Markdown, a as MARKDOWN_CSS } from "./markdownCss-ClglovQM.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, a as Stars, b as setRating, c as ResizeHandle, N as NOTES_WIDTH, d as savePrefs } from "./readerPrefs-MpyVwjdL.js";
+import { M as Markdown, a as MARKDOWN_CSS } from "./markdownCss-BV1weE1u.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, s as setArchived, a as Stars, b as setRating, c as ResizeHandle, N as NOTES_WIDTH, d as savePrefs } from "./readerPrefs-ysAF-Lz2.js";
+import { l as listPages } from "./pages-D5iMQoYI.js";
 const SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA"]);
 const squash = (s) => s.replace(/\s+/g, "");
 function findTextRange(root, text, prefix = "") {
@@ -99,7 +99,7 @@ function Toolbar(props) {
           dot("解释")
         ] }),
         props.highlightLabel && props.highlightLabel !== "高亮" && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onHighlight, children: props.highlightLabel }),
-        props.highlightLabel && props.onNote && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onNote, children: "笔记" }),
+        props.highlightLabel === "取消高亮" && props.onNote && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onNote, children: "笔记" }),
         others.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "button",
           {
@@ -426,7 +426,7 @@ function rangeMenuPos(range, place = "below") {
   return { x, y: last.bottom + window.scrollY + 8 };
 }
 function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getMarkAtPoint, getSource }) {
-  var _a, _b, _c, _d, _e, _f;
+  var _a, _b, _c, _d, _e, _f, _g, _h;
   const [selection, setSelection] = reactExports.useState(null);
   const [menuPos, setMenuPos] = reactExports.useState(null);
   const [explanation, setExplanation] = reactExports.useState(null);
@@ -669,6 +669,8 @@ function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getM
         onSave: (_d = selection.highlightAction) == null ? void 0 : _d.addExplain,
         saved: (_e = selection.highlightAction) == null ? void 0 : _e.explains,
         onRemoveSaved: (_f = selection.highlightAction) == null ? void 0 : _f.removeExplain,
+        note: (_g = selection.highlightAction) == null ? void 0 : _g.note,
+        onSaveNote: (_h = selection.highlightAction) == null ? void 0 : _h.setNote,
         source: getSource == null ? void 0 : getSource(),
         checkContext,
         onClose: () => setExplanation(null)
@@ -1526,7 +1528,7 @@ function Reader() {
                   }
                 )
               ] }),
-              marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，用工具栏的「笔记」或「解释」，会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
+              marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，点「解释」，解释和看完后写的笔记会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
             ] })
           ]
         }

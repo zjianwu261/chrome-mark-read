@@ -382,7 +382,7 @@ export function SavedPages() {
             </div>
             {shownHighlights.length === 0 ? (
               <div className="py-16 text-center text-[13px] text-gray-400">
-                {q ? '没有匹配的结果' : hlAll ? '还没有划线。在网页上选中文字，点工具栏里的「笔记」，或保存一条「解释」。' : !pageMarkCount ? '这篇还没有划线和解释。在右边正文里选中文字，点「解释」或「笔记」。' : `这一屏没有划线。这篇共 ${pageMarkCount} 条，读到有划线的地方会显示在这里。`}
+                {q ? '没有匹配的结果' : hlAll ? '还没有划线。在网页上选中文字点「解释」，解释会自动保存并划线。' : !pageMarkCount ? '这篇还没有划线和解释。在右边正文里选中文字，点「解释」。' : `这一屏没有划线。这篇共 ${pageMarkCount} 条，读到有划线的地方会显示在这里。`}
               </div>
             ) : (
               <ul ref={hlList} className="space-y-2">

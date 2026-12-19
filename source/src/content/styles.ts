@@ -187,6 +187,8 @@ ${MARKDOWN_CSS}
 .ie-note-explain .ie-md { --ie-font-size: 12.5px; padding: 4px 2px; }
 .ie-save { padding: 2px 8px; font-size: 12px; border-radius: 7px; background: #EFF4FE; color: #2563EB; margin-right: 4px; }
 .ie-save:disabled { background: transparent; color: #059669; cursor: default; }
+.ie-inline-note { padding: 8px 14px; border-top: 1px solid #F0F1F3; }
+.ie-inline-note-text { font-size: 13px; line-height: 1.6; color: #374151; white-space: pre-wrap; cursor: text; max-height: 120px; overflow: auto; }
 .ie-note-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .ie-note-count { font-size: 11px; color: #9CA3AF; }
 .ie-note-cancel, .ie-note-save { padding: 4px 12px; font-size: 12.5px; border-radius: 7px; }

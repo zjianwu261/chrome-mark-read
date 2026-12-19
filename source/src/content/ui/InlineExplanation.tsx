@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatMessage, PromptAction } from '../../shared/types'
 import { streamAiChat, lookupWord } from '../../shared/messages'
-import type { ExplainEntry, ExplainMatch } from '../../shared/sync'
+import { NOTE_MAX, type ExplainEntry, type ExplainMatch } from '../../shared/sync'
 import { recordHistory } from '../../shared/history'
 import { Markdown } from '../../shared/Markdown'
 import { PLACEHOLDER_CONTEXT, PLACEHOLDER_TEXT, renderPrompt } from '../../prompts'
@@ -27,6 +27,9 @@ interface Props {
   onRemoveSaved?: (match: ExplainMatch) => Promise<void>
   /** Save each finished result automatically (default on; off where onSave isn't a highlight). */
   autoSave?: boolean
+  /** The note on this passage, written after reading the explanation (「笔记」 in the header). */
+  note?: string
+  onSaveNote?: (text: string) => Promise<void>
 }
 
 // ---- Panel preferences (size + typography) -----------------------------
@@ -113,7 +116,21 @@ function computePosition(range: Range): { left: number; top: number } {
   }
 }
 
-export function InlineExplanation({ highlight, checkContext, onClose, onSave, source, saved, onRemoveSaved, autoSave = true }: Props) {
+export function InlineExplanation({ highlight, checkContext, onClose, onSave, source, saved, onRemoveSaved, autoSave = true, note: initialNote, onSaveNote }: Props) {
+  // 笔记: written after reading the explanation, inside this panel.
+  const [note, setNote] = useState(initialNote ?? '')
+  const [noteDraft, setNoteDraft] = useState<string>()
+  const [noteError, setNoteError] = useState(false)
+  const saveNote = async () => {
+    if (noteDraft === undefined || !onSaveNote) return
+    const text = noteDraft.trim().slice(0, NOTE_MAX)
+    try {
+      await onSaveNote(text)
+      setNote(text)
+      setNoteDraft(undefined)
+      setNoteError(false)
+    } catch { setNoteError(true) }
+  }
   const sourceRef = useRef(source)
   sourceRef.current = source
   const [savedAnswer, setSavedAnswer] = useState<string>()
@@ -428,6 +445,9 @@ export function InlineExplanation({ highlight, checkContext, onClose, onSave, so
             {isSaved ? '已保存 ✓' : saveError ? '重试保存' : '保存'}
           </button>
         )}
+        {onSaveNote && noteDraft === undefined && (
+          <button className="ie-save" onClick={() => setNoteDraft(note)} title="读完解释，写下自己的想法（保存在这处划线上）">{note ? '改笔记' : '笔记'}</button>
+        )}
         {reused && !loading && (
           <button className="ie-save" onClick={regenerate} title="这条是之前保存的结果；点这里重新查询 / 生成（会调用一次 API，新结果保存后替换旧的）">重新生成</button>
         )}
@@ -541,6 +561,26 @@ export function InlineExplanation({ highlight, checkContext, onClose, onSave, so
           </div>
         )}
       </div>
+      {onSaveNote && (noteDraft !== undefined || note) && (
+        <div className="ie-inline-note">
+          {noteDraft === undefined ? (
+            <div className="ie-inline-note-text" title="点击修改笔记" onClick={() => setNoteDraft(note)}>📝 {note}</div>
+          ) : (<>
+            <textarea className="ie-note-input" rows={3} maxLength={NOTE_MAX} autoFocus placeholder="看完解释，写下你的想法…（Ctrl/Cmd+Enter 保存）"
+              value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void saveNote() }
+                if (e.key === 'Escape') { e.stopPropagation(); setNoteDraft(undefined) }
+              }} />
+            <div className="ie-note-row">
+              <span className="ie-note-count">{noteError ? '保存失败，请重试' : `${noteDraft.length}/${NOTE_MAX}`}</span>
+              <span style={{ flex: 1 }} />
+              <button className="ie-note-cancel" onClick={() => setNoteDraft(undefined)}>取消</button>
+              <button className="ie-note-save" onClick={() => void saveNote()}>保存</button>
+            </div>
+          </>)}
+        </div>
+      )}
       <div className="ie-inline-footer">
         <div className="ie-input-row">
           <textarea

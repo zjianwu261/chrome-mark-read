@@ -3,10 +3,10 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 /* empty css               */
-import { n as normalizeUrl, m as migratePages, l as listPages, e as editHighlights, a as editPages, L as LOCAL_HL_PREFIX } from "./pages-De23nAbz.js";
-import { a as MARKDOWN_CSS, s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, M as Markdown, p as putHistory } from "./markdownCss-ClglovQM.js";
-import { g as getArticle, p as putArticle, d as deleteArticle } from "./idb-COUos-tq.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, d as savePrefs, s as setArchived, m as moveToFolder, F as FOLDER_MAX, e as deleteFolder, r as renameFolder, f as createFolder, c as ResizeHandle, R as READ_DONE, a as Stars, b as setRating, g as getFolders, h as READ_POS_PREFIX } from "./readerPrefs-MpyVwjdL.js";
+import { n as normalizeUrl, m as migratePages, l as listPages, e as editPages } from "./pages-D5iMQoYI.js";
+import { a as MARKDOWN_CSS, s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, M as Markdown, p as putHistory } from "./markdownCss-BV1weE1u.js";
+import { g as getArticle, e as editHighlights, a as putArticle, b as deleteArticle, L as LOCAL_HL_PREFIX } from "./idb-DAQptKq1.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, d as savePrefs, s as setArchived, m as moveToFolder, F as FOLDER_MAX, e as deleteFolder, r as renameFolder, f as createFolder, c as ResizeHandle, R as READ_DONE, a as Stars, b as setRating, g as getFolders, h as READ_POS_PREFIX } from "./readerPrefs-ysAF-Lz2.js";
 const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
 const dayOf = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
 const timeOf = (iso) => new Date(iso).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
@@ -892,7 +892,7 @@ function SavedPages() {
                 k
               )) })
             ] }),
-            shownHighlights.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: q ? "没有匹配的结果" : hlAll ? "还没有划线。在网页上选中文字，点工具栏里的「笔记」，或保存一条「解释」。" : !pageMarkCount ? "这篇还没有划线和解释。在右边正文里选中文字，点「解释」或「笔记」。" : `这一屏没有划线。这篇共 ${pageMarkCount} 条，读到有划线的地方会显示在这里。` }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { ref: hlList, className: "space-y-2", children: [
+            shownHighlights.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: q ? "没有匹配的结果" : hlAll ? "还没有划线。在网页上选中文字点「解释」，解释会自动保存并划线。" : !pageMarkCount ? "这篇还没有划线和解释。在右边正文里选中文字，点「解释」。" : `这一屏没有划线。这篇共 ${pageMarkCount} 条，读到有划线的地方会显示在这里。` }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { ref: hlList, className: "space-y-2", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: MARKDOWN_CSS }),
               shownHighlights.map((h) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
                 "li",

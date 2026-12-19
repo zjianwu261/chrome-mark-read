@@ -124,11 +124,12 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
             if (!aiReady()) { onNeedSettings(); return }
             setSheet({ target: t, run: true })
           })}>解释</button>
-          {/* No 「高亮」 for a new selection (marks come with 解释 / 笔记); a selection on marks can still remove them. */}
+          {/* No 「高亮」 for a new selection (marks come with 解释); a selection on marks can still remove them. */}
           {highlighted && <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void editMarks(url, (s) => {
             for (const id of t.covering) delete s[id]
           }))}>取消高亮</button>}
-          <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => setSheet({ target: t, note: true }))}>笔记</button>
+          {/* 笔记 is in the explanation sheet (write after reading); a selection on a mark can still open it here. */}
+          {highlighted && <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => setSheet({ target: t, note: true }))}>笔记</button>}
           <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void navigator.clipboard?.writeText(t.mark.text))}>复制</button>
         </div>
       )}
@@ -308,7 +309,7 @@ export function MarksList({ root, url, onClose }: { root: RefObject<HTMLElement 
           <button onClick={onClose} className="muted px-2 text-xl leading-none" aria-label="关闭">×</button>
         </div>
         <ul className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
-          {items.length === 0 && <li className="muted p-8 text-center text-sm">还没有高亮。选中文字后点「解释」或「笔记」。</li>}
+          {items.length === 0 && <li className="muted p-8 text-center text-sm">还没有划线。选中文字后点「解释」。</li>}
           {items.map(({ id, m, r }) => (
             <li key={id}>
               <button disabled={!r} className="block w-full border-b px-4 py-3 text-left disabled:opacity-50" style={{ borderColor: 'var(--line)' }}

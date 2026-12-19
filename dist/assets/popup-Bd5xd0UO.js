@@ -1,7 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./index-Zg-FVpX6.js";
 import { o as openSavedPages } from "./openSaved-Da-QRjnv.js";
-import { f as findSamePage, l as listPages } from "./pages-De23nAbz.js";
-import "./idb-COUos-tq.js";
+import { f as findSamePage, l as listPages } from "./pages-D5iMQoYI.js";
+import "./idb-DAQptKq1.js";
 function App() {
   const [saving, setSaving] = reactExports.useState(false);
   const [saveResult, setSaveResult] = reactExports.useState(null);

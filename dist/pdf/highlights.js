@@ -271,7 +271,7 @@ export async function enableHighlights(pdf, eventBus, filename, viewer) {
     countEl.textContent = entries.length
     toggle.textContent = `批注 ${entries.length}`
     if (!entries.length) {
-      list.innerHTML = '<li class="notes-empty">在 PDF 里选中文字，用工具栏的「笔记」或「解释」，会列在这里。</li>'
+      list.innerHTML = '<li class="notes-empty">在 PDF 里选中文字，点「解释」，解释和看完后写的笔记会列在这里。</li>'
       return
     }
     list.innerHTML = entries.map(([id, m]) => {

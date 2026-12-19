@@ -701,7 +701,7 @@ export function Reader() {
                 onClick={() => updatePrefs({ sidebar: false })}>»</button>
             </div>
             {marks.length === 0
-              ? <p className="muted text-[13px] leading-relaxed">在正文里选中文字，用工具栏的「笔记」或「解释」，会列在这里。</p>
+              ? <p className="muted text-[13px] leading-relaxed">在正文里选中文字，点「解释」，解释和看完后写的笔记会列在这里。</p>
               : <ul>{orderedMarks.map((m) => markItem(m, true))}</ul>}
           </div>
         </aside>
