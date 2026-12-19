@@ -1,4 +1,5 @@
 /** Reading preferences and positions on this device (localStorage). */
+import { MIN_READ, type ReadingEntry } from '../shared/readingSync'
 import { DEFAULT_PREFS, type Prefs } from '../shared/readerPrefs'
 
 const PREFS_KEY = 'mr-prefs'
@@ -14,12 +15,37 @@ export function getPos(id: string): number | undefined {
   const v = Number(localStorage.getItem(POS_PREFIX + id))
   return Number.isFinite(v) && v > 0 ? v : undefined
 }
-export const setPos = (id: string, ratio: number) => localStorage.setItem(POS_PREFIX + id, String(Math.round(ratio * 1000) / 1000))
+export const setPos = (id: string, ratio: number) => {
+  localStorage.setItem(POS_PREFIX + id, String(Math.round(ratio * 1000) / 1000))
+  if (ratio > MIN_READ) touchRead(id)
+}
 
 /** When an article was last opened on this device (for 「最近阅读」 sorting). */
 const READ_AT_PREFIX = 'mr-read-at:'
 export const getReadAt = (id: string) => Number(localStorage.getItem(READ_AT_PREFIX + id)) || 0
 export const touchRead = (id: string) => localStorage.setItem(READ_AT_PREFIX + id, String(Date.now()))
+
+/** This device's reading progress in reading.json form (only articles actually read). */
+export function localReading(): Record<string, ReadingEntry> {
+  const out: Record<string, ReadingEntry> = {}
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (!k?.startsWith(READ_AT_PREFIX)) continue
+    const id = k.slice(READ_AT_PREFIX.length)
+    const ratio = getPos(id) ?? 0
+    const at = getReadAt(id)
+    if (ratio > MIN_READ && at > 0) out[id] = { ratio, at }
+  }
+  return out
+}
+/** Take in positions from other devices that are newer than this one's. */
+export function applyReading(merged: Record<string, ReadingEntry>) {
+  for (const [id, e] of Object.entries(merged)) {
+    if ((getPos(id) ?? 0) > MIN_READ && getReadAt(id) >= e.at) continue
+    localStorage.setItem(POS_PREFIX + id, String(Math.round(e.ratio * 1000) / 1000))
+    localStorage.setItem(READ_AT_PREFIX + id, String(Math.max(getReadAt(id), e.at)))
+  }
+}
 
 export type SortKey = 'added' | 'read' | 'title'
 export const SORTS: Record<SortKey, string> = { added: '最近添加', read: '最近阅读', title: '标题' }

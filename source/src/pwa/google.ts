@@ -9,6 +9,7 @@
  *     pages/<day>_<title>.html    one per article (record.driveFileId), .pdf for imported PDFs
  *     highlights.json             HighlightsFile: url -> markId -> mark, plus deletion tombstones
  */
+import { READING_FILE, mergeReading, sameReading, type ReadingEntry, type ReadingFile } from '../shared/readingSync'
 import { GOOGLE_CLIENT_ID } from './config'
 import type { SavedPageEntry } from '../shared/messages'
 import { mergeHighlights, stable, type HighlightsFile } from '../shared/highlightsMerge'
@@ -190,3 +191,12 @@ export async function editInbox(change: (items: InboxItem[]) => InboxItem[]): Pr
 
 export const fetchText = async (fileId: string) => (await api(`/drive/v3/files/${fileId}?alt=media`)).text()
 export const fetchBlob = async (fileId: string) => (await api(`/drive/v3/files/${fileId}?alt=media`)).blob()
+
+/** Two-way reading-progress sync (reading.json): merges, uploads when Drive is behind, returns the merged positions. */
+export async function syncReading(mine: Record<string, ReadingEntry>): Promise<Record<string, ReadingEntry>> {
+  const file = await fileIn(READING_FILE)
+  const remote = file ? ((await (await api(`/drive/v3/files/${file.id}?alt=media`)).json()) as Partial<ReadingFile>).pos ?? {} : {}
+  const merged = mergeReading(mine, remote)
+  if (Object.keys(merged).length && !sameReading(merged, remote)) await putJson(READING_FILE, file?.id, { version: 1, pos: merged } satisfies ReadingFile)
+  return merged
+}

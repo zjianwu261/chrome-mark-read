@@ -39,7 +39,7 @@ chrome.alarms.onAlarm.addListener((a) => {
 })
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return
-  if (Object.keys(changes).some((k) => k === HISTORY_REV_KEY || k === PAGES_REV_KEY || k === TOMBSTONES_KEY || k.startsWith(LOCAL_HL_PREFIX))) void scheduleSync()
+  if (Object.keys(changes).some((k) => k === HISTORY_REV_KEY || k === PAGES_REV_KEY || k === TOMBSTONES_KEY || k.startsWith(LOCAL_HL_PREFIX) || k.startsWith('readPos:saved:'))) void scheduleSync()
 })
 
 // Persist default settings on first install so options page has something to show.

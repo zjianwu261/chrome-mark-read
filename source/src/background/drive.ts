@@ -20,6 +20,8 @@ import { enqueueImport, enqueueRefetch } from './readingListImport'
 import { buildCleanHtml, parsePageHtml, sanitizeFilename } from './pageHtml'
 import { LOCAL_HL_PREFIX, TOMBSTONES_KEY, type HighlightRecord, type Tombstones } from '../shared/sync'
 import { mergeHighlights, stable, type HighlightsFile } from '../shared/highlightsMerge'
+import { MIN_READ, READING_FILE, mergeReading, sameReading, type ReadingEntry, type ReadingFile } from '../shared/readingSync'
+import { READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
 export { mergeHighlights, mergeMark, type HighlightsFile } from '../shared/highlightsMerge'
 
 const FOLDER = 'MarkRead'
@@ -326,7 +328,29 @@ async function runSync() {
   await writeLocalHighlights(mineHl, mergedHl)
   const hasAny = Object.keys(mergedHl.marks).length || Object.keys(mergedHl.tombstones).length
   if (hasAny && stable(mergedHl) !== stable(remoteFull)) await upload(folder, hlFile, 'highlights.json', mergedHl)
+  await syncReading(folder, byName.get(READING_FILE))
   if (pageError) throw new Error(`有正文上传失败：${pageError}`)
+}
+
+/** Reading progress of saved articles (readPos:saved:<id>) <-> reading.json, shared with the phone. */
+async function syncReading(root: string, file: DriveFile | undefined) {
+  const prefix = READ_POS_PREFIX + 'saved:'
+  const all = await chrome.storage.local.get(null)
+  const mine: Record<string, ReadingEntry> = {}
+  for (const [k, v] of Object.entries(all)) {
+    if (!k.startsWith(prefix)) continue
+    const p = v as ReadPos | undefined
+    if (p && Number(p.ratio) > MIN_READ && Number(p.at) > 0) mine[k.slice(prefix.length)] = { ratio: Number(p.ratio), at: Number(p.at) }
+  }
+  const remote = file ? (await download<Partial<ReadingFile>>(file.id))?.pos ?? {} : {}
+  const merged = mergeReading(mine, remote)
+  const newer: Record<string, ReadPos> = {}
+  for (const [id, e] of Object.entries(merged)) {
+    const cur = all[prefix + id] as ReadPos | undefined
+    if (!cur || !(Number(cur.ratio) > MIN_READ) || (Number(cur.at) || 0) < e.at) newer[prefix + id] = { ratio: e.ratio, at: e.at }
+  }
+  if (Object.keys(newer).length) await chrome.storage.local.set(newer)
+  if (Object.keys(merged).length && !sameReading(merged, remote)) await upload(root, file, READING_FILE, { version: 1, pos: merged } satisfies ReadingFile)
 }
 
 /**

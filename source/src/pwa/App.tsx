@@ -3,9 +3,9 @@ import type { SavedPageEntry } from '../shared/messages'
 import { parsePageHtml } from '../background/pageHtml'
 import { sanitize } from '../shared/sanitize'
 import { SIZE, THEMES, type Prefs, type Theme } from '../shared/readerPrefs'
-import { editInbox, updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
+import { editInbox, syncReading, updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
 import { cachedArticleIds, getCachedArticle, getCachedPages, pruneArticles, putCachedArticle, setCachedPages, type CachedArticle } from './cache'
-import { loadMargin, MARGIN, saveMargin, getPos, getReadAt, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
+import { loadMargin, MARGIN, saveMargin, getPos, getReadAt, localReading, applyReading, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
 import { SwipeRow, Toast } from './Swipe'
 import { AddLink, InboxSection, pendingAdd, takeAddParam } from './Inbox'
 import type { InboxItem } from '../shared/inbox'
@@ -21,6 +21,9 @@ import { OPENAI_MODELS } from '../ai/openai'
 const ALL = '*'
 const UNFILED = ''
 const ARCHIVE = '\u0000archive'
+
+/** Exchange reading progress with the other devices (reading.json). Best effort: never fails a sync. */
+const pushReading = async () => { try { applyReading(await syncReading(localReading())) } catch { /* next time */ } }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
 const articleId = () => new URLSearchParams(location.hash.slice(1)).get('a') ?? undefined
@@ -119,6 +122,7 @@ export function App() {
       const list = await fetchPages()
       await setCachedPages(list)
       await pruneArticles(new Set(list.map((p) => p.id)))
+      await pushReading() // before showing the list: 「最近阅读」 includes what was read on the computer
       setPages(list)
       await syncMarks()
       setInbox(await fetchInbox())
@@ -355,7 +359,7 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listR
   const [toast, setToast] = useState<string>()
   const html = useMemo(() => article ? sanitize(article.content) : '', [article])
   const restored = useRef(false)
-  useEffect(() => touchRead(id), [id])
+  useEffect(() => { touchRead(id); return () => { if (navigator.onLine && hasToken()) void pushReading() } }, [id])
   const content = useRef<HTMLDivElement>(null)
   const [showMarks, setShowMarks] = useState(false)
   const url = markUrl(page?.url || article?.url || '')
