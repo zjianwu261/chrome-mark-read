@@ -85,6 +85,9 @@ export function SavedPages() {
   const frame = useRef<HTMLIFrameElement>(null)
   const hlList = useRef<HTMLUListElement>(null)
   const [readingUrl, setReadingUrl] = useState('')
+  const [hlAll, setHlAll] = useState(false)
+  // Another article chosen: forget the old one until the reader reports the new one (fallback: the list's URL).
+  useEffect(() => { setReadingUrl(''); setFocusMark(undefined) }, [sel?.src])
   const [focusMark, setFocusMark] = useState<{ url: string; id: string; n: number }>()
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -272,7 +275,13 @@ export function SavedPages() {
   // Opened ones first (most recent first), never-opened ones after them by date added.
   else if (sort === 'read') shown.sort((a, b) => ((readAt[b.id] ?? 0) - (readAt[a.id] ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
-  const shownHighlights = highlights.filter((h) =>
+  // 高亮 tab: the article open on the right only (「全部」 lists every page's marks).
+  const currentForHl = sel ?? (live[0] ? { key: live[0].id } : undefined)
+  const readingNow = readingUrl || (pages ?? []).find((p) => p.id === currentForHl?.key)?.url || currentForHl?.key || ''
+  const pageHighlights = highlights.filter((h) => sameUrl(h.url, readingNow))
+  const pageMarkCount = pageHighlights.reduce((n, h) => n + h.marks.length, 0)
+  const titleOf = (url: string) => (pages ?? []).find((p) => sameUrl(p.url, url))?.title || url
+  const shownHighlights = (hlAll ? highlights : pageHighlights).filter((h) =>
     !q || (h.url ?? '').toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? '', m.note ?? ''].some((t) => t.toLowerCase().includes(q))))
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
   const first = live[0]
@@ -319,7 +328,7 @@ export function SavedPages() {
 
           <div className="flex gap-1 rounded-xl bg-gray-200/70 p-1">
             <button className={tabClass(tab === 'pages')} onClick={() => setTab('pages')}>正文 {live.length}</button>
-            <button className={tabClass(tab === 'highlights')} onClick={() => setTab('highlights')}>高亮 {highlights.length}</button>
+            <button className={tabClass(tab === 'highlights')} onClick={() => setTab('highlights')}>高亮 {hlAll ? highlights.length : pageMarkCount}</button>
             <button className={tabClass(tab === 'history')} onClick={() => setTab('history')}>查询记录</button>
           </div>
 
@@ -352,9 +361,14 @@ export function SavedPages() {
           {tab === 'history' ? (
             <HistoryTab q={q} openReader={(u, t) => openReader(u, t || u)} />
           ) : tab === 'highlights' ? (
-            shownHighlights.length === 0 ? (
+            <>
+            <div className="mb-2 flex items-center gap-2 text-[12px] text-gray-500">
+              <span className="min-w-0 flex-1 truncate">{hlAll ? '全部网页的高亮与解释' : '当前文章的高亮与解释'}</span>
+              <button className="flex-none text-[#2563EB] hover:underline" onClick={() => setHlAll(!hlAll)}>{hlAll ? '只看当前文章' : `全部（${highlights.length}）`}</button>
+            </div>
+            {shownHighlights.length === 0 ? (
               <div className="py-16 text-center text-[13px] text-gray-400">
-                {q ? '没有匹配的结果' : '还没有高亮。在网页上选中文字，点工具栏里的「高亮」。'}
+                {q ? '没有匹配的结果' : hlAll ? '还没有高亮。在网页上选中文字，点工具栏里的「高亮」。' : '这篇还没有高亮和解释。在右边正文里选中文字，点「高亮」或「解释」。'}
               </div>
             ) : (
               <ul ref={hlList} className="space-y-2">
@@ -364,7 +378,7 @@ export function SavedPages() {
                     className={`scroll-mt-2 rounded-xl border bg-white p-3 ${sameUrl(h.url, readingUrl) || current?.key === h.url ? 'border-[#2563EB]' : 'border-gray-200'}`}>
                     <div className="mb-2 flex items-center gap-1.5">
                       <button onClick={() => openReader(h.url, h.url)} title={h.url}
-                        className="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[#2563EB] hover:underline">{h.url}</button>
+                        className="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[#2563EB] hover:underline">{titleOf(h.url)}</button>
                       <button onClick={() => clearHighlights(h.url)} className={delBtn}>删除</button>
                     </div>
                     <ul className="space-y-1.5">
@@ -386,7 +400,8 @@ export function SavedPages() {
                   </li>
                 ))}
               </ul>
-            )
+            )}
+            </>
           ) : (<>
           <div className="mb-2 flex gap-1.5">
             <button onClick={() => setImporting(true)} title="导入在手机等其他设备上加入 Chrome 阅读清单的网页"

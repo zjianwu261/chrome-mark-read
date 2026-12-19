@@ -514,6 +514,7 @@ async function migrateExplanations() {
   await chrome.storage.local.set({ historyMigrated: true, deviceId: device });
 }
 function SavedPages() {
+  var _a;
   const [pages, setPages] = reactExports.useState(null);
   const [theme, setTheme] = reactExports.useState("light");
   reactExports.useEffect(() => {
@@ -534,11 +535,16 @@ function SavedPages() {
   const frame = reactExports.useRef(null);
   const hlList = reactExports.useRef(null);
   const [readingUrl, setReadingUrl] = reactExports.useState("");
+  const [hlAll, setHlAll] = reactExports.useState(false);
+  reactExports.useEffect(() => {
+    setReadingUrl("");
+    setFocusMark(void 0);
+  }, [sel == null ? void 0 : sel.src]);
   const [focusMark, setFocusMark] = reactExports.useState();
   reactExports.useEffect(() => {
     const onMessage = (e) => {
-      var _a;
-      if (e.origin !== location.origin || e.source !== ((_a = frame.current) == null ? void 0 : _a.contentWindow)) return;
+      var _a2;
+      if (e.origin !== location.origin || e.source !== ((_a2 = frame.current) == null ? void 0 : _a2.contentWindow)) return;
       const d = e.data;
       if ((d == null ? void 0 : d.source) !== "markread-reader" || !d.url) return;
       if (d.type === "open") {
@@ -552,15 +558,15 @@ function SavedPages() {
   }, []);
   const sameUrl = (a, b) => !!a && !!b && normalizeUrl(a) === normalizeUrl(b);
   reactExports.useEffect(() => {
-    var _a;
+    var _a2;
     if (tab !== "highlights" || !hlList.current) return;
     const sel2 = focusMark ? `[data-mark-id="${CSS.escape(focusMark.id)}"]` : "[data-current-page]";
-    (_a = hlList.current.querySelector(sel2)) == null ? void 0 : _a.scrollIntoView({ block: focusMark ? "center" : "start", behavior: "smooth" });
+    (_a2 = hlList.current.querySelector(sel2)) == null ? void 0 : _a2.scrollIntoView({ block: focusMark ? "center" : "start", behavior: "smooth" });
   }, [tab, readingUrl, focusMark]);
   const gotoMark = (url, id) => {
-    var _a;
+    var _a2;
     setFocusMark({ url, id, n: Date.now() });
-    if (sameUrl(url, readingUrl) && ((_a = frame.current) == null ? void 0 : _a.contentWindow)) frame.current.contentWindow.postMessage({ source: "markread-page", type: "goto", id }, location.origin);
+    if (sameUrl(url, readingUrl) && ((_a2 = frame.current) == null ? void 0 : _a2.contentWindow)) frame.current.contentWindow.postMessage({ source: "markread-page", type: "goto", id }, location.origin);
     else openReader(url, url, void 0, id);
   };
   const [importing, setImporting] = reactExports.useState(false);
@@ -615,11 +621,11 @@ function SavedPages() {
     };
     void load();
     const listener = (changes, area) => {
-      var _a;
+      var _a2;
       const keys = Object.keys(changes);
       if (area === "local" && keys.length && keys.every((k) => k.startsWith(READ_POS_PREFIX) || k === "readerPrefs")) {
         const upd = {};
-        for (const k of keys) if (k.startsWith(READ_POS_PREFIX + "saved:")) upd[k.slice((READ_POS_PREFIX + "saved:").length)] = Number((_a = changes[k].newValue) == null ? void 0 : _a.ratio) || 0;
+        for (const k of keys) if (k.startsWith(READ_POS_PREFIX + "saved:")) upd[k.slice((READ_POS_PREFIX + "saved:").length)] = Number((_a2 = changes[k].newValue) == null ? void 0 : _a2.ratio) || 0;
         if (Object.keys(upd).length) setProgress((p) => ({ ...p, ...upd }));
         const at = {};
         for (const k of keys) if (k.startsWith(READ_POS_PREFIX + "saved:")) {
@@ -660,10 +666,10 @@ function SavedPages() {
     });
   };
   const readerSrc = (url, title, id, hl) => {
-    var _a;
+    var _a2;
     const pdf = id ? (pages ?? []).find((p) => p.id === id && p.kind === "pdf") : void 0;
     if (pdf) return chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(pdf.id)}`);
-    const cand = id ?? ((_a = (pages ?? []).find((p) => p.url === url)) == null ? void 0 : _a.id);
+    const cand = id ?? ((_a2 = (pages ?? []).find((p) => p.url === url)) == null ? void 0 : _a2.id);
     const q2 = cand ? `saved=${encodeURIComponent(cand)}` : `url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`;
     return chrome.runtime.getURL(`reader/index.html?${q2}&embed=1${hl ? `&hl=${encodeURIComponent(hl)}` : ""}`);
   };
@@ -728,7 +734,15 @@ function SavedPages() {
   if (sort === "title") shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, "zh"));
   else if (sort === "read") shown.sort((a, b) => (readAt[b.id] ?? 0) - (readAt[a.id] ?? 0) || (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0);
-  const shownHighlights = highlights.filter((h) => !q || (h.url ?? "").toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? "", m.note ?? ""].some((t) => t.toLowerCase().includes(q))));
+  const currentForHl = sel ?? (live[0] ? { key: live[0].id } : void 0);
+  const readingNow = readingUrl || ((_a = (pages ?? []).find((p) => p.id === (currentForHl == null ? void 0 : currentForHl.key))) == null ? void 0 : _a.url) || (currentForHl == null ? void 0 : currentForHl.key) || "";
+  const pageHighlights = highlights.filter((h) => sameUrl(h.url, readingNow));
+  const pageMarkCount = pageHighlights.reduce((n, h) => n + h.marks.length, 0);
+  const titleOf = (url) => {
+    var _a2;
+    return ((_a2 = (pages ?? []).find((p) => sameUrl(p.url, url))) == null ? void 0 : _a2.title) || url;
+  };
+  const shownHighlights = (hlAll ? highlights : pageHighlights).filter((h) => !q || (h.url ?? "").toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? "", m.note ?? ""].some((t) => t.toLowerCase().includes(q))));
   const syncPercent = Math.round(syncUsed / chrome.storage.sync.QUOTA_BYTES * 100);
   const first = live[0];
   const pendingCount = (pages ?? []).filter((p) => p.pending).length;
@@ -816,7 +830,7 @@ function SavedPages() {
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tabClass(tab === "highlights"), onClick: () => setTab("highlights"), children: [
             "高亮 ",
-            highlights.length
+            hlAll ? highlights.length : pageMarkCount
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: tabClass(tab === "history"), onClick: () => setTab("history"), children: "查询记录" })
         ] }),
@@ -859,67 +873,73 @@ function SavedPages() {
               void importPdfs(e.dataTransfer.files);
             }
           },
-          children: tab === "history" ? /* @__PURE__ */ jsxRuntimeExports.jsx(HistoryTab, { q, openReader: (u, t) => openReader(u, t || u) }) : tab === "highlights" ? shownHighlights.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: q ? "没有匹配的结果" : "还没有高亮。在网页上选中文字，点工具栏里的「高亮」。" }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { ref: hlList, className: "space-y-2", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: MARKDOWN_CSS }),
-            shownHighlights.map((h) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
-              "li",
-              {
-                "data-current-page": sameUrl(h.url, readingUrl) || void 0,
-                className: `scroll-mt-2 rounded-xl border bg-white p-3 ${sameUrl(h.url, readingUrl) || (current == null ? void 0 : current.key) === h.url ? "border-[#2563EB]" : "border-gray-200"}`,
-                children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex items-center gap-1.5", children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx(
-                      "button",
-                      {
-                        onClick: () => openReader(h.url, h.url),
-                        title: h.url,
-                        className: "min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[#2563EB] hover:underline",
-                        children: h.url
-                      }
-                    ),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => clearHighlights(h.url), className: delBtn, children: "删除" })
-                  ] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: h.marks.map((m) => {
-                    var _a;
-                    return /* @__PURE__ */ jsxRuntimeExports.jsxs(
-                      "li",
-                      {
-                        "data-mark-id": m.id,
-                        className: `border-l-[3px] bg-yellow-50 px-2 py-1 text-[12px] leading-relaxed transition-shadow ${(focusMark == null ? void 0 : focusMark.id) === m.id && sameUrl(focusMark.url, h.url) ? "border-[#2563EB] ring-2 ring-[#2563EB]/40" : "border-yellow-300"}`,
-                        children: [
-                          /* @__PURE__ */ jsxRuntimeExports.jsx(
-                            "button",
-                            {
-                              className: "block text-left hover:text-[#2563EB]",
-                              title: "在右侧定位到这条高亮",
-                              onClick: () => gotoMark(h.url, m.id),
-                              children: m.text
-                            }
-                          ),
-                          m.note && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-1 whitespace-pre-wrap border-t border-yellow-200 pt-1 text-gray-600", "data-note": true, children: m.note }),
-                          (_a = m.explain) == null ? void 0 : _a.map((e, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { className: "group mt-1 text-gray-600", children: [
-                            /* @__PURE__ */ jsxRuntimeExports.jsxs("summary", { className: "cursor-pointer", children: [
-                              e.action,
-                              /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "group-open:hidden", children: [
-                                " · ",
-                                (e.text ?? "").replace(/\s+/g, " ").slice(0, 30),
-                                "…"
+          children: tab === "history" ? /* @__PURE__ */ jsxRuntimeExports.jsx(HistoryTab, { q, openReader: (u, t) => openReader(u, t || u) }) : tab === "highlights" ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex items-center gap-2 text-[12px] text-gray-500", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 flex-1 truncate", children: hlAll ? "全部网页的高亮与解释" : "当前文章的高亮与解释" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "flex-none text-[#2563EB] hover:underline", onClick: () => setHlAll(!hlAll), children: hlAll ? "只看当前文章" : `全部（${highlights.length}）` })
+            ] }),
+            shownHighlights.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: q ? "没有匹配的结果" : hlAll ? "还没有高亮。在网页上选中文字，点工具栏里的「高亮」。" : "这篇还没有高亮和解释。在右边正文里选中文字，点「高亮」或「解释」。" }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { ref: hlList, className: "space-y-2", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: MARKDOWN_CSS }),
+              shownHighlights.map((h) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                "li",
+                {
+                  "data-current-page": sameUrl(h.url, readingUrl) || void 0,
+                  className: `scroll-mt-2 rounded-xl border bg-white p-3 ${sameUrl(h.url, readingUrl) || (current == null ? void 0 : current.key) === h.url ? "border-[#2563EB]" : "border-gray-200"}`,
+                  children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex items-center gap-1.5", children: [
+                      /* @__PURE__ */ jsxRuntimeExports.jsx(
+                        "button",
+                        {
+                          onClick: () => openReader(h.url, h.url),
+                          title: h.url,
+                          className: "min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[#2563EB] hover:underline",
+                          children: titleOf(h.url)
+                        }
+                      ),
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => clearHighlights(h.url), className: delBtn, children: "删除" })
+                    ] }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: h.marks.map((m) => {
+                      var _a2;
+                      return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                        "li",
+                        {
+                          "data-mark-id": m.id,
+                          className: `border-l-[3px] bg-yellow-50 px-2 py-1 text-[12px] leading-relaxed transition-shadow ${(focusMark == null ? void 0 : focusMark.id) === m.id && sameUrl(focusMark.url, h.url) ? "border-[#2563EB] ring-2 ring-[#2563EB]/40" : "border-yellow-300"}`,
+                          children: [
+                            /* @__PURE__ */ jsxRuntimeExports.jsx(
+                              "button",
+                              {
+                                className: "block text-left hover:text-[#2563EB]",
+                                title: "在右侧定位到这条高亮",
+                                onClick: () => gotoMark(h.url, m.id),
+                                children: m.text
+                              }
+                            ),
+                            m.note && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-1 whitespace-pre-wrap border-t border-yellow-200 pt-1 text-gray-600", "data-note": true, children: m.note }),
+                            (_a2 = m.explain) == null ? void 0 : _a2.map((e, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { className: "group mt-1 text-gray-600", children: [
+                              /* @__PURE__ */ jsxRuntimeExports.jsxs("summary", { className: "cursor-pointer", children: [
+                                e.action,
+                                /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "group-open:hidden", children: [
+                                  " · ",
+                                  (e.text ?? "").replace(/\s+/g, " ").slice(0, 30),
+                                  "…"
+                                ] }),
+                                " ",
+                                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[#2563EB] group-open:hidden", children: "展开" }),
+                                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "hidden text-[#2563EB] group-open:inline", children: "收起" })
                               ] }),
-                              " ",
-                              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[#2563EB] group-open:hidden", children: "展开" }),
-                              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "hidden text-[#2563EB] group-open:inline", children: "收起" })
-                            ] }),
-                            /* @__PURE__ */ jsxRuntimeExports.jsx(Markdown, { text: e.text })
-                          ] }, i))
-                        ]
-                      },
-                      m.id
-                    );
-                  }) })
-                ]
-              },
-              h.url
-            ))
+                              /* @__PURE__ */ jsxRuntimeExports.jsx(Markdown, { text: e.text })
+                            ] }, i))
+                          ]
+                        },
+                        m.id
+                      );
+                    }) })
+                  ]
+                },
+                h.url
+              ))
+            ] })
           ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex gap-1.5", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -935,8 +955,8 @@ function SavedPages() {
                 "button",
                 {
                   onClick: () => {
-                    var _a;
-                    return (_a = pdfInput.current) == null ? void 0 : _a.click();
+                    var _a2;
+                    return (_a2 = pdfInput.current) == null ? void 0 : _a2.click();
                   },
                   disabled: !!pdfBusy,
                   title: "从电脑选择 PDF 文件导入（也可以直接把 PDF 拖到列表里）",
@@ -953,8 +973,8 @@ function SavedPages() {
                   multiple: true,
                   hidden: true,
                   onChange: (e) => {
-                    var _a;
-                    if ((_a = e.target.files) == null ? void 0 : _a.length) void importPdfs(e.target.files);
+                    var _a2;
+                    if ((_a2 = e.target.files) == null ? void 0 : _a2.length) void importPdfs(e.target.files);
                     e.target.value = "";
                   }
                 }
@@ -1000,7 +1020,7 @@ function SavedPages() {
               }
             ),
             pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : activeFolder === ARCHIVE ? "没有归档的文章。" : activeFolder !== ALL ? "这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: shown.map((p) => {
-              var _a, _b, _c;
+              var _a2, _b, _c;
               const onlyElsewhere = !localIds.has(p.id);
               const active = (current == null ? void 0 : current.key) === p.id;
               return /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -1068,7 +1088,7 @@ function SavedPages() {
                         "button",
                         {
                           onClick: () => void refetchPage(p),
-                          disabled: !!((_a = refetch[p.id]) == null ? void 0 : _a.startsWith("正在")),
+                          disabled: !!((_a2 = refetch[p.id]) == null ? void 0 : _a2.startsWith("正在")),
                           className: btn,
                           title: "重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）",
                           children: ((_b = refetch[p.id]) == null ? void 0 : _b.startsWith("正在")) ? "抓取中…" : "重新抓取"
