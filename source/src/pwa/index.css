@@ -9,3 +9,6 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
 .reader .sel-bar button + button { border-left: 1px solid color-mix(in srgb, var(--bg) 25%, transparent); }
 .reader .sheet { background: var(--bg); color: var(--fg); }
 .reader .sheet .ie-md { color: var(--fg); --ie-font-size: 15px; }
+
+/* The copied selection (the real one is cleared so iOS shows no 拷贝 / 查询 / 翻译 menu). */
+::highlight(reader-pending) { background: rgba(37, 99, 235, .28); color: inherit; }

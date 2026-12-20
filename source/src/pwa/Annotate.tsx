@@ -3,8 +3,8 @@
  * (path [-1] + text + prefix), so the same highlight shows up on the computer and on the phone.
  *
  * Touch flow: select text → a bar at the bottom (解释 / 高亮 / 笔记 / 复制); tap a highlight →
- * a bottom sheet with its note and saved explanations. The bar sits at the bottom so iOS's own
- * selection menu above the text never covers it.
+ * a bottom sheet with its note and saved explanations. The selection is copied and painted by us
+ * (the real one cleared) so iOS's own menu (拷贝 / 查询 / 翻译) never shows up.
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { findTextRange, squash } from '../shared/findText'
@@ -70,24 +70,55 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     return () => { CSS.highlights.delete('reader-mark'); CSS.highlights.delete('reader-mark-note') }
   }, [saved, html, root])
 
-  // Selection → bottom bar. Hiding waits a moment: on iOS the tap on the bar can collapse the selection first.
+  // Selection → bottom bar. iOS shows its own menu (拷贝 / 查询 / 翻译) on a live selection and a page
+  // can't switch it off, so once the selection settles we keep a copy of it, paint it ourselves and
+  // clear the real one: no selection, no system menu. Our bar acts on the copy.
+  const pending = useRef<Range>()
+  const clearPending = () => {
+    pending.current = undefined
+    if (typeof Highlight === 'function' && CSS.highlights) CSS.highlights.delete('reader-pending')
+  }
   useEffect(() => {
-    let hide: ReturnType<typeof setTimeout> | undefined
-    const onChange = () => {
+    let settle: ReturnType<typeof setTimeout> | undefined
+    let mouseDown = false
+    const capture = () => {
       const el = root.current
       const sel = getSelection()
       const range = sel && sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : undefined
-      if (el && range && el.contains(range.commonAncestorContainer) && !sheetOpen.current) {
-        clearTimeout(hide)
-        const t = targetFor(el, range.cloneRange(), painted.current, marksFor(url))
-        if (t) setBar(t)
-      } else {
-        clearTimeout(hide)
-        hide = setTimeout(() => setBar(undefined), 400)
-      }
+      if (!el || !range || !el.contains(range.commonAncestorContainer) || sheetOpen.current) return
+      const r = range.cloneRange()
+      const t = targetFor(el, r, painted.current, marksFor(url))
+      if (!t) return
+      pending.current = r
+      if (typeof Highlight === 'function' && CSS.highlights) CSS.highlights.set('reader-pending', new Highlight(r))
+      setBar(t)
+      sel!.removeAllRanges()
     }
+    const onChange = () => {
+      if (mouseDown) return // a mouse drag: take it on release
+      const sel = getSelection()
+      if (!sel || sel.isCollapsed) return // our own clearing, or a tap
+      // Long-press / handles: the selection keeps changing while the finger moves; take it once it rests.
+      clearTimeout(settle)
+      settle = setTimeout(capture, 300)
+    }
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') mouseDown = true
+      // A touch outside the bar / sheet drops the copied selection (like tapping away from a selection).
+      if ((e.target as Element).closest?.('.sel-bar, .sheet')) return
+      if (pending.current) { clearPending(); setBar(undefined) }
+    }
+    const onUp = (e: PointerEvent) => { if (e.pointerType === 'mouse') { mouseDown = false; clearTimeout(settle); settle = setTimeout(capture, 10) } }
     document.addEventListener('selectionchange', onChange)
-    return () => { document.removeEventListener('selectionchange', onChange); clearTimeout(hide) }
+    document.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('pointerup', onUp, true)
+    return () => {
+      document.removeEventListener('selectionchange', onChange)
+      document.removeEventListener('pointerdown', onDown, true)
+      document.removeEventListener('pointerup', onUp, true)
+      clearTimeout(settle)
+      clearPending()
+    }
   }, [root, url, paintRev])
 
   // Tap on a highlight → its sheet.
@@ -111,6 +142,7 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     if (!bar) return
     const t = bar
     setBar(undefined)
+    clearPending()
     getSelection()?.removeAllRanges()
     fn(t)
   }
