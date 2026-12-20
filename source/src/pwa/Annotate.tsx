@@ -40,6 +40,26 @@ function drawSelection(range: Range | undefined) {
   layer.replaceChildren(...boxes)
 }
 
+/**
+ * A light tap of the phone. Android: the Vibration API. iPhone Safari has none, but toggling a native
+ * switch (<input type=checkbox switch>, iOS 18+) plays the system's haptic tick; elsewhere nothing happens.
+ */
+function haptic() {
+  try {
+    if (typeof navigator.vibrate === 'function' && navigator.vibrate(12)) return
+    const label = document.createElement('label')
+    label.setAttribute('aria-hidden', 'true')
+    label.style.display = 'none'
+    const input = document.createElement('input')
+    input.type = 'checkbox'
+    input.setAttribute('switch', '')
+    label.appendChild(input)
+    document.head.appendChild(label)
+    label.click()
+    label.remove()
+  } catch { /* no haptics here */ }
+}
+
 function targetFor(root: HTMLElement, range: Range, painted: Map<string, Range>, saved: HighlightRecord): Target | undefined {
   const text = range.toString()
   if (!text.trim()) return
@@ -209,6 +229,7 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
         active = true
         setBar(undefined)
         paint(w)
+        haptic()
       }, 400)
     }
     const onMove = (e: TouchEvent) => {
