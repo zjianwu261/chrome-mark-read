@@ -3,12 +3,12 @@
  * (path [-1] + text + prefix), so the same highlight shows up on the computer and on the phone.
  *
  * Touch flow: select text → a bar at the bottom (解释 / 高亮 / 笔记 / 复制); tap a highlight →
- * a bottom sheet with its note and saved explanations. The selection is copied and painted by us
- * (the real one cleared) so iOS's own menu (拷贝 / 查询 / 翻译) never shows up.
+ * a bottom sheet with its note and saved explanations. On touch screens the system selection is off
+ * (iOS's 拷贝 / 查询 / 翻译 menu can't be suppressed otherwise): long-press a word, drag to extend.
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { findTextRange, squash } from '../shared/findText'
-import { rangeAtPoint } from '../shared/caret'
+import { caretAtPoint, rangeAtPoint } from '../shared/caret'
 import { dropExplain, NOTE_MAX, pushExplain, type ExplainEntry, type HighlightMark, type HighlightRecord } from '../shared/sync'
 import { Markdown } from '../shared/Markdown'
 import { aiReady, ask, explain, EXPLAIN_LABEL } from './ai'
@@ -121,12 +121,117 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     }
   }, [root, url, paintRev])
 
+  // Touch screens: the system selection is switched off on the article (so iOS never shows 拷贝 / 查询 /
+  // 翻译) and we select ourselves: long-press a word, keep the finger down and drag to extend, lift → bar.
+  const touchSelectedAt = useRef(0)
+  useEffect(() => {
+    const el = root.current
+    if (!el || !html || !matchMedia('(pointer: coarse)').matches) return
+    el.style.setProperty('-webkit-user-select', 'none')
+    el.style.setProperty('user-select', 'none')
+    el.style.setProperty('-webkit-touch-callout', 'none')
+    type Seg = { segment: (t: string) => { containing: (i: number) => { index: number; segment: string } | undefined } }
+    const Segmenter = (Intl as unknown as { Segmenter?: new (l: string, o: { granularity: 'word' }) => Seg }).Segmenter
+    const seg = Segmenter ? new Segmenter('zh', { granularity: 'word' }) : undefined
+    /** The word under a point (Chinese words via Intl.Segmenter; a single character as a fallback). */
+    const wordAt = (x: number, y: number): Range | undefined => {
+      const c = caretAtPoint(x, y)
+      const node = c?.startContainer
+      if (!node || node.nodeType !== Node.TEXT_NODE || !el.contains(node)) return
+      const text = (node as Text).data
+      let off = c!.startOffset
+      // The caret lands after a character when the finger is on its right half: use that character.
+      if (off > 0) {
+        const r = document.createRange()
+        r.setStart(node, off - 1)
+        r.setEnd(node, off)
+        const b = r.getBoundingClientRect()
+        if (x >= b.left - 1 && x <= b.right + 1 && y >= b.top - 1 && y <= b.bottom + 1) off -= 1
+      }
+      if (off >= text.length) off = text.length - 1
+      if (off < 0) return
+      let s = off
+      let e = off + 1
+      const part = seg?.segment(text).containing(off)
+      if (part) { s = part.index; e = part.index + part.segment.length }
+      else { while (s > 0 && /\w/.test(text[s - 1])) s--; while (e < text.length && /\w/.test(text[e])) e++ }
+      if (!text.slice(s, e).trim()) return
+      const r = document.createRange()
+      r.setStart(node, s)
+      r.setEnd(node, e)
+      return r
+    }
+    const paint = (r: Range) => {
+      pending.current = r
+      if (typeof Highlight === 'function' && CSS.highlights) CSS.highlights.set('reader-pending', new Highlight(r))
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let start: { x: number; y: number } | undefined
+    let anchorWord: Range | undefined
+    let active = false
+    const cancel = () => { clearTimeout(timer); start = undefined; active = false }
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || sheetOpen.current) return cancel()
+      const t = e.touches[0]
+      const from = { x: t.clientX, y: t.clientY }
+      start = from
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        const w = wordAt(from.x, from.y)
+        if (!w) return
+        anchorWord = w
+        active = true
+        setBar(undefined)
+        paint(w)
+      }, 400)
+    }
+    const onMove = (e: TouchEvent) => {
+      const t = e.touches[0]
+      if (!t || e.touches.length !== 1) return cancel()
+      if (!active) {
+        if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) cancel() // scrolling
+        return
+      }
+      e.preventDefault() // selecting, not scrolling
+      const w = wordAt(t.clientX, t.clientY)
+      if (!w || !anchorWord) return
+      const r = document.createRange()
+      if (w.compareBoundaryPoints(Range.START_TO_START, anchorWord) < 0) { r.setStart(w.startContainer, w.startOffset); r.setEnd(anchorWord.endContainer, anchorWord.endOffset) }
+      else { r.setStart(anchorWord.startContainer, anchorWord.startOffset); r.setEnd(w.endContainer, w.endOffset) }
+      paint(r)
+    }
+    const onEnd = () => {
+      const was = active
+      cancel()
+      if (!was || !pending.current) return
+      touchSelectedAt.current = Date.now()
+      const t = targetFor(el, pending.current, painted.current, marksFor(url))
+      if (t) setBar(t)
+      else clearPending()
+    }
+    const noMenu = (e: Event) => e.preventDefault()
+    el.addEventListener('touchstart', onStart, { passive: true })
+    el.addEventListener('touchmove', onMove, { passive: false })
+    el.addEventListener('touchend', onEnd)
+    el.addEventListener('touchcancel', cancel)
+    el.addEventListener('contextmenu', noMenu)
+    return () => {
+      cancel()
+      el.removeEventListener('touchstart', onStart)
+      el.removeEventListener('touchmove', onMove)
+      el.removeEventListener('touchend', onEnd)
+      el.removeEventListener('touchcancel', cancel)
+      el.removeEventListener('contextmenu', noMenu)
+    }
+  }, [root, url, html, paintRev])
+
   // Tap on a highlight → its sheet.
   useEffect(() => {
     const el = root.current
     if (!el) return
     const onClick = (e: MouseEvent) => {
       if (!getSelection()?.isCollapsed || (e.target as Element).closest('a')) return
+      if (Date.now() - touchSelectedAt.current < 700) { e.preventDefault(); return } // the lift that ended a long-press selection
       const hit = rangeAtPoint(painted.current, e.clientX, e.clientY)
       const m = hit && marksFor(url)[hit[0]]
       if (!hit || !m) return
