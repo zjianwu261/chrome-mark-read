@@ -19,6 +19,27 @@ interface Target { id: string; mark: HighlightMark; exists: boolean; context: st
 
 const flat = (s?: string) => (s ?? '').replace(/\s+/g, ' ').trim()
 
+/**
+ * Our own selection colour: plain boxes over the range's line rectangles (works on every iOS, unlike
+ * CSS highlights which need 17.2+). Lives in the page, so it scrolls with the text.
+ */
+function drawSelection(range: Range | undefined) {
+  let layer = document.getElementById('mr-sel-layer')
+  if (!range) { layer?.replaceChildren(); return }
+  if (!layer) {
+    layer = document.createElement('div')
+    layer.id = 'mr-sel-layer'
+    layer.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:5'
+    document.body.appendChild(layer)
+  }
+  const boxes = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => {
+    const b = document.createElement('div')
+    b.style.cssText = `position:absolute;left:${r.left + scrollX}px;top:${r.top + scrollY}px;width:${r.width}px;height:${r.height}px;background:rgba(37,99,235,.3);border-radius:2px`
+    return b
+  })
+  layer.replaceChildren(...boxes)
+}
+
 function targetFor(root: HTMLElement, range: Range, painted: Map<string, Range>, saved: HighlightRecord): Target | undefined {
   const text = range.toString()
   if (!text.trim()) return
@@ -76,7 +97,7 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
   const pending = useRef<Range>()
   const clearPending = () => {
     pending.current = undefined
-    if (typeof Highlight === 'function' && CSS.highlights) CSS.highlights.delete('reader-pending')
+    drawSelection(undefined)
   }
   useEffect(() => {
     let settle: ReturnType<typeof setTimeout> | undefined
@@ -90,7 +111,7 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
       const t = targetFor(el, r, painted.current, marksFor(url))
       if (!t) return
       pending.current = r
-      if (typeof Highlight === 'function' && CSS.highlights) CSS.highlights.set('reader-pending', new Highlight(r))
+      drawSelection(r)
       setBar(t)
       sel!.removeAllRanges()
     }
@@ -135,7 +156,12 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     const seg = Segmenter ? new Segmenter('zh', { granularity: 'word' }) : undefined
     /** The word under a point (Chinese words via Intl.Segmenter; a single character as a fallback). */
     const wordAt = (x: number, y: number): Range | undefined => {
+      // WebKit finds no text position inside user-select:none: allow selection for the lookup only.
+      el.style.setProperty('-webkit-user-select', 'text')
+      el.style.setProperty('user-select', 'text')
       const c = caretAtPoint(x, y)
+      el.style.setProperty('-webkit-user-select', 'none')
+      el.style.setProperty('user-select', 'none')
       const node = c?.startContainer
       if (!node || node.nodeType !== Node.TEXT_NODE || !el.contains(node)) return
       const text = (node as Text).data
@@ -163,7 +189,7 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     }
     const paint = (r: Range) => {
       pending.current = r
-      if (typeof Highlight === 'function' && CSS.highlights) CSS.highlights.set('reader-pending', new Highlight(r))
+      drawSelection(r)
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     let start: { x: number; y: number } | undefined
@@ -213,14 +239,14 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     el.addEventListener('touchstart', onStart, { passive: true })
     el.addEventListener('touchmove', onMove, { passive: false })
     el.addEventListener('touchend', onEnd)
-    el.addEventListener('touchcancel', cancel)
+    el.addEventListener('touchcancel', onEnd) // iOS may cancel the touch when it decides it's a long-press: finish ours
     el.addEventListener('contextmenu', noMenu)
     return () => {
       cancel()
       el.removeEventListener('touchstart', onStart)
       el.removeEventListener('touchmove', onMove)
       el.removeEventListener('touchend', onEnd)
-      el.removeEventListener('touchcancel', cancel)
+      el.removeEventListener('touchcancel', onEnd)
       el.removeEventListener('contextmenu', noMenu)
     }
   }, [root, url, html, paintRev])
