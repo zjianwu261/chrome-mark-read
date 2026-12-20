@@ -10,3 +10,8 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
 .reader .sheet { background: var(--bg); color: var(--fg); }
 .reader .sheet .ie-md { color: var(--fg); --ie-font-size: 15px; }
 
+
+/* Highlights in the phone reader: real <mark> elements (see Annotate.tsx). */
+.reader mark.mr-mark { background: rgba(250, 204, 21, .45); color: inherit; border-radius: 2px; }
+.reader[data-theme="dark"] mark.mr-mark { background: rgba(250, 204, 21, .35); }
+.reader mark.mr-mark-note { text-decoration: underline dotted rgb(180 83 9) 2px; text-underline-offset: 3px; }

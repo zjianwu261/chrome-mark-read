@@ -60,6 +60,39 @@ function haptic() {
   } catch { /* no haptics here */ }
 }
 
+/** Wrap the text of `range` in <mark data-mr=id> elements (one per text node it touches). */
+function wrapRange(range: Range, id: string, className: string): HTMLElement[] {
+  const { startContainer: sc, startOffset: so, endContainer: ec, endOffset: eo } = range
+  const nodes: Text[] = []
+  const top = range.commonAncestorContainer
+  if (top.nodeType === Node.TEXT_NODE) nodes.push(top as Text)
+  else {
+    const walker = document.createTreeWalker(top, NodeFilter.SHOW_TEXT)
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (range.intersectsNode(n)) nodes.push(n as Text)
+  }
+  const out: HTMLElement[] = []
+  for (let t of nodes) {
+    const s = t === sc ? so : 0
+    const e = t === ec ? eo : t.data.length
+    if (s >= e || !t.data.slice(s, e).trim()) continue
+    if (e < t.data.length) t.splitText(e)
+    if (s > 0) t = t.splitText(s)
+    const mark = document.createElement('mark')
+    mark.dataset.mr = id
+    mark.className = className
+    t.parentNode!.insertBefore(mark, t)
+    mark.appendChild(t)
+    out.push(mark)
+  }
+  return out
+}
+
+function unwrapMarks(root: HTMLElement) {
+  const marks = [...root.querySelectorAll('mark[data-mr]')].reverse() // inner ones first
+  for (const m of marks) m.replaceWith(...m.childNodes)
+  if (marks.length) root.normalize()
+}
+
 function targetFor(root: HTMLElement, range: Range, painted: Map<string, Range>, saved: HighlightRecord): Target | undefined {
   const text = range.toString()
   if (!text.trim()) return
@@ -95,20 +128,24 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     return onMarks(() => setSaved(marksFor(url)))
   }, [url])
 
-  // Paint (CSS Custom Highlights: Safari 17.2+; older phones just don't show the colour).
+  // Paint: the marked text is wrapped in <mark> elements (shows on every iOS and survives
+  // user-select:none, unlike CSS highlights); the old wrappers are removed first.
   useEffect(() => {
     const el = root.current
     painted.current = new Map()
     if (!el || !html) return
+    unwrapMarks(el)
     for (const [id, m] of Object.entries(saved)) {
       const r = findTextRange(el, m.text, m.prefix)
-      if (r) painted.current.set(id, r)
+      if (!r) continue
+      const wrapped = wrapRange(r, id, m.note || m.explain?.length ? 'mr-mark mr-mark-note' : 'mr-mark')
+      if (!wrapped.length) continue
+      const range = document.createRange()
+      range.setStartBefore(wrapped[0])
+      range.setEndAfter(wrapped[wrapped.length - 1])
+      painted.current.set(id, range)
     }
     setPaintRev((n) => n + 1)
-    if (typeof Highlight !== 'function' || !CSS.highlights) return
-    CSS.highlights.set('reader-mark', new Highlight(...painted.current.values()))
-    CSS.highlights.set('reader-mark-note', new Highlight(...[...painted.current].filter(([id]) => saved[id]?.note || saved[id]?.explain?.length).map(([, r]) => r)))
-    return () => { CSS.highlights.delete('reader-mark'); CSS.highlights.delete('reader-mark-note') }
   }, [saved, html, root])
 
   // Selection → bottom bar. iOS shows its own menu (拷贝 / 查询 / 翻译) on a live selection and a page
