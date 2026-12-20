@@ -3,7 +3,7 @@
  * link goes to Drive (inbox.json); the extension saves it on its next sync and the article then shows
  * up in the list. Also reachable as <app>/?add=<url>[&title=…] (e.g. from an iOS Shortcut in the share sheet).
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { InboxItem } from '../shared/inbox'
 import { editInbox, NeedAuth } from './google'
 
@@ -60,17 +60,33 @@ export function AddLink({ initial, existing, onClose, onAdded }: {
       setBusy(false)
     }
   }
+  // 「粘贴」: the link straight from the clipboard, no keyboard (iOS asks once with its own 粘贴 bubble).
+  const input = useRef<HTMLInputElement>(null)
+  const paste = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim()
+      const link = /https?:\/\/\S+/i.exec(text)?.[0] ?? text
+      if (link) { setUrl(link); setErr(undefined) }
+      else input.current?.focus()
+    } catch { input.current?.focus() } // not allowed: type / long-press paste instead
+  }
   return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/30" onClick={onClose}>
-      <form noValidate className="mx-auto w-full max-w-2xl rounded-t-2xl bg-white px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-4 shadow-xl"
+    // At the top of the screen: the iPhone keyboard comes up from the bottom and would cover a bottom sheet.
+    <div className="fixed inset-0 z-40 flex flex-col justify-start bg-black/30" onClick={onClose}>
+      <form noValidate className="mx-auto w-full max-w-2xl rounded-b-2xl bg-white px-4 pb-4 pt-[calc(env(safe-area-inset-top)+16px)] shadow-xl"
         onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); void add() }}>
         <div className="mb-3 flex items-center">
           <h2 className="flex-1 font-semibold">添加到稍后阅读</h2>
           <button type="button" onClick={() => { clearPendingAdd(); onClose() }} className="px-2 text-xl leading-none text-gray-400" aria-label="关闭">×</button>
         </div>
         {initial?.title && <p className="mb-2 line-clamp-2 text-sm text-gray-600">{initial.title}</p>}
-        <input autoFocus={!initial} value={url} onChange={(e) => setUrl(e.target.value)} type="url" inputMode="url" enterKeyHint="done"
-          placeholder="粘贴网址" className="w-full rounded-xl bg-gray-100 px-3 py-2.5 text-[16px] outline-none" />
+        <div className="flex gap-2">
+          <input ref={input} value={url} onChange={(e) => setUrl(e.target.value)} type="url" inputMode="url" enterKeyHint="done"
+            placeholder="粘贴网址" className="min-w-0 flex-1 rounded-xl bg-gray-100 px-3 py-2.5 text-[16px] outline-none" />
+          {'clipboard' in navigator && (
+            <button type="button" onClick={() => void paste()} className="shrink-0 rounded-xl bg-gray-100 px-3 text-[15px] text-[#2563EB]">粘贴</button>
+          )}
+        </div>
         {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
         <p className="mt-2 text-xs leading-relaxed text-gray-400">电脑上的 Chrome（装着 MarkRead、开着）下次同步时会抓取正文并保存，一般几分钟内；之后点「刷新」就能在这里读到。</p>
         <button disabled={busy || !url.trim()} className="mt-3 w-full rounded-xl bg-[#2563EB] px-4 py-3 font-medium text-white disabled:opacity-50">{busy ? '添加中…' : '添加'}</button>
