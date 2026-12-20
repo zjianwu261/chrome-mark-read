@@ -377,8 +377,6 @@ export function Reader() {
       const target = targetOf(saved)
       if (note) target.note = note.slice(0, NOTE_MAX)
       else delete target.note
-      // A highlight is there for its explanations (and note): nothing left -> no highlight.
-      if (!target.note && !target.explain?.length) for (const [k, v] of Object.entries(saved)) if (v === target) delete saved[k]
     })
     // Explanations belong to exactly the selected text: a word picked inside a longer highlight gets its own
     // mark for them (else it would show / save the longer passage's explanation).
@@ -398,8 +396,8 @@ export function Reader() {
       const left = dropExplain(target.explain, match)
       if (left) target.explain = left
       else delete target.explain
-      // Highlights go with their explanations: none left (and no note) -> the highlight goes too.
-      if (!target.note && !target.explain) delete saved[id]
+      // A highlight that only existed to hold this answer goes away with it.
+      if (!exactId && !target.note && !target.explain) delete saved[id]
     })
     const explains = exactId ? known?.explain : marksRef.current.find((m) => m.id === newMark().id)?.explain
     if (inside.length) {
@@ -588,7 +586,6 @@ export function Reader() {
           <button className="muted text-[.9em] hover:text-red-600" onClick={() => void writeMarks((saved) => {
             saved[m.id]?.explain?.splice(i, 1)
             if (saved[m.id] && !saved[m.id].explain?.length) delete saved[m.id].explain
-            if (saved[m.id] && !saved[m.id].explain && !saved[m.id].note) delete saved[m.id] // no explanation left: no highlight
           })}>删除这条解释</button>
         </details>
       ))}
@@ -701,7 +698,7 @@ export function Reader() {
                 onClick={() => updatePrefs({ sidebar: false })}>»</button>
             </div>
             {marks.length === 0
-              ? <p className="muted text-[13px] leading-relaxed">在正文里选中文字，点「解释」，解释和看完后写的笔记会列在这里。</p>
+              ? <p className="muted text-[13px] leading-relaxed">在正文里选中文字，点「高亮」或「解释」，高亮、解释和笔记会列在这里。</p>
               : <ul>{orderedMarks.map((m) => markItem(m, true))}</ul>}
           </div>
         </aside>

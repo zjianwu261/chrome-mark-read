@@ -345,10 +345,10 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
             if (!aiReady()) { onNeedSettings(); return }
             setSheet({ target: t, run: true })
           })}>解释</button>
-          {/* No 「高亮」 for a new selection (marks come with 解释); a selection on marks can still remove them. */}
-          {highlighted && <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void editMarks(url, (s) => {
-            for (const id of t.covering) delete s[id]
-          }))}>取消高亮</button>}
+          <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void editMarks(url, (s) => {
+            if (highlighted) for (const id of t.covering) delete s[id]
+            else s[t.id] ??= t.mark
+          }))}>{highlighted ? '取消高亮' : '高亮'}</button>
           {/* 笔记 is in the explanation sheet (write after reading); a selection on a mark can still open it here. */}
           {highlighted && <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => setSheet({ target: t, note: true }))}>笔记</button>}
           <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void navigator.clipboard?.writeText(t.mark.text))}>复制</button>
@@ -382,7 +382,7 @@ function Sheet({ url, target, run, note: startNote, saved, onClose, onNeedSettin
   const write = (change: (m: HighlightMark) => void, dropIfEmpty = false) => editMarks(url, (s) => {
     const m = s[target.id] ??= JSON.parse(JSON.stringify(target.mark)) as HighlightMark
     change(m)
-    if (dropIfEmpty && !m.note && !m.explain?.length) delete s[target.id] // highlights go with their explanations (and note)
+    if (dropIfEmpty && !target.exists && !m.note && !m.explain?.length) delete s[target.id]
   })
   const addExplain = (text: string) => write((m) => { m.explain = pushExplain(m.explain, { action: EXPLAIN_LABEL, text, at: new Date().toISOString() }) })
 
@@ -446,7 +446,7 @@ function Sheet({ url, target, run, note: startNote, saved, onClose, onNeedSettin
                 <button className="chip rounded-lg px-3 py-1.5" onClick={() => { setEditing(false); setNoteText(mark?.note ?? '') }}>取消</button>
                 <button className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-white" onClick={() => {
                   const v = noteText.trim()
-                  void write((m) => { if (v) m.note = v; else delete m.note }, true)
+                  void write((m) => { if (v) m.note = v; else delete m.note })
                   setEditing(false)
                 }}>保存笔记</button>
               </div>
@@ -467,7 +467,6 @@ function Sheet({ url, target, run, note: startNote, saved, onClose, onNeedSettin
                   if (!m) return
                   const left = dropExplain(m.explain, i)
                   if (left) m.explain = left; else delete m.explain
-                  if (!m.explain && !m.note) delete s[target.id] // no explanation left: no highlight
                 })}>清除</button>
               </div>
               <Markdown text={e.text} />
@@ -503,7 +502,11 @@ function Sheet({ url, target, run, note: startNote, saved, onClose, onNeedSettin
             <button className="flex-1 py-2" onClick={() => aiReady() ? onRerun() : onNeedSettings()}>{explains.length ? '重新生成' : '解释'}</button>
           )}
           {!editing && <button className="flex-1 py-2" onClick={() => setEditing(true)}>{mark?.note ? '改笔记' : '笔记'}</button>}
-          {mark && <button className="flex-1 py-2 text-red-600" onClick={() => { void editMarks(url, (s) => { delete s[target.id] }); onClose() }}>取消高亮</button>}
+          {mark ? (
+            <button className="flex-1 py-2 text-red-600" onClick={() => { void editMarks(url, (s) => { delete s[target.id] }); onClose() }}>取消高亮</button>
+          ) : (
+            <button className="flex-1 py-2" onClick={() => void write(() => {})}>高亮</button>
+          )}
           <button className="flex-1 py-2" onClick={() => void navigator.clipboard?.writeText(target.mark.text)}>复制</button>
         </div>
       </div>
@@ -530,7 +533,7 @@ export function MarksList({ root, url, onClose }: { root: RefObject<HTMLElement 
           <button onClick={onClose} className="muted px-2 text-xl leading-none" aria-label="关闭">×</button>
         </div>
         <ul className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
-          {items.length === 0 && <li className="muted p-8 text-center text-sm">还没有划线。选中文字后点「解释」。</li>}
+          {items.length === 0 && <li className="muted p-8 text-center text-sm">还没有高亮。选中文字后点「高亮」或「解释」。</li>}
           {items.map(({ id, m, r }) => (
             <li key={id}>
               <button disabled={!r} className="block w-full border-b px-4 py-3 text-left disabled:opacity-50" style={{ borderColor: 'var(--line)' }}

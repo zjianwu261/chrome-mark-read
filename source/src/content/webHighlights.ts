@@ -108,8 +108,6 @@ export function webHighlights() {
         const target = (existing && saved[existing]) || (saved[newId] ??= mark)
         if (text) target.note = text
         else delete target.note
-        // A highlight is there for its explanations (and note): nothing left -> no highlight.
-        if (!target.note && !target.explain?.length) delete saved[existing && saved[existing] ? existing : newId]
       }),
       explains: exact ? marks[exact]?.explain : marks[newId]?.explain,
       addExplain: (entry: { action: string; text: string; at: string }) => edit((saved) => {
@@ -123,8 +121,8 @@ export function webHighlights() {
         const left = dropExplain(target.explain, match)
         if (left) target.explain = left
         else delete target.explain
-        // Highlights go with their explanations: none left (and no note) -> the highlight goes too.
-        if (!target.note && !target.explain) delete saved[id]
+        // A highlight that only existed to hold this answer goes away with it.
+        if (!exact && !target.note && !target.explain) delete saved[id]
       }),
     }
   }
