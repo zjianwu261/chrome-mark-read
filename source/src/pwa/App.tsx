@@ -22,6 +22,7 @@ import { OPENAI_MODELS } from '../ai/openai'
 const ALL = '*'
 const UNFILED = ''
 const ARCHIVE = '\u0000archive'
+const FIVE = '\u0000five' // 5-star pages, archived ones included
 
 /** Exchange reading progress with the other devices (reading.json). Best effort: never fails a sync. */
 const pushReading = async () => { try { applyReading(await syncReading(localReading())) } catch { /* next time */ } }
@@ -255,11 +256,12 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
   const pick = (f: string) => { setFolder(f); localStorage.setItem('mr-folder', f) }
   const folders = useMemo(() => [...new Set(pages.filter((p) => !p.archived && p.folder).map((p) => p.folder!))].sort((a, b) => a.localeCompare(b, 'zh')), [pages])
   const archivedCount = pages.filter((p) => p.archived).length
+  const fiveCount = pages.filter((p) => p.rating === 5).length
   const hasUnfiled = folders.length > 0 && pages.some((p) => !p.archived && !p.folder)
   const [sort, setSort] = useState<SortKey>(loadSort)
   const shown = pages.filter((p) => {
-    if (folder === ARCHIVE ? !p.archived : p.archived) return false
-    if (folder !== ALL && folder !== ARCHIVE && (p.folder ?? UNFILED) !== folder) return false
+    if (folder === FIVE ? p.rating !== 5 : folder === ARCHIVE ? !p.archived : p.archived) return false
+    if (folder !== ALL && folder !== ARCHIVE && folder !== FIVE && (p.folder ?? UNFILED) !== folder) return false
     const k = q.trim().toLowerCase()
     return !k || p.title.toLowerCase().includes(k) || p.siteName?.toLowerCase().includes(k) || p.url.toLowerCase().includes(k)
   })
@@ -294,6 +296,7 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
           {chip(ALL, '全部')}
           {hasUnfiled && chip(UNFILED, '未分类')}
           {folders.map((f) => chip(f, f))}
+          {fiveCount > 0 && chip(FIVE, `★ 五星 ${fiveCount}`)}
           {archivedCount > 0 && chip(ARCHIVE, `🗄 归档 ${archivedCount}`)}
         </div>
       </header>

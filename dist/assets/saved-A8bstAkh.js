@@ -6,7 +6,7 @@ import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from ".
 import { n as normalizeUrl, m as migratePages, l as listPages, e as editPages } from "./pages-D5iMQoYI.js";
 import { a as MARKDOWN_CSS, s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, M as Markdown, p as putHistory } from "./markdownCss-BV1weE1u.js";
 import { g as getArticle, e as editHighlights, a as putArticle, b as deleteArticle, L as LOCAL_HL_PREFIX } from "./idb-DAQptKq1.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, d as savePrefs, s as setArchived, m as moveToFolder, F as FOLDER_MAX, e as deleteFolder, r as renameFolder, f as createFolder, c as ResizeHandle, R as READ_DONE, a as Stars, b as setRating, g as getFolders, h as READ_POS_PREFIX } from "./readerPrefs-ysAF-Lz2.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, d as savePrefs, b as setRating, s as setArchived, m as moveToFolder, F as FOLDER_MAX, e as deleteFolder, r as renameFolder, f as createFolder, c as ResizeHandle, R as READ_DONE, a as Stars, g as getFolders, h as READ_POS_PREFIX } from "./readerPrefs-ysAF-Lz2.js";
 const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
 const dayOf = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
 const timeOf = (iso) => new Date(iso).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
@@ -340,8 +340,9 @@ function ReadingListImport({ savedUrls, onClose }) {
 const ALL = "*";
 const UNFILED = "";
 const ARCHIVE = "\0archive";
+const FIVE = "\0five";
 const PAGE_DRAG_TYPE = "application/x-markread-page";
-function FolderBar({ folders, counts, total, archivedCount, selected, onSelect }) {
+function FolderBar({ folders, counts, total, archivedCount, fiveCount, selected, onSelect }) {
   const [creating, setCreating] = reactExports.useState(false);
   const [renaming, setRenaming] = reactExports.useState(false);
   const [draft, setDraft] = reactExports.useState("");
@@ -360,7 +361,7 @@ function FolderBar({ folders, counts, total, archivedCount, selected, onSelect }
       e.preventDefault();
       setDropOver(void 0);
       const id = e.dataTransfer.getData(PAGE_DRAG_TYPE);
-      if (id) void (target === ARCHIVE ? setArchived([id], true) : moveToFolder([id], target || void 0));
+      if (id) void (target === FIVE ? setRating(id, 5) : target === ARCHIVE ? setArchived([id], true) : moveToFolder([id], target || void 0));
     }
   };
   const submitCreate = async () => {
@@ -397,7 +398,7 @@ function FolderBar({ folders, counts, total, archivedCount, selected, onSelect }
       className: "w-28 rounded-full border border-[#2563EB] bg-white px-2.5 py-0.5 text-[12px] outline-none"
     }
   );
-  const isFolder = selected !== ALL && selected !== UNFILED && selected !== ARCHIVE;
+  const isFolder = selected !== ALL && selected !== UNFILED && selected !== ARCHIVE && selected !== FIVE;
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-1.5", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: chip(selected === ALL, false), onClick: () => onSelect(ALL), children: [
@@ -440,6 +441,19 @@ function FolderBar({ folders, counts, total, archivedCount, selected, onSelect }
         },
         f
       )),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          className: chip(selected === FIVE, dropOver === FIVE),
+          onClick: () => onSelect(FIVE),
+          ...dropProps(FIVE),
+          title: "打了五星的文章（含已归档的；可把文章拖到这里打五星）",
+          children: [
+            "★ 五星 ",
+            fiveCount
+          ]
+        }
+      ),
       /* @__PURE__ */ jsxRuntimeExports.jsxs(
         "button",
         {
@@ -686,7 +700,7 @@ function SavedPages() {
       setNotice("只能导入 PDF 文件。");
       return;
     }
-    const folderNow = layout.folder && layout.folder !== ALL && layout.folder !== UNFILED ? layout.folder : void 0;
+    const folderNow = layout.folder && layout.folder !== ALL && layout.folder !== UNFILED && layout.folder !== ARCHIVE && layout.folder !== FIVE ? layout.folder : void 0;
     let lastId = "";
     const existing = (await listPages()).filter((p) => p.kind === "pdf" && !p.deleted);
     const skipped = [];
@@ -730,10 +744,11 @@ function SavedPages() {
   const folderCounts = {};
   const live = (pages ?? []).filter((p) => !p.archived);
   const archivedCount = ((pages == null ? void 0 : pages.length) ?? 0) - live.length;
+  const fiveCount = (pages ?? []).filter((p) => p.rating === 5).length;
   for (const p of live) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1;
   const folder = layout.folder ?? ALL;
-  const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folders.includes(folder) ? folder : ALL;
-  const shown = (pages ?? []).filter((p) => (activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder)) && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q))));
+  const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folder === FIVE || folders.includes(folder) ? folder : ALL;
+  const shown = (pages ?? []).filter((p) => (activeFolder === FIVE ? p.rating === 5 : activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder)) && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q))));
   const sort = layout.sort ?? "added";
   if (sort === "title") shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, "zh"));
   else if (sort === "rating") shown.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
@@ -1029,11 +1044,12 @@ function SavedPages() {
                 counts: folderCounts,
                 total: live.length,
                 archivedCount,
+                fiveCount,
                 selected: activeFolder,
                 onSelect: (f) => saveLayout({ folder: f })
               }
             ),
-            pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : activeFolder === ARCHIVE ? "没有归档的文章。" : activeFolder !== ALL ? "这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: shown.map((p) => {
+            pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : activeFolder === ARCHIVE ? "没有归档的文章。" : activeFolder === FIVE ? "还没有五星的文章。给文章打五星，或把文章拖到「★ 五星」上。" : activeFolder !== ALL ? "这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: shown.map((p) => {
               var _a2, _b, _c;
               const onlyElsewhere = !localIds.has(p.id);
               const active = (current == null ? void 0 : current.key) === p.id;

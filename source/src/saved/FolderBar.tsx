@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { FOLDER_MAX, createFolder, deleteFolder, moveToFolder, renameFolder, setArchived } from '../shared/folders'
+import { FOLDER_MAX, createFolder, deleteFolder, moveToFolder, renameFolder, setArchived, setRating } from '../shared/folders'
 
 /** Folder filter values: ALL shows everything, UNFILED pages without a folder, anything else a folder name. */
 export const ALL = '*'
 export const UNFILED = ''
 /** Pseudo-folder for archived pages (a name no real folder can have). */
 export const ARCHIVE = '\u0000archive'
+/** Pseudo-folder for 5-star pages (archived ones included). */
+export const FIVE = '\u0000five'
 export const PAGE_DRAG_TYPE = 'application/x-markread-page'
 
 interface Props {
@@ -13,12 +15,13 @@ interface Props {
   counts: Record<string, number>
   total: number
   archivedCount: number
+  fiveCount: number
   selected: string
   onSelect: (folder: string) => void
 }
 
 /** Chips for 全部 / 未分类 / folders, plus create / rename / delete. Pages can be dropped onto a chip. */
-export function FolderBar({ folders, counts, total, archivedCount, selected, onSelect }: Props) {
+export function FolderBar({ folders, counts, total, archivedCount, fiveCount, selected, onSelect }: Props) {
   const [creating, setCreating] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState('')
@@ -35,7 +38,7 @@ export function FolderBar({ folders, counts, total, archivedCount, selected, onS
       e.preventDefault()
       setDropOver(undefined)
       const id = e.dataTransfer.getData(PAGE_DRAG_TYPE)
-      if (id) void (target === ARCHIVE ? setArchived([id], true) : moveToFolder([id], target || undefined))
+      if (id) void (target === FIVE ? setRating(id, 5) : target === ARCHIVE ? setArchived([id], true) : moveToFolder([id], target || undefined))
     },
   }
 
@@ -66,7 +69,7 @@ export function FolderBar({ folders, counts, total, archivedCount, selected, onS
       className="w-28 rounded-full border border-[#2563EB] bg-white px-2.5 py-0.5 text-[12px] outline-none" />
   )
 
-  const isFolder = selected !== ALL && selected !== UNFILED && selected !== ARCHIVE
+  const isFolder = selected !== ALL && selected !== UNFILED && selected !== ARCHIVE && selected !== FIVE
   return (
     <div className="mb-2">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -83,6 +86,8 @@ export function FolderBar({ folders, counts, total, archivedCount, selected, onS
                 {f} {counts[f] ?? 0}
               </button>
         ))}
+        <button className={chip(selected === FIVE, dropOver === FIVE)} onClick={() => onSelect(FIVE)} {...dropProps(FIVE)}
+          title="打了五星的文章（含已归档的；可把文章拖到这里打五星）">★ 五星 {fiveCount}</button>
         <button className={chip(selected === ARCHIVE, dropOver === ARCHIVE)} onClick={() => onSelect(ARCHIVE)} {...dropProps(ARCHIVE)}
           title="归档的文章不在「全部」和文件夹里显示（可把文章拖到这里归档）">🗄 归档 {archivedCount}</button>
         {creating

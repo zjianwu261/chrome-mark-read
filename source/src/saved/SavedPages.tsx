@@ -12,7 +12,7 @@ import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
 import { ReadingListImport } from './ReadingListImport'
 import { useImportJobs } from './useImportJobs'
 import { READ_DONE, READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
-import { ALL, ARCHIVE, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
+import { ALL, ARCHIVE, FIVE, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
 import { getFolders, moveToFolder, setArchived, setRating } from '../shared/folders'
 import { Stars } from '../shared/Stars'
 import { ResizeHandle } from '../shared/ResizeHandle'
@@ -228,7 +228,7 @@ export function SavedPages() {
   const importPdfs = async (files: FileList | File[]) => {
     const list = [...files].filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
     if (!list.length) { setNotice('只能导入 PDF 文件。'); return }
-    const folderNow = layout.folder && layout.folder !== ALL && layout.folder !== UNFILED ? layout.folder : undefined
+    const folderNow = layout.folder && layout.folder !== ALL && layout.folder !== UNFILED && layout.folder !== ARCHIVE && layout.folder !== FIVE ? layout.folder : undefined
     let lastId = ''
     // Same file (name + size) already imported: don't add it twice, open the existing one.
     const existing = (await listPages()).filter((p) => p.kind === 'pdf' && !p.deleted)
@@ -269,11 +269,12 @@ export function SavedPages() {
   const folderCounts: Record<string, number> = {}
   const live = (pages ?? []).filter((p) => !p.archived)
   const archivedCount = (pages?.length ?? 0) - live.length
+  const fiveCount = (pages ?? []).filter((p) => p.rating === 5).length
   for (const p of live) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1
   const folder = layout.folder ?? ALL
-  const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folders.includes(folder) ? folder : ALL
+  const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folder === FIVE || folders.includes(folder) ? folder : ALL
   const shown = (pages ?? []).filter((p) =>
-    (activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder))
+    (activeFolder === FIVE ? p.rating === 5 : activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder))
     && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? '').toLowerCase().includes(q))))
   const sort = layout.sort ?? 'added'
   if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
@@ -450,14 +451,14 @@ export function SavedPages() {
             )
           })()}
           {pages !== null && pages.length > 0 && (
-            <FolderBar folders={folders} counts={folderCounts} total={live.length} archivedCount={archivedCount} selected={activeFolder}
+            <FolderBar folders={folders} counts={folderCounts} total={live.length} archivedCount={archivedCount} fiveCount={fiveCount} selected={activeFolder}
               onSelect={(f) => saveLayout({ folder: f })} />
           )}
           {pages === null ? (
             <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>
           ) : shown.length === 0 ? (
             <div className="py-16 text-center text-[13px] leading-relaxed text-gray-400">
-              {q ? '没有匹配的结果' : activeFolder === ARCHIVE ? '没有归档的文章。' : activeFolder !== ALL ? '这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
+              {q ? '没有匹配的结果' : activeFolder === ARCHIVE ? '没有归档的文章。' : activeFolder === FIVE ? '还没有五星的文章。给文章打五星，或把文章拖到「★ 五星」上。' : activeFolder !== ALL ? '这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
             </div>
           ) : (
             <ul className="space-y-1.5">
