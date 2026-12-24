@@ -505,22 +505,80 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
   // 水墨屏模式: no drag-scrolling (it smears on e-ink); the text moves a whole screen at a time.
   // Tap the right two thirds / swipe left or up / PageDown, →, ↓, space, volume-down: next page; the left third / the opposite: previous.
   const [pageInfo, setPageInfo] = useState<string>()
+  const [pageMask, setPageMask] = useState<number>()
   useEffect(() => {
-    if (!eink || !article) { setPageInfo(undefined); return }
+    if (!eink || !article) { setPageInfo(undefined); setPageMask(undefined); return }
     const root = document.documentElement
     root.style.overflow = 'hidden'
-    const step = () => {
-      const top = document.querySelector('.reader > header')?.getBoundingClientRect().bottom ?? 0
-      const bottom = document.querySelector('.reader .dock')?.getBoundingClientRect().top ?? innerHeight
-      // One line of overlap so a line cut at the bottom edge is read whole at the top of the next page.
-      return Math.max(120, Math.floor(bottom - top - prefsRef.current.size * 1.75))
+    const view = () => ({
+      top: document.querySelector('.reader > header')?.getBoundingClientRect().bottom ?? 0,
+      bottom: document.querySelector('.reader .dock')?.getBoundingClientRect().top ?? innerHeight,
+    })
+    /** Top of the text line (or picture) the horizontal line y cuts through, if any. */
+    const cutAt = (y: number): number | undefined => {
+      const art = document.querySelector<HTMLElement>('.reader-article')
+      if (!art) return
+      const box = art.getBoundingClientRect()
+      // Caret lookup finds nothing in text that can't be selected (the touch reader turns selection off).
+      const prev = art.style.userSelect
+      art.style.userSelect = art.style.webkitUserSelect = 'text'
+      let best: number | undefined
+      try {
+        for (const x of [box.left + 6, box.left + box.width * 0.33, box.left + box.width * 0.66, box.right - 6]) {
+          const el = document.elementFromPoint(x, y)
+          if (!el || !art.contains(el)) continue
+          const media = el.closest('img, video, svg, figure, iframe')
+          if (media) { const r = media.getBoundingClientRect(); if (r.top < y && r.bottom > y) best = Math.min(best ?? r.top, r.top); continue }
+          const doc = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null }
+          const pos = doc.caretPositionFromPoint?.(x, y)
+          const cr = pos ? undefined : document.caretRangeFromPoint?.(x, y)
+          const node = pos?.offsetNode ?? cr?.startContainer
+          const off = pos?.offset ?? cr?.startOffset ?? 0
+          if (!node || node.nodeType !== Node.TEXT_NODE || !node.textContent) continue
+          const r = document.createRange()
+          const i = Math.min(off, node.textContent.length - 1)
+          r.setStart(node, i); r.setEnd(node, i + 1)
+          const g = r.getClientRects()[0]
+          if (!g) continue
+          const lh = parseFloat(getComputedStyle(node.parentElement!).lineHeight) || g.height * 1.6
+          const pad = Math.max(0, (lh - g.height) / 2)
+          if (g.top - pad < y && g.bottom + pad > y) best = Math.min(best ?? g.top - pad, g.top - pad)
+        }
+      } finally {
+        art.style.userSelect = art.style.webkitUserSelect = prev
+      }
+      return best
     }
+    // Pages end on a whole line: the line cut by the bottom edge starts the next page, and is covered here.
     const info = () => {
-      const s = step()
+      const { top, bottom } = view()
+      const h = bottom - top
       const max = root.scrollHeight - innerHeight
-      setPageInfo(max > 0 ? `${Math.min(Math.ceil(max / s), Math.round(scrollY / s)) + 1} / ${Math.ceil(max / s) + 1}` : undefined)
+      setPageInfo(max > 0 ? `${Math.min(Math.ceil(max / h), Math.round(scrollY / h)) + 1} / ${Math.ceil(max / h) + 1}` : undefined)
+      const cut = scrollY < max - 1 ? cutAt(bottom - 1) : undefined
+      setPageMask(cut != null && cut > top + 40 ? Math.floor(cut) : undefined)
     }
-    const turn = (dir: 1 | -1) => { scrollTo(0, Math.max(0, scrollY + dir * step())); info() }
+    const starts: number[] = [] // where earlier pages began, so 上一页 lands exactly there
+    const turn = (dir: 1 | -1) => {
+      const { top, bottom } = view()
+      const h = bottom - top
+      if (dir > 0) {
+        if (scrollY >= root.scrollHeight - innerHeight - 1) return
+        const cut = cutAt(bottom - 1)
+        starts.push(scrollY)
+        scrollTo(0, scrollY + Math.floor(cut != null && cut > top + 40 ? cut - top : h))
+      } else {
+        const back = starts.pop()
+        if (back != null && back < scrollY && scrollY - back <= h + 1) scrollTo(0, back)
+        else {
+          starts.length = 0
+          scrollTo(0, Math.max(0, scrollY - h))
+          const cut = cutAt(top + 1) // a line cut at the top: show it whole
+          if (cut != null && cut < top && scrollY > 0) scrollTo(0, Math.max(0, scrollY - Math.ceil(top - cut)))
+        }
+      }
+      info()
+    }
     const busy = () => !!document.querySelector('.reader .sel-bar, .reader .sheet, .reader [role="dialog"]')
     const skip = (t: EventTarget | null) => t instanceof Element && !!t.closest('a, button, input, textarea, select, label, mark, pre, table, [data-rate], header, nav, .sel-bar, .sheet, [role="dialog"]')
     let x0 = 0, y0 = 0, t0 = 0, blocked = false, moved = false
@@ -563,15 +621,18 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
     document.addEventListener('click', click)
     addEventListener('keydown', key)
     addEventListener('scroll', info, { passive: true })
-    addEventListener('resize', info)
+    const onResize = () => { starts.length = 0; info() }
+    addEventListener('resize', onResize)
     requestAnimationFrame(info)
     return () => {
       root.style.overflow = ''
       document.removeEventListener('touchstart', ts); document.removeEventListener('touchmove', tm); document.removeEventListener('touchend', te)
       removeEventListener('pointerdown', pd, true); document.removeEventListener('click', click)
-      removeEventListener('keydown', key); removeEventListener('scroll', info); removeEventListener('resize', info)
+      removeEventListener('keydown', key); removeEventListener('scroll', info); removeEventListener('resize', onResize)
     }
   }, [eink, article])
+  // Text size / margin / font changed: the lines moved, re-cut the page.
+  useEffect(() => { if (eink) requestAnimationFrame(() => dispatchEvent(new Event('resize'))) }, [eink, prefs.size, prefs.font, margin])
 
   const theme = prefs.theme
   return (
@@ -646,6 +707,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
         )}
       </main>
       <style>{MARKDOWN_CSS}</style>
+      {pageMask != null && <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[15]" style={{ top: pageMask, background: 'var(--bg)' }} />}
       {pinchSize != null && <div className="pointer-events-none fixed left-1/2 top-1/3 z-50 -translate-x-1/2 rounded-2xl bg-black/75 px-5 py-3 text-lg text-white">字号 {pinchSize}</div>}
       {article && url && <Annotator root={content} url={url} html={html} onNeedSettings={onSettings} />}
       {showMarks && url && <MarksList root={content} url={url} onClose={() => setShowMarks(false)} />}
