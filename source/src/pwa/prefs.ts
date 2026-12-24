@@ -60,3 +60,7 @@ export function loadMargin(): number {
   return Number.isFinite(v) && v >= MARGIN.min && v <= MARGIN.max ? v : MARGIN.def
 }
 export const saveMargin = (v: number) => localStorage.setItem('mr-margin', String(v))
+
+/** 水墨屏模式 (this device only): page-by-page turning, pure black on white, no animations. */
+export const loadEink = () => localStorage.getItem('mr-eink') === '1'
+export const saveEink = (on: boolean) => localStorage.setItem('mr-eink', on ? '1' : '0')

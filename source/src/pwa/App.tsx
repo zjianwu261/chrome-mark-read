@@ -5,7 +5,7 @@ import { sanitize } from '../shared/sanitize'
 import { SIZE, THEMES, type Prefs, type Theme } from '../shared/readerPrefs'
 import { editInbox, syncReading, updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
 import { cachedArticleIds, getCachedArticle, getCachedPages, pruneArticles, putCachedArticle, setCachedPages, type CachedArticle } from './cache'
-import { loadMargin, MARGIN, saveMargin, getPos, getReadAt, localReading, applyReading, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
+import { loadEink, saveEink, loadMargin, MARGIN, saveMargin, getPos, getReadAt, localReading, applyReading, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
 import { SwipeRow, Toast } from './Swipe'
 import { AddLink, InboxSection, pendingAdd, takeAddParam } from './Inbox'
 import type { InboxItem } from '../shared/inbox'
@@ -45,6 +45,10 @@ export function App() {
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs)
   const [showSettings, setShowSettings] = useState(false)
   const setPrefs = (p: Prefs) => { setPrefsState(p); savePrefs(p) }
+  // 水墨屏模式 is per device (an e-ink reader and a phone can share one account).
+  const [eink, setEinkState] = useState(loadEink)
+  const setEink = (on: boolean) => { setEinkState(on); saveEink(on) }
+  useEffect(() => { document.documentElement.toggleAttribute('data-eink', eink) }, [eink])
 
   // Back button / swipe: the open article lives in the URL hash (#a=<id>).
   useEffect(() => {
@@ -159,7 +163,7 @@ export function App() {
   if (open) {
     const page = pages?.find((p) => p.id === open)
     return <>
-      <Reader key={open} id={open} page={page} prefs={prefs} setPrefs={setPrefs} onBack={closeArticle}
+      <Reader key={open} id={open} page={page} prefs={prefs} setPrefs={setPrefs} eink={eink} setEink={setEink} onBack={closeArticle}
         onCached={onCached} onSettings={() => setShowSettings(true)} listReady={!!pages && !syncing}
         onArchive={page && (() => { const unarchive = !!page.archived; void changePage(page, unarchive ? 'unarchive' : 'archive'); if (!unarchive) closeArticle() })}
         onDelete={page && (() => { void changePage(page, 'delete'); closeArticle() })}
@@ -342,10 +346,10 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
 
 // ---- reader -------------------------------------------------------------------------------------
 
-interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void; listReady: boolean
+interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; eink: boolean; setEink: (on: boolean) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void; listReady: boolean
   onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void; onRate?: (v: number | undefined) => void }
 
-function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listReady, onArchive, onDelete, onRefetch, onRate }: ReaderProps) {
+function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, onSettings, listReady, onArchive, onDelete, onRefetch, onRate }: ReaderProps) {
   const [article, setArticle] = useState<CachedArticle>()
   const [error, setError] = useState<string>()
   const [showPrefs, setShowPrefs] = useState(false)
@@ -498,12 +502,83 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listR
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // 水墨屏模式: no drag-scrolling (it smears on e-ink); the text moves a whole screen at a time.
+  // Tap the right two thirds / swipe left or up / PageDown, →, ↓, space, volume-down: next page; the left third / the opposite: previous.
+  const [pageInfo, setPageInfo] = useState<string>()
+  useEffect(() => {
+    if (!eink || !article) { setPageInfo(undefined); return }
+    const root = document.documentElement
+    root.style.overflow = 'hidden'
+    const step = () => {
+      const top = document.querySelector('.reader > header')?.getBoundingClientRect().bottom ?? 0
+      const bottom = document.querySelector('.reader .dock')?.getBoundingClientRect().top ?? innerHeight
+      // One line of overlap so a line cut at the bottom edge is read whole at the top of the next page.
+      return Math.max(120, Math.floor(bottom - top - prefsRef.current.size * 1.75))
+    }
+    const info = () => {
+      const s = step()
+      const max = root.scrollHeight - innerHeight
+      setPageInfo(max > 0 ? `${Math.min(Math.ceil(max / s), Math.round(scrollY / s)) + 1} / ${Math.ceil(max / s) + 1}` : undefined)
+    }
+    const turn = (dir: 1 | -1) => { scrollTo(0, Math.max(0, scrollY + dir * step())); info() }
+    const busy = () => !!document.querySelector('.reader .sel-bar, .reader .sheet, .reader [role="dialog"]')
+    const skip = (t: EventTarget | null) => t instanceof Element && !!t.closest('a, button, input, textarea, select, label, mark, pre, table, [data-rate], header, nav, .sel-bar, .sheet, [role="dialog"]')
+    let x0 = 0, y0 = 0, t0 = 0, blocked = false, moved = false
+    const ts = (e: TouchEvent) => {
+      const t = e.touches[0]
+      x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); moved = false
+      blocked = e.touches.length > 1 || busy() || skip(e.target)
+    }
+    const tm = (e: TouchEvent) => {
+      if (e.touches.length > 1) { blocked = true; return }
+      const t = e.touches[0]
+      if (Math.hypot(t.clientX - x0, t.clientY - y0) > 10) moved = true
+      if (!(e.target instanceof Element && e.target.closest('.sheet, [role="dialog"], pre, table'))) e.preventDefault()
+    }
+    const te = (e: TouchEvent) => {
+      if (blocked || !moved || Date.now() - t0 > 500) return // a long press is selecting text, not turning pages
+      const t = e.changedTouches[0]
+      const dx = t.clientX - x0, dy = t.clientY - y0
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 40) return
+      turn((Math.abs(dx) > Math.abs(dy) ? dx : dy) < 0 ? 1 : -1)
+    }
+    let down = 0, downBusy = false
+    const pd = (e: PointerEvent) => { down = Date.now(); downBusy = busy() || e.pointerType === 'mouse' && !!getSelection()?.toString() }
+    const click = (e: MouseEvent) => {
+      if (downBusy || busy() || Date.now() - down > 400 || skip(e.target) || getSelection()?.toString()) return
+      turn(e.clientX < innerWidth / 3 ? -1 : 1)
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest('input, textarea, select') || busy()) return
+      const next = ['PageDown', 'ArrowDown', 'ArrowRight', ' ', 'AudioVolumeDown', 'VolumeDown'].includes(e.key)
+      const prev = ['PageUp', 'ArrowUp', 'ArrowLeft', 'AudioVolumeUp', 'VolumeUp'].includes(e.key)
+      if (!next && !prev) return
+      e.preventDefault()
+      turn(next ? 1 : -1)
+    }
+    document.addEventListener('touchstart', ts, { passive: true })
+    document.addEventListener('touchmove', tm, { passive: false })
+    document.addEventListener('touchend', te)
+    addEventListener('pointerdown', pd, true) // window capture: before the selection's own tap-away handler clears it
+    document.addEventListener('click', click)
+    addEventListener('keydown', key)
+    addEventListener('scroll', info, { passive: true })
+    addEventListener('resize', info)
+    requestAnimationFrame(info)
+    return () => {
+      root.style.overflow = ''
+      document.removeEventListener('touchstart', ts); document.removeEventListener('touchmove', tm); document.removeEventListener('touchend', te)
+      removeEventListener('pointerdown', pd, true); document.removeEventListener('click', click)
+      removeEventListener('keydown', key); removeEventListener('scroll', info); removeEventListener('resize', info)
+    }
+  }, [eink, article])
+
   const theme = prefs.theme
   return (
     <div className="reader min-h-screen" data-theme={theme}>
       <header className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <button onClick={onBack} className="px-2 py-1 text-[15px] text-[var(--link)]">‹ 列表</button>
-        <div className="muted min-w-0 flex-1 truncate text-center text-sm">{article?.siteName || page?.siteName}</div>
+        <div className="muted min-w-0 flex-1 truncate text-center text-sm">{article?.siteName || page?.siteName}{pageInfo && <span className="ml-2 tabular-nums">{pageInfo}</span>}</div>
         <button ref={prefsButton} onClick={() => setShowPrefs((v) => !v)} className="px-3 py-1 text-[15px]" aria-pressed={showPrefs}>Aa</button>
       </header>
 
@@ -528,13 +603,20 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listR
             <button className="chip rounded-lg px-3 py-1" aria-pressed={prefs.font === 'serif'} onClick={() => setPrefs({ ...prefs, font: 'serif' })}>宋体</button>
           </div>
           <div className="flex items-center gap-2">
+            <span className="muted w-10">水墨屏</span>
+            <button className="chip rounded-lg px-3 py-1" aria-pressed={!eink} onClick={() => setEink(false)}>关</button>
+            <button className="chip rounded-lg px-3 py-1" aria-pressed={eink} onClick={() => setEink(true)}>开</button>
+            <span className="muted text-xs">按页翻、黑白、无动画</span>
+          </div>
+          {!eink && <div className="flex items-center gap-2">
             <span className="muted w-10">配色</span>
             {(Object.keys(THEMES) as Theme[]).map((t) => (
               <button key={t} className="chip rounded-lg px-3 py-1" aria-pressed={theme === t} onClick={() => setPrefs({ ...prefs, theme: t })}>
                 <span className="mr-1 inline-block h-3 w-3 rounded-full border align-[-1px]" style={{ background: THEMES[t].swatch }} />{THEMES[t].label}
               </button>
             ))}
-          </div>
+          </div>}
+          {eink && <p className="muted text-xs leading-relaxed">点屏幕右边 / 往左或往上滑：下一页；点左边三分之一 / 反方向滑：上一页。翻页键、PageDown、方向键也能翻。</p>}
         </div>
       )}
 
@@ -567,7 +649,7 @@ function Reader({ id, page, prefs, setPrefs, onBack, onCached, onSettings, listR
       {pinchSize != null && <div className="pointer-events-none fixed left-1/2 top-1/3 z-50 -translate-x-1/2 rounded-2xl bg-black/75 px-5 py-3 text-lg text-white">字号 {pinchSize}</div>}
       {article && url && <Annotator root={content} url={url} html={html} onNeedSettings={onSettings} />}
       {showMarks && url && <MarksList root={content} url={url} onClose={() => setShowMarks(false)} />}
-      <Dock archived={!!page?.archived} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)}
+      <Dock eink={eink} archived={!!page?.archived} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)}
         shareUrl={article?.url || page?.url} title={article?.title || page?.title} onArchive={onArchive} onDelete={onDelete} onRefetch={onRefetch} />
       {toast && <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white">{toast}</div>}
     </div>
@@ -590,8 +672,8 @@ const ICONS = {
  * Bottom dock while reading (like X): 归档 / 高亮 / 分享 / 删除. Slides away while scrolling down
  * through the text, comes back on scrolling up or at the end.
  */
-function Dock({ archived, marks, onMarks, shareUrl, title, onArchive, onDelete, onRefetch }: {
-  archived: boolean; marks?: number; onMarks: () => void; shareUrl?: string; title?: string; onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void
+function Dock({ eink, archived, marks, onMarks, shareUrl, title, onArchive, onDelete, onRefetch }: {
+  eink: boolean; archived: boolean; marks?: number; onMarks: () => void; shareUrl?: string; title?: string; onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void
 }) {
   const [hidden, setHidden] = useState(false)
   useEffect(() => {
@@ -614,7 +696,7 @@ function Dock({ archived, marks, onMarks, shareUrl, title, onArchive, onDelete, 
   const item = 'flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px] disabled:opacity-30'
   return (
     <nav className="bar dock fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)]"
-      style={{ transform: hidden ? 'translateY(100%)' : undefined, transition: 'transform .25s ease' }}>
+      style={eink ? undefined : { transform: hidden ? 'translateY(100%)' : undefined, transition: 'transform .25s ease' }}>
       <div className="mx-auto flex max-w-md px-2">
         <button className={item} disabled={!onArchive} onClick={onArchive}>{icon(archived ? ICONS.unarchive : ICONS.archive)}{archived ? '取消归档' : '归档'}</button>
         <button className={item} disabled={marks == null} onClick={onMarks}>{icon(ICONS.marks)}{marks ? `高亮 ${marks}` : '高亮'}</button>

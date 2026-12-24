@@ -15,3 +15,11 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
 .reader mark.mr-mark { background: rgba(250, 204, 21, .45); color: inherit; border-radius: 2px; }
 .reader[data-theme="dark"] mark.mr-mark { background: rgba(250, 204, 21, .35); }
 .reader mark.mr-mark-note { text-decoration: underline dotted rgb(180 83 9) 2px; text-underline-offset: 3px; }
+
+/* 水墨屏模式: pure black on white, nothing moves (every frame of an animation is a slow, ghosting refresh). */
+html[data-eink] *, html[data-eink] *::before, html[data-eink] *::after { transition: none !important; animation: none !important; box-shadow: none !important; scroll-behavior: auto !important; }
+html[data-eink] .reader { --bg: #fff; --fg: #000; --muted: #333; --line: #888; --panel: #e0e0e0; --link: #000; }
+html[data-eink] .reader .chip[aria-pressed="true"] { background: #000; color: #fff; }
+html[data-eink] .reader mark.mr-mark { background: #d0d0d0; }
+html[data-eink] .reader mark.mr-mark-note { text-decoration: underline solid #000 2px; }
+html[data-eink] .mr-sel-box { background: rgba(0, 0, 0, .3) !important; }

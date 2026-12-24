@@ -34,6 +34,7 @@ function drawSelection(range: Range | undefined) {
   }
   const boxes = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => {
     const b = document.createElement('div')
+    b.className = 'mr-sel-box'
     b.style.cssText = `position:absolute;left:${r.left + scrollX}px;top:${r.top + scrollY}px;width:${r.width}px;height:${r.height}px;background:rgba(37,99,235,.3);border-radius:2px`
     return b
   })
