@@ -21,6 +21,7 @@ import { setArchived, setRating } from '../shared/folders'
 import { Stars } from '../shared/Stars'
 import { SAVED_PAGES_KEY } from '../shared/messages'
 import { ResizeHandle } from '../shared/ResizeHandle'
+import { ReadingProgress } from '../shared/ReadingProgress'
 import { DEFAULT_PREFS, NOTES_WIDTH, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 
 const OPEN_SAVED_KEY = 'readerOpenSaved'
@@ -688,6 +689,8 @@ export function Reader() {
                 <ul>{orderedMarks.map((m) => markItem(m, false))}</ul>
               </section>
             )}
+            {/* Long articles (converted books…): where you are, the chapters, and drag / click to jump. */}
+            <ReadingProgress content={content} offsetTop={EMBED ? 0 : bars.top} />
           </article>
         )}
       </div>

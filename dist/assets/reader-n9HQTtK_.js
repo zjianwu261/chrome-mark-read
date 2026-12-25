@@ -1,4 +1,4 @@
-import { r as reactExports, c as clientExports, j as jsxRuntimeExports } from "./client-C0CDresp.js";
+import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
 import { f as findTextRange, r as rangeAtPoint, R as Root, s as squash } from "./Root-dxyFdslk.js";
 import { o as openSavedPages } from "./openSaved-Da-QRjnv.js";
 import { g as getArticle, a as putArticle, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain } from "./idb-DAQptKq1.js";
@@ -114,6 +114,145 @@ async function fetchRemoteArticle(url, titleHint, opts = {}) {
     if (tab.id != null) void chrome.tabs.remove(tab.id).catch(() => {
     });
   }
+}
+function ReadingProgress({ content, minScreens = 3, offsetTop = 0 }) {
+  var _a;
+  const [pct, setPct] = reactExports.useState(0);
+  const [long, setLong] = reactExports.useState(false);
+  const [ticks, setTicks] = reactExports.useState([]);
+  const [hover, setHover] = reactExports.useState(null);
+  const track = reactExports.useRef(null);
+  const dragging = reactExports.useRef(false);
+  reactExports.useEffect(() => {
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const root = document.documentElement;
+      const max = root.scrollHeight - innerHeight;
+      setLong(root.scrollHeight > innerHeight * minScreens);
+      setPct(max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0);
+    };
+    const chapters = () => {
+      const el = content.current;
+      const max = document.documentElement.scrollHeight - innerHeight;
+      if (!el || max <= 0) return setTicks([]);
+      const hs = [...el.querySelectorAll("h1, h2, h3")].filter((h) => !h.closest("#mrb-toc"));
+      setTicks(hs.slice(0, 400).map((h) => ({
+        at: Math.min(1, Math.max(0, (h.getBoundingClientRect().top + scrollY - offsetTop - 8) / max)),
+        text: (h.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60),
+        level: Number(h.tagName[1])
+      })).filter((t) => t.text));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    const onSize = () => {
+      onScroll();
+      chapters();
+    };
+    measure();
+    chapters();
+    addEventListener("scroll", onScroll, { passive: true });
+    addEventListener("resize", onSize);
+    const ro = new ResizeObserver(onSize);
+    if (content.current) ro.observe(content.current);
+    return () => {
+      removeEventListener("scroll", onScroll);
+      removeEventListener("resize", onSize);
+      ro.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [content, minScreens, offsetTop]);
+  const ratioAt = (clientX) => {
+    const r = track.current.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+  };
+  const jump = (at) => scrollTo(0, at * (document.documentElement.scrollHeight - innerHeight));
+  const chapterAt = (at) => {
+    let t;
+    for (const k of ticks) {
+      if (k.at <= at + 5e-4) t = k;
+      else break;
+    }
+    return t;
+  };
+  if (!long) return null;
+  const shown = hover ?? (dragging.current ? { at: pct } : null);
+  const label = shown ? (_a = chapterAt(shown.at)) == null ? void 0 : _a.text : void 0;
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mr-progress", style: { position: "sticky", bottom: 0, zIndex: 15, padding: "6px 0 8px", background: "var(--bg)", borderTop: "1px solid var(--line)", marginTop: 24 }, children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10, fontSize: 12 }, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs(
+      "div",
+      {
+        ref: track,
+        role: "slider",
+        "aria-label": "阅读位置",
+        "aria-valuemin": 0,
+        "aria-valuemax": 100,
+        "aria-valuenow": Math.round(pct * 100),
+        tabIndex: 0,
+        style: { position: "relative", flex: 1, height: 18, cursor: "pointer", touchAction: "none" },
+        onPointerDown: (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          dragging.current = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          const at = ratioAt(e.clientX);
+          setHover({ x: e.clientX, at });
+          jump(at);
+        },
+        onPointerMove: (e) => {
+          const at = ratioAt(e.clientX);
+          setHover({ x: e.clientX, at });
+          if (dragging.current) jump(at);
+        },
+        onPointerUp: () => {
+          dragging.current = false;
+        },
+        onPointerCancel: () => {
+          dragging.current = false;
+        },
+        onPointerLeave: () => {
+          if (!dragging.current) setHover(null);
+        },
+        onKeyDown: (e) => {
+          const step = e.key === "ArrowRight" ? 0.01 : e.key === "ArrowLeft" ? -0.01 : e.key === "Home" ? -1 : e.key === "End" ? 1 : 0;
+          if (!step) return;
+          e.preventDefault();
+          jump(Math.min(1, Math.max(0, pct + step)));
+        },
+        children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { position: "absolute", left: 0, right: 0, top: 7, height: 4, borderRadius: 2, background: "var(--line)" } }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { position: "absolute", left: 0, top: 7, height: 4, borderRadius: 2, width: `${pct * 100}%`, background: "var(--link)", opacity: 0.55 } }),
+          ticks.map((t, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { position: "absolute", left: `${t.at * 100}%`, top: t.level <= 2 ? 3 : 5, width: 1.5, height: t.level <= 2 ? 12 : 8, background: "var(--muted, #888)", opacity: 0.7 } }, i)),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { position: "absolute", left: `calc(${pct * 100}% - 6px)`, top: 3, width: 12, height: 12, borderRadius: 6, background: "var(--link)", boxShadow: "0 0 0 2px var(--bg)" } }),
+          hover && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: {
+            position: "absolute",
+            bottom: 22,
+            left: `${hover.at * 100}%`,
+            transform: `translateX(${hover.at < 0.15 ? "0" : hover.at > 0.85 ? "-100%" : "-50%"})`,
+            whiteSpace: "nowrap",
+            maxWidth: 360,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            padding: "3px 8px",
+            borderRadius: 6,
+            background: "var(--fg, #222)",
+            color: "var(--bg, #fff)",
+            fontSize: 12,
+            pointerEvents: "none"
+          }, children: [
+            Math.round(hover.at * 100),
+            "%",
+            label ? ` · ${label}` : ""
+          ] })
+        ]
+      }
+    ),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { style: { minWidth: 36, textAlign: "right", fontVariantNumeric: "tabular-nums", color: "var(--muted, #888)" }, children: [
+      Math.round(pct * 100),
+      "%"
+    ] })
+  ] }) });
 }
 const OPEN_SAVED_KEY = "readerOpenSaved";
 const SIDEBAR_MIN_VIEWPORT = 1100;
@@ -855,7 +994,8 @@ function Reader() {
                   "）"
                 ] }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, false)) })
-              ] })
+              ] }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingProgress, { content, offsetTop: EMBED ? 0 : bars.top })
             ]
           }
         )
