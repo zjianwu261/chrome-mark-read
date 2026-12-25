@@ -1851,6 +1851,11 @@
     outline-style: none;
   }
 
+  .select-none {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
   .group-open\:hidden:is(:where(.group):is([open], :popover-open, :open) *) {
     display: none;
   }
