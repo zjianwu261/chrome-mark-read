@@ -32,7 +32,7 @@ export function List({ onArchive, onDelete, onDeleteFolder, onSettings, onAdd, i
   const fiveCount = pages.filter((p) => p.rating === 5).length
   const docsCount = pages.filter((p) => !p.archived && isDocEntry(p)).length
   const hasUnfiled = folders.length > 0 && pages.some((p) => !p.archived && !p.folder)
-  // Nothing chosen yet: 未分类, what is still to be sorted. 全部 when there is nothing in it, and while searching.
+  // Nothing chosen yet: Inbox, what is still to be sorted. 全部 when there is nothing in it, and while searching.
   const folder = picked ?? (hasUnfiled && !q.trim() ? UNFILED : ALL)
   const [sort, setSort] = useState<SortKey>(loadSort)
   const shown = pages.filter((p) => {
@@ -72,7 +72,7 @@ export function List({ onArchive, onDelete, onDeleteFolder, onSettings, onAdd, i
         </div>
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
           {chip(ALL, '全部')}
-          {hasUnfiled && chip(UNFILED, '未分类')}
+          {hasUnfiled && chip(UNFILED, 'Inbox')}
           {folders.map((f) => chip(f, f))}
           {docsCount > 0 && chip(DOCS, `📚 PDF / 电子书 ${docsCount}`)}
           {fiveCount > 0 && chip(FIVE, `★ 五星 ${fiveCount}`)}
@@ -82,7 +82,7 @@ export function List({ onArchive, onDelete, onDeleteFolder, onSettings, onAdd, i
           <div className="mt-1 flex justify-end">
             <button className="px-1 text-[12px] text-gray-400 active:text-red-600" onClick={() => {
               const n = pages.filter((p) => p.folder === folder).length
-              if (!confirm(`删除文件夹「${folder}」？${n ? `里面的 ${n} 篇会移到「未分类」，不会被删除。` : ''}`)) return
+              if (!confirm(`删除文件夹「${folder}」？${n ? `里面的 ${n} 篇会移到「Inbox」，不会被删除。` : ''}`)) return
               void onDeleteFolder(folder).then((ok) => { if (ok) pick(ALL) })
             }}>删除文件夹「{folder}」</button>
           </div>

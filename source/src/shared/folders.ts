@@ -27,7 +27,7 @@ export async function createFolder(name: string): Promise<string | undefined> {
   return n
 }
 
-/** Move pages into `folder` (undefined = 未分类). */
+/** Move pages into `folder` (undefined = Inbox). */
 export async function moveToFolder(ids: string[], folder: string | undefined) {
   const set = new Set(ids)
   if (folder) await createFolder(folder)
@@ -44,7 +44,7 @@ export async function renameFolder(from: string, to: string): Promise<string | u
   return n
 }
 
-/** Removes the folder; its pages go back to 未分类 (nothing is deleted). */
+/** Removes the folder; its pages go back to Inbox (nothing is deleted). */
 export async function deleteFolder(name: string) {
   await setFolders((await getFolders()).filter((f) => f !== name))
   await editPages((pages) => pages.map((p) => p.folder === name ? { ...p, folder: undefined, updatedAt: Date.now() } : p))

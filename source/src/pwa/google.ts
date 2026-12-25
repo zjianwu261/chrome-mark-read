@@ -133,7 +133,7 @@ export const updatePage = (id: string, patch: Pick<SavedPageEntry, 'archived' | 
     return [rec]
   })
 
-/** 删除文件夹 (phone): its articles go back to 未分类 — nothing is deleted. The computer picks it up on its next sync. */
+/** 删除文件夹 (phone): its articles go back to Inbox — nothing is deleted. The computer picks it up on its next sync. */
 export const clearFolder = (name: string): Promise<SavedPageEntry[]> =>
   editRecords((records) => records.filter((r) => r.folder === name).map((r) => { delete r.folder; return r }))
 

@@ -132,7 +132,7 @@ export interface SavedPageEntry {
   format?: string
   /** Archived: hidden from 全部 / folders, listed under 归档. Shared between devices. */
   archived?: boolean
-  /** 稍后阅读 folder name; absent = 未分类. Shared between devices. */
+  /** 稍后阅读 folder name; absent = Inbox. Shared between devices. */
   folder?: string
   /** 1–5 stars given by the reader; absent = not rated. Shared between devices. */
   rating?: number

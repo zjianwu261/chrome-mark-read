@@ -371,7 +371,7 @@ function FolderBar({ folders, counts, total, archivedCount, fiveCount, docsCount
   };
   const remove = async () => {
     const n = counts[selected] ?? 0;
-    if (!confirm(`删除文件夹「${selected}」？${n ? `里面的 ${n} 篇会移到「未分类」，不会被删除。` : ""}`)) return;
+    if (!confirm(`删除文件夹「${selected}」？${n ? `里面的 ${n} 篇会移到「Inbox」，不会被删除。` : ""}`)) return;
     await deleteFolder(selected);
     onSelect(ALL);
   };
@@ -404,9 +404,9 @@ function FolderBar({ folders, counts, total, archivedCount, fiveCount, docsCount
           className: chip(selected === UNFILED, dropOver === UNFILED),
           onClick: () => onSelect(UNFILED),
           ...dropProps(UNFILED),
-          title: "没有放进文件夹的文章",
+          title: "还没归类（没有放进文件夹）的文章",
           children: [
-            "未分类 ",
+            "Inbox ",
             counts[UNFILED] ?? 0
           ]
         }

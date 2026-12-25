@@ -33,7 +33,7 @@ async function readHighlights(): Promise<PageHighlights[]> {
 const LAYOUT_KEY = 'savedLayout'
 const LEFT = { min: 260, max: 640, def: 360 }
 interface Layout { left: number; leftHidden: boolean; sort?: SortKey }
-/** The category chosen in this tab (a reload keeps it; a newly opened page starts at 未分类). */
+/** The category chosen in this tab (a reload keeps it; a newly opened page starts at Inbox). */
 const FOLDER_KEY = 'mr-folder'
 
 /** Order of the 正文 list. 最近阅读 uses the reading position's timestamp (this computer only). */
@@ -342,7 +342,7 @@ export function SavedPages() {
   const fiveCount = (pages ?? []).filter((p) => p.rating === 5).length
   const docsCount = live.filter(isDocEntry).length
   for (const p of live) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1
-  // Nothing chosen yet: 未分类, what is still to be sorted. 全部 when there is nothing in it, and while searching.
+  // Nothing chosen yet: Inbox, what is still to be sorted. 全部 when there is nothing in it, and while searching.
   const folder = picked ?? (!q && folders.length && folderCounts[UNFILED] ? UNFILED : ALL)
   const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folder === FIVE || folder === DOCS || folders.includes(folder) ? folder : ALL
   const shown = (pages ?? []).filter((p) =>
