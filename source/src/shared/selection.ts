@@ -37,5 +37,29 @@ export function selectionHandles(rects: { left: number; top: number; right: numb
  */
 export const canShareToAnki = () => typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 export async function shareToAnki(text: string, title?: string) {
+  // Android Chrome drops out of fullscreen when the share sheet opens; come back afterwards.
+  const wasFull = !!document.fullscreenElement
   try { await navigator.share({ text, ...(title ? { title } : {}) }) } catch { /* cancelled */ }
+  if (wasFull) restoreFullscreen()
+}
+
+/** Re-enter fullscreen now if the browser lets us, else on the next tap (it needs a user gesture). */
+export function restoreFullscreen() {
+  if (document.fullscreenElement || !document.fullscreenEnabled) return
+  const go = () => document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+  const later = () => {
+    // Taps inside the e-book (an iframe) never reach our listeners, but they still activate this page:
+    // watch for that activation too.
+    const ua = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation
+    const stop = () => { clearInterval(poll); removeEventListener('touchend', once, true); removeEventListener('click', once, true) }
+    const once = () => { stop(); if (!document.fullscreenElement) void go().catch(() => {}) }
+    const poll = setInterval(() => {
+      if (document.fullscreenElement) stop()
+      else if (ua?.isActive) once()
+    }, 200)
+    setTimeout(stop, 10 * 60_000)
+    addEventListener('touchend', once, true); addEventListener('click', once, true)
+  }
+  // Fullscreen may still be leaving (or the page not yet visible again): retry shortly, then fall back to the next tap.
+  setTimeout(() => { if (!document.fullscreenElement) void go().catch(later) }, 300)
 }

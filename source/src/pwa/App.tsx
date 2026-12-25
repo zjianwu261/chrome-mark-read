@@ -669,6 +669,16 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
       <header className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <button onClick={onBack} className="px-2 py-1 text-[15px] text-[var(--link)]">‹ 列表</button>
         <div className="muted min-w-0 flex-1 truncate text-center text-sm">{article?.siteName || page?.siteName}{pageInfo && <span className="ml-2 tabular-nums">{pageInfo}</span>}</div>
+        {document.fullscreenEnabled && (
+          <button className="px-2 py-1" aria-label={fullscreen ? '退出全屏' : '全屏'} title={fullscreen ? '退出全屏' : '全屏（隐藏浏览器地址栏和状态栏）'} aria-pressed={fullscreen}
+            onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}) }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {fullscreen
+                ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+                : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+            </svg>
+          </button>
+        )}
         <button ref={prefsButton} onClick={() => setShowPrefs((v) => !v)} className="px-3 py-1 text-[15px]" aria-pressed={showPrefs}>Aa</button>
       </header>
 
@@ -693,12 +703,6 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
               <button key={w} className="chip rounded-lg px-3 py-1" aria-pressed={prefs.width === w} onClick={() => setPrefs({ ...prefs, width: w })}>{WIDTHS[w].label}</button>
             ))}
           </div>
-          {document.fullscreenEnabled && <div className="flex items-center gap-2">
-            <span className="muted w-10">全屏</span>
-            <button className="chip rounded-lg px-3 py-1" aria-pressed={!fullscreen} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen() }}>关</button>
-            <button className="chip rounded-lg px-3 py-1" aria-pressed={fullscreen} onClick={() => { if (!document.fullscreenElement) void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}) }}>开</button>
-            <span className="muted text-xs">隐藏浏览器地址栏和状态栏</span>
-          </div>}
           <div className="flex items-center gap-2">
             <span className="muted w-10">字体</span>
             <button className="chip rounded-lg px-3 py-1" aria-pressed={prefs.font === 'sans'} onClick={() => setPrefs({ ...prefs, font: 'sans' })}>黑体</button>
