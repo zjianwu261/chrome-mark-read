@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import '../vendor/foliate/view.js'
 import { Overlayer } from '../vendor/foliate/overlayer.js'
 import { BOOK_MIME } from './books'
+import { fixedEnd } from './selection'
 
 /** Minimal shape of foliate-js's <foliate-view> that we use. */
 interface FoliateView extends HTMLElement {
@@ -159,7 +160,8 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
       } catch { cb.current.onSelect?.(undefined) }
     }
     const clear = () => { pending.current = undefined; draw() }
-    let selectedAt = 0
+    /** The click that follows the end of a selection gesture must not drop it / turn the page. */
+    let swallowClick = false
     api.current = {
       clearSelection: clear,
       expandToParagraph: () => {
@@ -227,6 +229,8 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
       let from: { x: number; y: number } | undefined
       let anchor: Range | undefined
       let active = false
+      /** Touch started while a selection shows (in this section): the end that stays if the finger slides. */
+      let resume: Range | undefined
       let last: { x: number; y: number } | undefined
       let raf = 0
       const cancel = () => { clearTimeout(timer); from = undefined; active = false }
@@ -246,6 +250,8 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
         const t = e.touches[0]
         const p0 = { x: t.clientX, y: t.clientY }
         from = p0
+        swallowClick = false // a new touch: its own click decides
+        resume = pending.current?.doc === doc ? fixedEnd(pending.current.range, p0.x, p0.y) : undefined
         clearTimeout(timer)
         timer = setTimeout(() => {
           const w = nearWord(p0.x, p0.y)
@@ -261,7 +267,16 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
       win.addEventListener('touchmove', (e) => {
         const t = e.touches[0]
         if (!t || e.touches.length !== 1) return cancel()
+        // A selection is showing: sliding the finger moves its nearer end.
+        if (!active && resume && from && Math.hypot(t.clientX - from.x, t.clientY - from.y) > 8) {
+          clearTimeout(timer)
+          anchor = resume
+          resume = undefined
+          active = true
+          cb.current.onSelect?.(undefined)
+        }
         if (!active) {
+          if (resume) { e.preventDefault(); e.stopPropagation(); return } // not a page swipe while a selection shows
           if (from && Math.hypot(t.clientX - from.x, t.clientY - from.y) > 14) cancel() // a swipe: foliate turns the page
           return
         }
@@ -274,10 +289,13 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
       const end = (e: TouchEvent) => {
         if (raf) { cancelAnimationFrame(raf); extend() }
         const was = active
+        const hadSelection = !!resume
+        resume = undefined
         cancel()
+        if (hadSelection && !was) { e.stopPropagation(); return } // a tap: the click handler drops the selection
         if (!was) return
         e.stopPropagation()
-        selectedAt = Date.now()
+        swallowClick = true
         report()
       }
       win.addEventListener('touchend', end, true)
@@ -291,7 +309,7 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
       if (style.current.touchSelect) installTouchSelect(doc, index)
       doc.addEventListener('click', (ev) => {
         if (ev.defaultPrevented || (ev.target as Element)?.closest?.('a') || doc.getSelection()?.toString()) return
-        if (Date.now() - selectedAt < 700) return // the click that ends a long-press selection
+        if (swallowClick) { swallowClick = false; return } // the click that ends a selection gesture
         // A tap with a selection pending only drops it.
         if (pending.current) { clear(); cb.current.onSelect?.(undefined); return }
         const frame = doc.defaultView?.frameElement?.getBoundingClientRect()
@@ -330,7 +348,8 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
     }
     // Taps on the page margins (outside the book's frame).
     const onHostClick = (e: MouseEvent) => {
-      if (getSelection()?.toString() || Date.now() - selectedAt < 700) return
+      if (getSelection()?.toString()) return
+      if (swallowClick) { swallowClick = false; return }
       if (pending.current) { clear(); cb.current.onSelect?.(undefined); return }
       tapAt(e.clientX, e)
     }

@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-ClAYULnK.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-flkLSjfO.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -755,7 +755,7 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-ClAYULnK.js");
+      const { EPUB: EPUB2 } = await import("./epub-flkLSjfO.js");
       return { EPUB: EPUB2 };
     }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
@@ -779,7 +779,7 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-ClAYULnK.js");
+        const { EPUB: EPUB2 } = await import("./epub-flkLSjfO.js");
         return { EPUB: EPUB2 };
       }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();
@@ -1286,6 +1286,14 @@ searchBook_fn = async function* (matcher, query) {
   }
 };
 customElements.define("foliate-view", View);
+function fixedEnd(range, x, y) {
+  const rects = Array.from(range.getClientRects()).filter((r2) => r2.width > 0.5);
+  const a = rects[0], b = rects[rects.length - 1];
+  const keepStart = !a || !b || Math.hypot(x - b.right, y - (b.top + b.bottom) / 2) <= Math.hypot(x - a.left, y - (a.top + a.bottom) / 2);
+  const r = range.cloneRange();
+  r.collapse(keepStart);
+  return r;
+}
 const BOOK_COLORS = {
   light: { bg: "#ffffff", fg: "#1f2328", link: "#2563eb", line: "#e5e7eb", muted: "#6b7280" },
   sepia: { bg: "#f4ecd8", fg: "#433422", link: "#8a5a1c", line: "#e0d4b8", muted: "#7a6a55" },
@@ -1392,7 +1400,7 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
       pending.current = void 0;
       draw();
     };
-    let selectedAt = 0;
+    let swallowClick = false;
     api.current = {
       clearSelection: clear,
       expandToParagraph: () => {
@@ -1487,6 +1495,7 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
       let from;
       let anchor;
       let active = false;
+      let resume;
       let last;
       let raf = 0;
       const cancel = () => {
@@ -1511,27 +1520,43 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
         draw();
       };
       win.addEventListener("touchstart", (e) => {
+        var _a;
         if (e.touches.length !== 1) return cancel();
         const t2 = e.touches[0];
         const p0 = { x: t2.clientX, y: t2.clientY };
         from = p0;
+        swallowClick = false;
+        resume = ((_a = pending.current) == null ? void 0 : _a.doc) === doc ? fixedEnd(pending.current.range, p0.x, p0.y) : void 0;
         clearTimeout(timer);
         timer = setTimeout(() => {
-          var _a, _b, _c;
+          var _a2, _b, _c;
           const w = nearWord(p0.x, p0.y);
           if (!w) return;
           anchor = w;
           active = true;
           pending.current = { range: w, index, doc };
           draw();
-          (_b = (_a = cb.current).onSelect) == null ? void 0 : _b.call(_a, void 0);
+          (_b = (_a2 = cb.current).onSelect) == null ? void 0 : _b.call(_a2, void 0);
           (_c = navigator.vibrate) == null ? void 0 : _c.call(navigator, 10);
         }, 400);
       }, { capture: true, passive: true });
       win.addEventListener("touchmove", (e) => {
+        var _a, _b;
         const t2 = e.touches[0];
         if (!t2 || e.touches.length !== 1) return cancel();
+        if (!active && resume && from && Math.hypot(t2.clientX - from.x, t2.clientY - from.y) > 8) {
+          clearTimeout(timer);
+          anchor = resume;
+          resume = void 0;
+          active = true;
+          (_b = (_a = cb.current).onSelect) == null ? void 0 : _b.call(_a, void 0);
+        }
         if (!active) {
+          if (resume) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
           if (from && Math.hypot(t2.clientX - from.x, t2.clientY - from.y) > 14) cancel();
           return;
         }
@@ -1546,10 +1571,16 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
           extend();
         }
         const was = active;
+        const hadSelection = !!resume;
+        resume = void 0;
         cancel();
+        if (hadSelection && !was) {
+          e.stopPropagation();
+          return;
+        }
         if (!was) return;
         e.stopPropagation();
-        selectedAt = Date.now();
+        swallowClick = true;
         report();
       };
       win.addEventListener("touchend", end, true);
@@ -1564,7 +1595,10 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
       doc.addEventListener("click", (ev) => {
         var _a, _b, _c, _d, _e, _f, _g;
         if (ev.defaultPrevented || ((_b = (_a = ev.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, "a")) || ((_c = doc.getSelection()) == null ? void 0 : _c.toString())) return;
-        if (Date.now() - selectedAt < 700) return;
+        if (swallowClick) {
+          swallowClick = false;
+          return;
+        }
         if (pending.current) {
           clear();
           (_e = (_d = cb.current).onSelect) == null ? void 0 : _e.call(_d, void 0);
@@ -1628,7 +1662,11 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
     };
     const onHostClick = (e) => {
       var _a, _b, _c;
-      if (((_a = getSelection()) == null ? void 0 : _a.toString()) || Date.now() - selectedAt < 700) return;
+      if ((_a = getSelection()) == null ? void 0 : _a.toString()) return;
+      if (swallowClick) {
+        swallowClick = false;
+        return;
+      }
       if (pending.current) {
         clear();
         (_c = (_b = cb.current).onSelect) == null ? void 0 : _c.call(_b, void 0);

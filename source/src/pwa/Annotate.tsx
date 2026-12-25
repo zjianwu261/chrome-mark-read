@@ -6,6 +6,7 @@
  * a bottom sheet with its note and saved explanations. On touch screens the system selection is off
  * (iOS's 拷贝 / 查询 / 翻译 menu can't be suppressed otherwise): long-press a word, drag to extend.
  */
+import { fixedEnd } from '../shared/selection'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { findTextRange, squash } from '../shared/findText'
 import { caretAtPoint, rangeAtPoint } from '../shared/caret'
@@ -18,6 +19,7 @@ import { editMarks, loadMarks, marksFor, onMarks } from './marks'
 export interface Target { id: string; mark: HighlightMark; exists: boolean; context: string; covering: string[] }
 
 const flat = (s?: string) => (s ?? '').replace(/\s+/g, ' ').trim()
+
 
 /**
  * Our own selection colour: plain boxes over the range's line rectangles (works on every iOS, unlike
@@ -185,6 +187,8 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
       if (e.pointerType === 'mouse') mouseDown = true
       // A touch outside the bar / sheet drops the copied selection (like tapping away from a selection).
       if ((e.target as Element).closest?.('.sel-bar, .sheet')) return
+      // A touch on the text may be a slide that extends it: the touch handlers below decide (a tap still drops it).
+      if (e.pointerType === 'touch' && root.current?.contains(e.target as Node)) return
       if (pending.current) { clearPending(); setBar(undefined) }
     }
     const onUp = (e: PointerEvent) => { if (e.pointerType === 'mouse') { mouseDown = false; clearTimeout(settle); settle = setTimeout(capture, 10) } }
@@ -280,12 +284,16 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     let start: { x: number; y: number } | undefined
     let anchorWord: Range | undefined
     let active = false
+    /** Touch started while a selection shows: the end that stays put if the finger slides. */
+    let resume: Range | undefined
     const cancel = () => { clearTimeout(timer); start = undefined; active = false }
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1 || sheetOpen.current) return cancel()
       const t = e.touches[0]
       const from = { x: t.clientX, y: t.clientY }
       start = from
+      // A selection is showing: sliding the finger moves its nearer end (the other end stays).
+      resume = pending.current ? fixedEnd(pending.current, from.x, from.y) : undefined
       clearTimeout(timer)
       timer = setTimeout(() => {
         const w = wordAt(from.x, from.y)
@@ -300,7 +308,15 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     const onMove = (e: TouchEvent) => {
       const t = e.touches[0]
       if (!t || e.touches.length !== 1) return cancel()
+      if (!active && resume && start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) {
+        clearTimeout(timer)
+        anchorWord = resume
+        resume = undefined
+        active = true
+        setBar(undefined)
+      }
       if (!active) {
+        if (resume) { e.preventDefault(); return } // may become a slide over the selection: don't scroll yet
         // A real move means scrolling; e-ink panels report a shaky finger, so allow some wobble.
         if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 14) cancel()
         return
@@ -325,7 +341,10 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     const onEnd = () => {
       if (frame) { cancelAnimationFrame(frame); extend() } // the last move counts
       const was = active
+      const tapped = !!resume
+      resume = undefined
       cancel()
+      if (tapped && !was) { clearPending(); setBar(undefined); return } // a tap away from the selection drops it
       if (!was || !pending.current) return
       touchSelectedAt.current = Date.now()
       const t = targetFor(el, pending.current, painted.current, marksFor(url))
