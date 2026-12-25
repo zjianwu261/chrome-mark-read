@@ -74,6 +74,12 @@ export async function migratePages() {
   await dedupePages()
 }
 
+/** Soft-delete: marked deleted (synced to the other devices), the local copy is dropped. */
+export async function deletePage(id: string) {
+  await editPages((list) => list.map((p) => p.id === id ? { ...p, deleted: true, pending: false, updatedAt: Date.now() } : p))
+  await deleteArticle(id).catch(() => {})
+}
+
 /** Pages that can be matched by URL (not PDFs, not old url-only stubs). */
 const dedupable = (p: SavedPageEntry) => !p.deleted && !!p.url && !isFileEntry(p) && !p.id.startsWith('sv:')
 

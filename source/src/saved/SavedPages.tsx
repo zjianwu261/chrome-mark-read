@@ -6,7 +6,8 @@ import { HistoryTab } from './HistoryTab'
 import { putHistory, type HistoryRecord } from '../shared/history'
 import type { DriveState } from '../background/drive'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
-import { articleIds, deleteArticle, getArticle, putArticle } from '../shared/idb'
+import { articleIds, getArticle, putArticle } from '../shared/idb'
+import { askAndDelete } from '../shared/deletePage'
 import { ReaderControls } from './ReaderControls'
 import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
 import { ReadingListImport } from './ReadingListImport'
@@ -203,8 +204,6 @@ export function SavedPages() {
     return () => { clearTimeout(timer); chrome.storage.onChanged.removeListener(listener) }
   }, [])
 
-  // Soft-delete: the record is marked deleted (merged to other devices), the local copy is dropped and
-  // the sync trashes the Drive file.
   // 重新抓取 from the list: busy / error per article; the reader on the right reloads when it shows that one.
   const [refetch, setRefetch] = useState<Record<string, string>>({})
   const [reloadNonce, setReloadNonce] = useState(0)
@@ -216,11 +215,7 @@ export function SavedPages() {
   }
 
   const remove = async (p: SavedPageEntry) => {
-    if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return
-    setSel((cur) => (cur?.key === p.id ? undefined : cur))
-    await editPages((list) => list.map((x) => x.id === p.id ? { ...x, deleted: true, pending: false, updatedAt: Date.now() } : x))
-    await deleteArticle(p.id).catch(() => {})
-    void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
+    await askAndDelete(p)
   }
 
   const clearHighlights = async (url: string) => {
@@ -354,6 +349,19 @@ export function SavedPages() {
   // 评分: most stars first, unrated last, ties by date added.
   else if (sort === 'rating') shown.sort((a, b) => ((b.rating ?? 0) - (a.rating ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   else if (sort === 'read') shown.sort((a, b) => ((readAt[b.id] ?? 0) - (readAt[a.id] ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
+  // The page being read was deleted (here, in the reader, on another device): go on to the next one in the list.
+  const seen = useRef({ all: new Set<string>(), shown: [] as string[] })
+  useEffect(() => {
+    if (!pages) return
+    const { all, shown: before } = seen.current
+    if (sel && all.has(sel.key) && !pages.some((p) => p.id === sel.key)) {
+      const i = before.indexOf(sel.key)
+      const next = i < 0 ? undefined : [...before.slice(i + 1), ...before.slice(0, i).reverse()].map((id) => pages.find((p) => p.id === id)).find((p) => p)
+      if (next) openReader(next.url, next.title, next.id)
+      else setSel(undefined)
+    }
+    seen.current = { all: new Set(pages.map((p) => p.id)), shown: shown.map((p) => p.id) }
+  })
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
   // 高亮 tab: the article open on the right only (「全部」 lists every page's marks).
   // Opened on its own: the newest page of the default list. It stays that one when it is moved to a folder meanwhile.

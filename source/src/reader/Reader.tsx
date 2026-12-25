@@ -18,6 +18,7 @@ import { listPages } from '../shared/pages'
 import { setArchived, setRating } from '../shared/folders'
 import { Stars } from '../shared/Stars'
 import { SAVED_PAGES_KEY } from '../shared/messages'
+import { askAndDelete } from '../shared/deletePage'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { ReadingProgress } from '../shared/ReadingProgress'
 import { ArticleTocList, useArticleToc } from '../shared/ArticleToc'
@@ -270,6 +271,12 @@ export function Reader() {
     chrome.storage.onChanged.addListener(listener)
     return () => chrome.storage.onChanged.removeListener(listener)
   }, [archiveId])
+
+  const remove = async (title: string) => {
+    if (!await askAndDelete({ id: archiveId, title }) || EMBED) return // embedded: the list moves on to the next one
+    if (TAB_MODE) setView({ kind: 'error', message: '已删除，可以关闭这个页面了。' })
+    else backToLive()
+  }
 
   // ---- Reading position: remember how far this article was read, come back to it next time ----
   const readKey = view.kind === 'ready' ? posKey(savedId || PARAM_SAVED || undefined, view.url) : ''
@@ -665,6 +672,10 @@ export function Reader() {
                 {archiveId && !view.remote && /^https?:/i.test(view.url) && (
                   <button className="chip rounded-md px-2 py-0.5" onClick={() => void refetch()} disabled={refetching === '正在重新抓取…'}
                     title="重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）">↻ 重新抓取</button>
+                )}
+                {archiveId && archived !== undefined && (
+                  <button className="chip rounded-md px-2 py-0.5 hover:!text-red-600" title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
+                    onClick={() => void remove(view.title)}>🗑 删除</button>
                 )}
                 {refetching && <span className={refetching.startsWith('重新抓取失败') ? 'text-red-600' : ''}>{refetching}</span>}
                 {showBack && <button className="chip rounded-md px-2 py-0.5" onClick={backToLive}>返回当前网页</button>}

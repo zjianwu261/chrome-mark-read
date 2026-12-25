@@ -1,11 +1,11 @@
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
-import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, s as squash } from "./mountToolbar-CEyb1h3I.js";
+import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, s as squash } from "./mountToolbar-BvmldLv9.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
-import { g as getArticle, a as putArticle, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain } from "./idb-CjnYodBu.js";
-import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CZxPI3c5.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, d as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, c as setArchived, a as Stars, s as setRating, R as ResizeHandle, N as NOTES_WIDTH, b as savePrefs } from "./ResizeHandle-DwR3efQk.js";
-import { l as listPages } from "./pages-CJ8wWn46.js";
-import "./InlineExplanation-CMZO5gNu.js";
+import { g as getArticle, a as putArticle, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain } from "./idb-BmIo51Az.js";
+import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DkWm5UeE.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, d as setArchived, a as Stars, s as setRating, R as ResizeHandle, N as NOTES_WIDTH, c as savePrefs, b as askAndDelete } from "./ResizeHandle-Cs3s3RQ2.js";
+import { l as listPages } from "./pages-DDW6od03.js";
+import "./InlineExplanation-CqkusXNG.js";
 import "./storage-DVMC2nf4.js";
 const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
 function sanitize(html) {
@@ -558,6 +558,11 @@ function Reader() {
     chrome.storage.onChanged.addListener(listener);
     return () => chrome.storage.onChanged.removeListener(listener);
   }, [archiveId]);
+  const remove = async (title) => {
+    if (!await askAndDelete({ id: archiveId, title }) || EMBED) return;
+    if (TAB_MODE) setView({ kind: "error", message: "已删除，可以关闭这个页面了。" });
+    else backToLive();
+  };
   const readKey = view.kind === "ready" ? posKey(savedId || PARAM_SAVED || void 0, view.url) : "";
   const [resumed, setResumed] = reactExports.useState();
   reactExports.useEffect(() => {
@@ -1032,6 +1037,15 @@ function Reader() {
                     disabled: refetching === "正在重新抓取…",
                     title: "重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）",
                     children: "↻ 重新抓取"
+                  }
+                ),
+                archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    className: "chip rounded-md px-2 py-0.5 hover:!text-red-600",
+                    title: "从稍后阅读里删除（Google Drive 上的文件移到回收站）",
+                    onClick: () => void remove(view.title),
+                    children: "🗑 删除"
                   }
                 ),
                 refetching && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: refetching.startsWith("重新抓取失败") ? "text-red-600" : "", children: refetching }),

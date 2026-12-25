@@ -1,12 +1,12 @@
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
 import { O as Overlayer } from "./view-BDW4FABV.js";
-import { B as BOOK_MIME, l as listPages } from "./pages-CJ8wWn46.js";
-import { m as mountToolbar } from "./mountToolbar-CEyb1h3I.js";
-import { g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX } from "./idb-CjnYodBu.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as SIZE, T as THEMES, a as Stars, s as setRating, W as WIDTHS, R as ResizeHandle, b as savePrefs, c as setArchived } from "./ResizeHandle-DwR3efQk.js";
+import { B as BOOK_MIME, l as listPages } from "./pages-DDW6od03.js";
+import { m as mountToolbar } from "./mountToolbar-BvmldLv9.js";
+import { g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX } from "./idb-BmIo51Az.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as SIZE, T as THEMES, a as Stars, s as setRating, b as askAndDelete, W as WIDTHS, R as ResizeHandle, c as savePrefs, d as setArchived } from "./ResizeHandle-Cs3s3RQ2.js";
 import "./preload-helper-DChMlIcJ.js";
-import "./InlineExplanation-CMZO5gNu.js";
-import "./Markdown-CZxPI3c5.js";
+import "./InlineExplanation-CqkusXNG.js";
+import "./Markdown-DkWm5UeE.js";
 import "./storage-DVMC2nf4.js";
 function fixedEnd(range, x, y) {
   const rects = Array.from(range.getClientRects()).filter((r2) => r2.width > 0.5);
@@ -819,6 +819,17 @@ function BookPage() {
       ] }),
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx(Stars, { value: rec.rating, size: 14, onChange: (v) => void setRating(id, v) }),
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: archive, children: rec.archived ? "取消归档" : "🗄 归档" }),
+      rec && /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          className: btn + " hover:text-red-600",
+          title: "从稍后阅读里删除（Google Drive 上的文件移到回收站）",
+          onClick: () => void askAndDelete(rec).then((ok) => {
+            if (ok && !embed) setError("已删除，可以关闭这个页面了。");
+          }),
+          children: "🗑 删除"
+        }
+      ),
       /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setShowToc(!showToc), "aria-pressed": showToc, title: showToc ? "收起目录" : "显示目录", children: "☰ 目录" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex min-h-0 flex-1", children: [

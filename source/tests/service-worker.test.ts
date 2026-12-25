@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fakeChrome } from './fakes'
+import { getArticle } from './fakeIdb'
 
 /** Loads the real service worker with everything it doesn't need here stubbed out; returns a way to message it. */
 async function worker() {
@@ -27,5 +28,10 @@ test('service worker answers its messages', async () => {
   assert.equal(saved.ok, true)
   assert.equal(saved.status, 'offline')
   assert.equal((c.storage.local.data.savedPages as unknown[]).length, 1)
+  const id = (c.storage.local.data.savedPages as { id: string }[])[0].id
+  assert.ok(await getArticle(id))
   assert.equal((await send({ type: 'RL_IMPORT', items: [{ url: 'https://ex.com/1', title: '' }] }) as { skipped: number }).skipped, 1)
+  assert.deepEqual(await send({ type: 'PAGE_DELETE', id }), { ok: true })
+  assert.equal((c.storage.local.data.savedPages as { deleted?: boolean }[])[0].deleted, true)
+  assert.equal(await getArticle(id), undefined)
 })

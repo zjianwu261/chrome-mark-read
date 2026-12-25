@@ -2,10 +2,10 @@ const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-13HhknFK.
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
 /* empty css               */
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
-import { n as normalizeUrl, i as isDocEntry, a as BOOK_ACCEPT, b as fileBadge, c as isFileEntry, m as migratePages, l as listPages, d as bookFormat, B as BOOK_MIME, e as editPages } from "./pages-CJ8wWn46.js";
-import { M as MARKDOWN_CSS, s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, a as Markdown, p as putHistory } from "./Markdown-CZxPI3c5.js";
-import { b as articleIds, e as editHighlights, a as putArticle, g as getArticle, c as deleteArticle, L as LOCAL_HL_PREFIX } from "./idb-CjnYodBu.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, b as savePrefs, s as setRating, c as setArchived, m as moveToFolder, F as FOLDER_MAX, e as deleteFolder, r as renameFolder, f as createFolder, R as ResizeHandle, d as READ_DONE, a as Stars, g as getFolders, h as READ_POS_PREFIX } from "./ResizeHandle-DwR3efQk.js";
+import { n as normalizeUrl, i as isDocEntry, a as BOOK_ACCEPT, b as fileBadge, c as isFileEntry, m as migratePages, l as listPages, d as bookFormat, B as BOOK_MIME, e as editPages } from "./pages-DDW6od03.js";
+import { M as MARKDOWN_CSS, s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, a as Markdown, p as putHistory } from "./Markdown-DkWm5UeE.js";
+import { b as articleIds, e as editHighlights, a as putArticle, g as getArticle, L as LOCAL_HL_PREFIX } from "./idb-BmIo51Az.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, c as savePrefs, s as setRating, d as setArchived, m as moveToFolder, F as FOLDER_MAX, f as deleteFolder, r as renameFolder, g as createFolder, R as ResizeHandle, e as READ_DONE, a as Stars, h as getFolders, i as READ_POS_PREFIX, b as askAndDelete } from "./ResizeHandle-Cs3s3RQ2.js";
 const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
 const dayOf = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
 const timeOf = (iso) => new Date(iso).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
@@ -692,13 +692,7 @@ function SavedPages() {
     if (res?.ok) setReloadNonce((n) => n + 1);
   };
   const remove = async (p) => {
-    if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return;
-    setSel((cur) => cur?.key === p.id ? void 0 : cur);
-    await editPages((list) => list.map((x) => x.id === p.id ? { ...x, deleted: true, pending: false, updatedAt: Date.now() } : x));
-    await deleteArticle(p.id).catch(() => {
-    });
-    void chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
-    });
+    await askAndDelete(p);
   };
   const clearHighlights = async (url) => {
     if (confirm("删除这个网页上的全部高亮？其他设备上也会一起删除。")) await editHighlights(url, (saved) => {
@@ -836,6 +830,18 @@ function SavedPages() {
   if (sort === "title") shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, "zh"));
   else if (sort === "rating") shown.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
   else if (sort === "read") shown.sort((a, b) => (readAt[b.id] ?? 0) - (readAt[a.id] ?? 0) || (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
+  const seen = reactExports.useRef({ all: /* @__PURE__ */ new Set(), shown: [] });
+  reactExports.useEffect(() => {
+    if (!pages) return;
+    const { all, shown: before } = seen.current;
+    if (sel && all.has(sel.key) && !pages.some((p) => p.id === sel.key)) {
+      const i = before.indexOf(sel.key);
+      const next = i < 0 ? void 0 : [...before.slice(i + 1), ...before.slice(0, i).reverse()].map((id) => pages.find((p) => p.id === id)).find((p) => p);
+      if (next) openReader(next.url, next.title, next.id);
+      else setSel(void 0);
+    }
+    seen.current = { all: new Set(pages.map((p) => p.id)), shown: shown.map((p) => p.id) };
+  });
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0);
   const first = live.find((p) => p.id === firstId.current) ?? live.find((p) => !p.folder) ?? live[0];
   firstId.current = first?.id;

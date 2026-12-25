@@ -14,7 +14,7 @@ import { AIError } from '../ai/types'
 import { reconcileHighlights, startHighlightSync, LOCAL_HL_PREFIX, TOMBSTONES_KEY } from '../shared/sync'
 import { addHistory, HISTORY_REV_KEY, type HistoryInput } from '../shared/history'
 import { clearInterruptedSync, connect, disconnect, downloadPage, getDriveState, pollInbox, scheduleSync, syncNow } from './drive'
-import { PAGES_REV_KEY, migratePages } from '../shared/pages'
+import { PAGES_REV_KEY, deletePage, migratePages } from '../shared/pages'
 import { openSavedPages } from '../shared/openSaved'
 
 
@@ -130,6 +130,7 @@ interface Requests {
   HISTORY_ADD: { input: HistoryInput; force?: boolean }
   PAGE_DOWNLOAD: { id: string }
   PAGE_REFETCH: { id: string }
+  PAGE_DELETE: { id: string }
   DRIVE_CONNECT: object
   DRIVE_DISCONNECT: object
   DRIVE_SYNC_NOW: object
@@ -152,6 +153,7 @@ const handlers: { [K in keyof Requests]: Handler<Requests[K]> } = {
   },
   PAGE_DOWNLOAD: (m) => downloadPage(m.id),
   PAGE_REFETCH: (m) => refetchPage(m.id),
+  PAGE_DELETE: async (m) => { await deletePage(m.id); void syncNow(); return { ok: true } },
   DRIVE_CONNECT: () => connect(),
   DRIVE_DISCONNECT: () => disconnect(),
   DRIVE_SYNC_NOW: () => syncNow(),

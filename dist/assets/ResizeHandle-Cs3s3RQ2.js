@@ -1,4 +1,4 @@
-import { n as normalizeUrl, e as editPages } from "./pages-CJ8wWn46.js";
+import { n as normalizeUrl, e as editPages } from "./pages-DDW6od03.js";
 import { j as jsxRuntimeExports } from "./client-C0CDresp.js";
 const READ_POS_PREFIX = "readPos:";
 const posKey = (savedId, url) => savedId ? `${READ_POS_PREFIX}saved:${savedId}` : url ? `${READ_POS_PREFIX}url:${normalizeUrl(url)}` : "";
@@ -31,6 +31,12 @@ function onPrefsChanged(cb) {
   };
   chrome.storage.onChanged.addListener(listener);
   return () => chrome.storage.onChanged.removeListener(listener);
+}
+async function askAndDelete(p) {
+  if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return false;
+  const res = await chrome.runtime.sendMessage({ type: "PAGE_DELETE", id: p.id }).catch((e) => ({ ok: false, error: String(e) }));
+  if (!res?.ok) alert(`没能删除：${res?.error ?? "后台没有响应"}`);
+  return !!res?.ok;
 }
 const FOLDERS_KEY = "pageFolders";
 const FOLDER_MAX = 40;
@@ -177,13 +183,14 @@ export {
   THEMES as T,
   WIDTHS as W,
   Stars as a,
-  savePrefs as b,
-  setArchived as c,
-  READ_DONE as d,
-  deleteFolder as e,
-  createFolder as f,
-  getFolders as g,
-  READ_POS_PREFIX as h,
+  askAndDelete as b,
+  savePrefs as c,
+  setArchived as d,
+  READ_DONE as e,
+  deleteFolder as f,
+  createFolder as g,
+  getFolders as h,
+  READ_POS_PREFIX as i,
   loadPrefs as l,
   moveToFolder as m,
   onPrefsChanged as o,

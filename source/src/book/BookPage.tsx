@@ -8,6 +8,7 @@ import type { SavedPageEntry } from '../shared/messages'
 import { listPages } from '../shared/pages'
 import { posKey, type ReadPos } from '../shared/readPos'
 import { DEFAULT_PREFS, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme } from '../shared/readerPrefs'
+import { askAndDelete } from '../shared/deletePage'
 import { setArchived, setRating } from '../shared/folders'
 import { Stars } from '../shared/Stars'
 import { ResizeHandle } from '../shared/ResizeHandle'
@@ -193,6 +194,8 @@ export function BookPage() {
         )}
         {rec && <Stars value={rec.rating} size={14} onChange={(v) => void setRating(id, v)} />}
         {rec && <button className={btn} onClick={archive}>{rec.archived ? '取消归档' : '🗄 归档'}</button>}
+        {rec && <button className={btn + ' hover:text-red-600'} title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
+          onClick={() => void askAndDelete(rec).then((ok) => { if (ok && !embed) setError('已删除，可以关闭这个页面了。') })}>🗑 删除</button>}
         <button className={btn} onClick={() => setShowToc(!showToc)} aria-pressed={showToc} title={showToc ? '收起目录' : '显示目录'}>☰ 目录</button>
       </header>
       <div className="flex min-h-0 flex-1">

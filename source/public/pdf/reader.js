@@ -121,6 +121,22 @@ function archiveButton(id) {
   void show()
 }
 
+/** 删除 button, as on the article and e-book pages (src/shared/deletePage.ts). */
+function deleteButton(id) {
+  const btn = document.querySelector('#delete')
+  btn.hidden = false
+  btn.onclick = async () => {
+    const title = document.querySelector('#title').textContent || 'PDF'
+    if (!confirm(`删除「${title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return
+    const res = await chrome.runtime.sendMessage({ type: 'PAGE_DELETE', id }).catch((e) => ({ ok: false, error: String(e) }))
+    if (!res?.ok) { alert(`没能删除：${res?.error ?? '后台没有响应'}`); return }
+    // In the 稍后阅读 page the list moves on to the next one.
+    btn.hidden = true
+    document.querySelector('#archive').hidden = true
+    if (window.parent === window) status.textContent = '已删除，可以关闭这个页面了。'
+  }
+}
+
 async function openPdf() {
   const savedId = new URLSearchParams(location.hash.slice(1)).get('saved')
   let source
@@ -128,6 +144,7 @@ async function openPdf() {
   let docSource
   if (savedId) {
     archiveButton(savedId)
+    deleteButton(savedId)
     status.textContent = '正在打开 PDF…'
     const rec = await loadSaved(savedId)
     document.title = document.querySelector('#title').textContent = rec.title || 'PDF'
