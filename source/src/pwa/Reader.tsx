@@ -4,6 +4,7 @@ import { isFileEntry } from '../shared/books'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import type { SavedPageEntry } from '../shared/messages'
 import { SIZE, THEMES, WIDTHS, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
+import { isDone } from '../shared/readPos'
 import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
 import { StarButton, isStarred } from '../shared/Star'
 import { setTouchLog as setTouchLogOn, touchLogOn } from '../shared/touchLog'
@@ -27,9 +28,9 @@ const BookPane = lazy(() => import('./BookPane').then((m) => ({ default: m.BookP
 const contentVersion = (p: SavedPageEntry) => p.contentAt ?? p.updatedAt
 
 interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; eink: boolean; setEink: (on: boolean) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void; listReady: boolean
-  onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void; onStar?: (on: boolean) => void }
+  onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void; onStar?: (on: boolean) => void; onDone?: (done: boolean) => void }
 
-export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, onSettings, listReady, onArchive, onDelete, onRefetch, onStar }: ReaderProps) {
+export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, onSettings, listReady, onArchive, onDelete, onRefetch, onStar, onDone }: ReaderProps) {
   const [article, setArticle] = useState<CachedArticle>()
   const [error, setError] = useState<string>()
   const [showPrefs, setShowPrefs] = useState(false)
@@ -235,6 +236,12 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
               {/^https?:/i.test(article.url) && <> · <a href={article.url} target="_blank" rel="noreferrer noopener">原网页</a></>}
             </p>
             <div ref={content} dangerouslySetInnerHTML={{ __html: html }} />
+            {/* Reading to the end marks it by itself; this shows it, and changes it either way. */}
+            {onDone && page && (
+              <div className="mb-6 mt-10 border-t pt-6 text-center" style={{ borderColor: 'var(--line)' }}>
+                <button className="chip rounded-lg px-4 py-2 text-sm" onClick={() => onDone(!isDone(page, getPos(id)))}>{isDone(page, getPos(id)) ? '✓ 已读完 · 放回 Inbox' : '标为读完'}</button>
+              </div>
+            )}
           </article>
         )}
       </main>

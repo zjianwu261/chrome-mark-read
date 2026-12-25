@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { fileBadge, isDocEntry } from '../shared/books'
 import type { SavedPageEntry } from '../shared/messages'
+import { isDone } from '../shared/readPos'
 import { StarIcon, isStarred } from '../shared/Star'
 import { allTagsOf, countTags, tagsOf } from '../shared/tags'
 import { FullscreenButton } from './FullscreenButton'
 import { signIn } from './google'
-import { getPos, getReadAt, loadSort, READ_DONE, saveSort, SORTS, type SortKey } from './prefs'
+import { getPos, getReadAt, loadSort, saveSort, SORTS, type SortKey } from './prefs'
 import { SwipeRow } from './Swipe'
 import { APP_VERSION, forceUpdate } from './version'
 
-type View = 'inbox' | 'star' | 'archive'
+type View = 'inbox' | 'done' | 'star' | 'archive'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
 
@@ -21,14 +22,16 @@ interface ListProps {
 
 export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
   const [q, setQ] = useState('')
-  // Inbox / ★ / 归档 and the tag are kept while the app is open (also when coming back from an article).
-  const [view, setViewState] = useState<View>(() => { const v = sessionStorage.getItem('mr-view'); return v === 'star' || v === 'archive' ? v : 'inbox' })
+  // Inbox / 读完 / ★ / 归档 and the tag are kept while the app is open (also when coming back from an article).
+  const [view, setViewState] = useState<View>(() => { const v = sessionStorage.getItem('mr-view'); return v === 'done' || v === 'star' || v === 'archive' ? v : 'inbox' })
   const setView = (v: View) => { setViewState(v); sessionStorage.setItem('mr-view', v) }
   const [tagPick, setTagPick] = useState(() => sessionStorage.getItem('mr-tag') || undefined)
   const setTag = (t: string | undefined) => { setTagPick(t); setTagsOpen(false); if (t) sessionStorage.setItem('mr-tag', t); else sessionStorage.removeItem('mr-tag') }
   const [tagsOpen, setTagsOpen] = useState(false)
   const live = pages.filter((p) => !p.archived)
-  const inView = pages.filter((p) => view === 'star' ? isStarred(p) : view === 'archive' ? !!p.archived : !p.archived)
+  const finished = (p: SavedPageEntry) => isDone(p, getPos(p.id))
+  const inboxPages = live.filter((p) => !finished(p))
+  const inView = view === 'star' ? pages.filter(isStarred) : view === 'archive' ? pages.filter((p) => p.archived) : view === 'done' ? live.filter(finished) : inboxPages
   const tags = countTags(inView)
   const tag = tagPick && pages.some((p) => allTagsOf(p).includes(tagPick)) ? tagPick : undefined
   const [sort, setSort] = useState<SortKey>(loadSort)
@@ -39,7 +42,7 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
   if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
   // 最近阅读: opened ones first (newest first), never-opened ones after them by date added.
   else if (sort === 'read') shown.sort((a, b) => (getReadAt(b.id) - getReadAt(a.id)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
-  const look = (on: boolean) => `shrink-0 rounded-full border px-3 py-1 text-[13px] ${on ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]' : 'border-gray-200 text-gray-600'}`
+  const look = (on: boolean) => `shrink-0 rounded-full border px-2.5 py-1 text-[13px] ${on ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]' : 'border-gray-200 text-gray-600'}`
   const chip = (v: View, label: string, n: number) => <button onClick={() => { setView(v); setQ('') }} aria-pressed={view === v} className={look(view === v)}>{label} {n}</button>
 
   return (
@@ -61,8 +64,9 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
             {(Object.keys(SORTS) as SortKey[]).map((k) => <option key={k} value={k}>{SORTS[k]}</option>)}
           </select>
         </div>
-        <div className="flex gap-2 pb-1">
-          {chip('inbox', 'Inbox', live.length)}
+        <div className="flex gap-1.5 pb-1">
+          {chip('inbox', 'Inbox', inboxPages.length)}
+          {chip('done', '读完', live.length - inboxPages.length)}
           {chip('star', '★', pages.filter((p) => isStarred(p)).length)}
           {chip('archive', '归档', pages.length - live.length)}
           {tag ? <button onClick={() => setTag(undefined)} className={`${look(true)} min-w-0 !shrink truncate`} aria-label={`取消标签 ${tag}`}>#{tag} ✕</button>
@@ -71,7 +75,7 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
         {tagsOpen && !tag && (
           <div className="mt-1 flex max-h-[40vh] flex-wrap gap-2 overflow-y-auto pb-1" data-tag-panel>
             {tags.map(([t, n]) => <button key={t} onClick={() => setTag(t)} className={look(false)}>#{t} <span className="text-gray-400">{n}</span></button>)}
-            {!tags.length && <p className="text-xs text-gray-400">这里的文章还没有标签。标签由电脑上的插件打：保存新文章时自动打，或在电脑的「标签 ▾」里一次打完。</p>}
+            {!tags.length && <p className="text-xs text-gray-400">这里的文章还没有标签。标签由电脑上的插件打：保存新文章时自动打，或在电脑的「标签」里一次打完。</p>}
           </div>
         )}
       </header>
@@ -85,7 +89,7 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
       <ul>
         {shown.map((p) => {
           const pos = getPos(p.id)
-          const done = pos != null && pos >= READ_DONE
+          const done = finished(p)
           return (
             <li key={p.id}>
               <SwipeRow right={{ label: p.archived ? '放回列表' : '归档', color: '#16a34a', run: () => onArchive(p) }}

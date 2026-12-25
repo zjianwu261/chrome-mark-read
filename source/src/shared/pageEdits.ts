@@ -8,6 +8,16 @@ export async function setArchived(ids: string[], archived: boolean) {
     ? { ...p, archived: archived || undefined, updatedAt: Date.now() } : p))
 }
 
+/** 读完 / back to unread, by hand. */
+export async function setDone(ids: string[], done: boolean) {
+  const set = new Set(ids)
+  await editPages((list) => list.map((p) => set.has(p.id) && p.done !== done ? { ...p, done, updatedAt: Date.now() } : p))
+}
+/** Into Inbox from wherever it is. */
+export async function toInbox(id: string) {
+  await editPages((list) => list.map((p) => p.id === id && (p.archived || p.done !== false) ? { ...p, archived: undefined, done: false, updatedAt: Date.now() } : p))
+}
+
 /** Star on / off (see Star.tsx). Synced like archiving: the record gets a fresh updatedAt. */
 export async function setStarred(id: string, on: boolean) {
   await editPages((list) => list.map((p) => p.id === id && isStarred(p) !== on

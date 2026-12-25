@@ -56,7 +56,7 @@ export function App() {
     setToast({ text, undo })
     toastTimer.current = setTimeout(() => setToast(undefined), undo ? 5000 : 3000)
   }
-  const writePage = async (id: string, patch: { archived?: boolean; deleted?: boolean; rating?: number }, optimistic: (ps: SavedPageEntry[]) => SavedPageEntry[]) => {
+  const writePage = async (id: string, patch: { archived?: boolean; deleted?: boolean; rating?: number; done?: boolean }, optimistic: (ps: SavedPageEntry[]) => SavedPageEntry[]) => {
     let before: SavedPageEntry[] | undefined
     setPages((ps) => { before = ps; return ps && optimistic(ps) })
     try {
@@ -153,6 +153,7 @@ export function App() {
         onCached={onCached} onSettings={() => setShowSettings(true)} listReady={!!pages && !syncing}
         onArchive={page && (() => { const unarchive = !!page.archived; void changePage(page, unarchive ? 'unarchive' : 'archive'); if (!unarchive) closeArticle() })}
         onDelete={page && (() => { void changePage(page, 'delete'); closeArticle() })}
+        onDone={page && ((done) => void writePage(page.id, { done }, (ps) => ps.map((x) => x.id === page.id ? { ...x, done } : x)))}
         onStar={page && ((on) => starPage(page, on))}
         onRefetch={page && page.kind !== 'pdf' && /^https?:/i.test(page.url) ? () => void requestRefetch(page) : undefined} />
       {settings}

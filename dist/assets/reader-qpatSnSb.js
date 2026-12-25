@@ -1,8 +1,8 @@
 import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-DmL6rQjH.js";
-import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls, s as squash } from "./ReadingControls-CZKG5TrC.js";
+import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls, s as squash } from "./ReadingControls-CPi26egL.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, d as READ_DONE, W as WIDTHS, b as setArchived, S as StarButton, s as setStarred, R as ResizeHandle, N as NOTES_WIDTH, c as savePrefs, i as isStarred, a as askAndDelete } from "./ResizeHandle-DUmW2q0-.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, W as WIDTHS, a as setDone, c as setArchived, S as StarButton, s as setStarred, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete } from "./ResizeHandle-DWvMKBhE.js";
 import { l as listPages } from "./pages-BaO_STGz.js";
 import "./InlineExplanation-BbDKm0Bt.js";
 import "./history-DMMPXfsy.js";
@@ -533,6 +533,7 @@ function Reader() {
   const archiveId = savedId || PARAM_SAVED || "";
   const [archived, setArchivedState] = reactExports.useState();
   const [starred, setStarredState] = reactExports.useState(false);
+  const [done, setDoneState] = reactExports.useState(false);
   const [refetching, setRefetching] = reactExports.useState();
   const refetch = async () => {
     if (!archiveId || refetching === "正在重新抓取…") return;
@@ -547,6 +548,7 @@ function Reader() {
       const rec = l.find((p) => p.id === archiveId);
       setArchivedState(!!rec?.archived);
       setStarredState(!!rec && isStarred(rec));
+      setDoneState(!!rec && isDone(rec));
     });
     look();
     const listener = (c, area) => {
@@ -906,6 +908,18 @@ function Reader() {
               (savedId || TAB_MODE) && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "muted mb-3 flex flex-wrap items-center gap-2 text-[.78em]", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded px-1.5 py-0.5", style: { background: "var(--panel)" }, children: view.remote ? "已从原网页提取 · 已缓存" : `已保存${view.savedAt ? ` · ${formatDay(view.savedAt)}` : ""}` }),
                 /^https?:/i.test(view.url) && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-0.5", onClick: () => void chrome.tabs.create({ url: view.url }), children: "打开原网页" }),
+                archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    className: "chip rounded-md px-2 py-0.5",
+                    onClick: () => {
+                      setDoneState(!done);
+                      void setDone([archiveId], !done);
+                    },
+                    title: done ? "放回 Inbox" : "标为读完，离开 Inbox（读到末尾会自动标）",
+                    children: done ? "✓ 已读完" : "读完"
+                  }
+                ),
                 archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
                   "button",
                   {

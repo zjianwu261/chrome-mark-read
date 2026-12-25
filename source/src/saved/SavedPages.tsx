@@ -6,7 +6,7 @@ import type { DriveState } from '../background/drive'
 import { articleIds, getArticle, putArticle } from '../shared/idb'
 import { askAndDelete } from '../shared/deletePage'
 import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
-import { READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
+import { READ_POS_PREFIX, isDone, type ReadPos } from '../shared/readPos'
 import { Nav, type View } from './Nav'
 import { tagPages } from '../shared/autoTag'
 import { DOCS_TAG, allTagsOf, countTags, setTags, tagsOf } from '../shared/tags'
@@ -19,7 +19,7 @@ import { ResizeHandle } from '../shared/ResizeHandle'
 const LAYOUT_KEY = 'savedLayout'
 const LEFT = { min: 260, max: 640, def: 360 }
 interface Layout { left: number; leftHidden: boolean; sort?: SortKey }
-/** Inbox / ★ / 归档 and the tag chosen in this tab (a reload keeps them; a newly opened page starts at Inbox). */
+/** Inbox / 读完 / ★ / 归档 and the tag chosen in this tab (a reload keeps them; a newly opened page starts at Inbox). */
 const VIEW_KEY = 'mr-view'
 const TAG_KEY = 'mr-tag'
 
@@ -61,7 +61,7 @@ export function SavedPages() {
   const setNotice = (text: string, undo?: () => void) => setNoticeState(text ? { text, undo } : undefined)
   /** Progress of 「AI 打标签」. */
   const [tagging, setTagging] = useState('')
-  const [view, setViewState] = useState<View>(() => { const v = sessionStorage.getItem(VIEW_KEY); return v === 'star' || v === 'archive' ? v : 'inbox' })
+  const [view, setViewState] = useState<View>(() => { const v = sessionStorage.getItem(VIEW_KEY); return v === 'done' || v === 'star' || v === 'archive' ? v : 'inbox' })
   const [tagPick, setTagPick] = useState(() => sessionStorage.getItem(TAG_KEY) || undefined)
   const setView = (v: View) => { setViewState(v); sessionStorage.setItem(VIEW_KEY, v); setSearch('') }
   const setTag = (t: string | undefined) => { setTagPick(t); if (t) sessionStorage.setItem(TAG_KEY, t); else sessionStorage.removeItem(TAG_KEY) }
@@ -248,7 +248,9 @@ export function SavedPages() {
   const q = search.trim().toLowerCase()
   const all = pages ?? []
   const live = all.filter((p) => !p.archived)
-  const inView = all.filter((p) => view === 'star' ? isStarred(p) : view === 'archive' ? !!p.archived : !p.archived)
+  const finished = (p: SavedPageEntry) => isDone(p, progress[p.id])
+  const inboxPages = live.filter((p) => !finished(p))
+  const inView = view === 'star' ? all.filter(isStarred) : view === 'archive' ? all.filter((p) => p.archived) : view === 'done' ? live.filter(finished) : inboxPages
   const tags = countTags(inView)
   const knownTags = countTags(all).filter(([t]) => t !== DOCS_TAG)
   // The chosen tag may be gone by now (renamed, removed, none left here).
@@ -291,7 +293,7 @@ export function SavedPages() {
 
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
   // Opened on its own: the newest page in Inbox.
-  const first = live.find((p) => p.id === firstId.current) ?? live[0]
+  const first = live.find((p) => p.id === firstId.current) ?? inboxPages[0] ?? live[0]
   firstId.current = first?.id
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
   const pendingCount = (pages ?? []).filter((p) => p.pending).length
@@ -318,18 +320,13 @@ export function SavedPages() {
                 onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setSearching(false) } }}
                 className="mr-1 h-7 min-w-0 flex-1 rounded-md border border-[#2563EB] bg-white px-2 text-[13px] text-gray-800 outline-none" />
             ) : <>
-              <Nav view={view} counts={{ inbox: live.length, star: all.filter((p) => isStarred(p)).length, archive: all.length - live.length }}
-                tags={tags} tag={tag} onView={setView} onTag={setTag} untagged={untagged.length} onAutoTag={() => void autoTag()} tagging={tagging} />
+              <Nav view={view} counts={{ inbox: inboxPages.length, done: live.length - inboxPages.length, star: all.filter((p) => isStarred(p)).length, archive: all.length - live.length }}
+                tags={tags} tag={tag} onView={setView} onTag={setTag} untagged={untagged.length} onAutoTag={() => void autoTag()} tagging={tagging}
+                sorts={Object.entries(SORTS)} sort={sort} onSort={(k) => saveLayout({ sort: k as SortKey })} />
               <button onClick={() => setSearching(true)} title="搜索" aria-label="搜索" className={iconBtn}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
               </button>
             </>}
-            <label title={`排序：${SORTS[sort]}`} className={`${iconBtn} relative`}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3" /></svg>
-              <select value={sort} onChange={(e) => saveLayout({ sort: e.target.value as SortKey })} aria-label="排序" className="absolute inset-0 cursor-pointer opacity-0">
-                {(Object.keys(SORTS) as SortKey[]).map((k) => <option key={k} value={k}>{SORTS[k]}</option>)}
-              </select>
-            </label>
             {/* The dot is the Drive sync state. */}
             <button onClick={() => setSettingsOpen(true)} aria-label="设置" className={`${iconBtn} relative`} data-drive-status
               title={['设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）', '', `Google Drive：${drive.status}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ''}`, drive.lastError ?? '', `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join('\n')}>
@@ -338,6 +335,12 @@ export function SavedPages() {
             <button onClick={() => saveLayout({ leftHidden: true })} title="隐藏左栏" aria-label="隐藏左栏" className={iconBtn}>«</button>
           </div>
 
+          {tag && (
+            <div className="mt-1 flex items-center gap-1 text-[11.5px] text-[#2563EB]" data-tag-filter>
+              <span className="min-w-0 truncate">只看 <b className="font-semibold">#{tag}</b> · {shown.length} 篇</span>
+              <button aria-label="取消标签筛选" title="取消标签筛选" className="flex-none rounded px-1 hover:bg-gray-200/70" onClick={() => setTag(undefined)}>✕</button>
+            </div>
+          )}
           {drive.connected && drive.lastError && <p className="mt-1 text-[11px] text-red-600">{drive.status}：{drive.lastError}</p>}
           {!drive.connected && (
             <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-800" data-drive-banner>
@@ -372,7 +375,7 @@ export function SavedPages() {
             <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>
           ) : shown.length === 0 ? (
             <div className="py-16 text-center text-[13px] leading-relaxed text-gray-400">
-{q ? '没有匹配的结果' : tag ? `这里没有带「${tag}」标签的文章。` : view === 'archive' ? '没有归档的文章。' : view === 'star' ? '还没有加星的文章。想以后再读的，点文章上的 ☆，或把它拖到「★」上。' : all.length ? 'Inbox 清空了。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
+{q ? '没有匹配的结果' : tag ? `这里没有带「${tag}」标签的文章。` : view === 'archive' ? '没有归档的文章。' : view === 'done' ? '还没有读完的文章。读到末尾的会自动出现在这里。' : view === 'star' ? '还没有加星的文章。想以后再读的，点文章上的 ☆，或把它拖到「★」上。' : all.length ? 'Inbox 清空了。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
             </div>
           ) : (
             <ul ref={pageList} className="space-y-1">

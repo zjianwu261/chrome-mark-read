@@ -1,8 +1,8 @@
 import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-DmL6rQjH.js";
 import { O as Overlayer } from "./view-BDW4FABV.js";
 import { B as BOOK_MIME, l as listPages } from "./pages-BaO_STGz.js";
-import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-CZKG5TrC.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as StarButton, s as setStarred, i as isStarred, a as askAndDelete, W as WIDTHS, R as ResizeHandle, b as setArchived, c as savePrefs } from "./ResizeHandle-DUmW2q0-.js";
+import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-CPi26egL.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as StarButton, s as setStarred, i as isStarred, a as setDone, b as askAndDelete, W as WIDTHS, R as ResizeHandle, c as setArchived, d as savePrefs } from "./ResizeHandle-DWvMKBhE.js";
 import "./preload-helper-DChMlIcJ.js";
 import "./InlineExplanation-BbDKm0Bt.js";
 import "./Markdown-DWHRjjWY.js";
@@ -778,6 +778,7 @@ function BookPage() {
         "%"
       ] }),
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx(StarButton, { on: isStarred(rec), size: 15, className: btn, label: true, onChange: (v) => void setStarred(id, v) }),
+      rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, title: rec.done ? "放回 Inbox" : "标为读完，离开 Inbox（读到末尾会自动标）", onClick: () => void setDone([id], !rec.done), children: rec.done ? "✓ 已读完" : "读完" }),
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: archive, children: rec.archived ? "取消归档" : "🗄 归档" }),
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx(
         "button",

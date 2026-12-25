@@ -39,9 +39,9 @@ export async function savePage(tab: chrome.tabs.Tab | undefined, given?: SavePag
 
     await putArticle({ id, title, url, siteName, byline, content, savedAt })
     if (same) {
-      // Same Drive file is overwritten on upload; tags and reading position stay; saving again takes it out of 归档.
+      // Same Drive file is overwritten on upload; tags and reading position stay; saving again takes it out of 归档 and 读完.
       await editPages((list) => list.map((p) => p.id === id
-        ? { ...p, title, siteName, byline, size, archived: opts.keepArchived ? p.archived : undefined, pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
+        ? { ...p, title, siteName, byline, size, ...(opts.keepArchived ? {} : { archived: undefined, ...(p.done ? { done: false } : {}) }), pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
     } else {
       await editPages((list) => [{ id, title, url, siteName, byline, savedAt, size, pending: true, updatedAt: Date.now() }, ...list])
       void tagNew([id])

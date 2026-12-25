@@ -136,6 +136,8 @@ export interface SavedPageEntry {
   tags?: string[]
   /** The page's folder, from before tags (0.51 and older): counts as a tag. */
   folder?: string
+  /** Read to the end (set by itself, see background/finished.ts, or by hand); false = put back into Inbox by hand. Shared between devices. */
+  done?: boolean
   /** 5 = starred (see shared/Star.tsx). Shared between devices. */
   rating?: number
   deleted?: boolean

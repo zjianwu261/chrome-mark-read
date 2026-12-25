@@ -278,7 +278,7 @@ export function Settings() {
             <input type="checkbox" className="h-4 w-4 accent-[#2563EB]" checked={settings.autoTag !== false} onChange={(e) => update({ autoTag: e.target.checked })} />
             保存新文章后自动打主题标签
           </label>
-          <p className="mt-3 text-xs text-gray-400">用上面选的模型，每篇 1–3 个标签，优先用你已有的标签。文章的标题、来源、开头约 240 字，以及已有标签和部分文章标题会发给该模型服务。以前的文章可以在稍后阅读的「标签 ▾」里一次打完。</p>
+          <p className="mt-3 text-xs text-gray-400">用上面选的模型，每篇 1–3 个标签，优先用你已有的标签。文章的标题、来源、开头约 240 字，以及已有标签和部分文章标题会发给该模型服务。以前的文章可以在稍后阅读的「标签」里一次打完。</p>
         </section>
 
         <AnkiSettings settings={settings} update={update} />

@@ -12,3 +12,8 @@ export const posKey = (savedId?: string, url?: string) =>
 
 /** Counts as finished from here on. */
 export const READ_DONE = 0.98
+/**
+ * 读完: out of Inbox, into its own list. The mark on the record decides (reading it again and scrolling back up
+ * changes nothing); until the computer has set one, the reading position on this device.
+ */
+export const isDone = (p: { done?: boolean }, ratio = 0) => p.done ?? ratio >= READ_DONE

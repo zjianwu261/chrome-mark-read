@@ -122,12 +122,12 @@ export async function fetchPages(): Promise<SavedPageEntry[]> {
  * which the extension merges like an edit made on another computer (a deleted record also gets its
  * Drive file trashed there). Returns the new list.
  */
-export const updatePage = (id: string, patch: Pick<SavedPageEntry, 'archived' | 'deleted' | 'rating'>): Promise<SavedPageEntry[]> =>
+export const updatePage = (id: string, patch: Pick<SavedPageEntry, 'archived' | 'deleted' | 'rating' | 'done'>): Promise<SavedPageEntry[]> =>
   editRecords((records) => {
     const rec = records.find((r) => r.id === id)
     if (!rec) throw new Error('Drive 上找不到这篇文章，刷新一下列表。')
     for (const [k, v] of Object.entries(patch)) {
-      if (v) (rec as unknown as Record<string, unknown>)[k] = v
+      if (v || k === 'done') (rec as unknown as Record<string, unknown>)[k] = v
       else delete (rec as unknown as Record<string, unknown>)[k]
     }
     return [rec]

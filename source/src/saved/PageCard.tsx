@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { fileBadge, isDocEntry, isFileEntry } from '../shared/books'
-import { setArchived, setStarred } from '../shared/pageEdits'
+import { setArchived, setDone, setStarred } from '../shared/pageEdits'
 import type { SavedPageEntry } from '../shared/messages'
-import { READ_DONE } from '../shared/readPos'
+import { READ_DONE, isDone } from '../shared/readPos'
 import { StarButton, StarIcon, isStarred } from '../shared/Star'
 import { countTags, setTags, tagsOf } from '../shared/tags'
 import { PAGE_DRAG_TYPE } from './Nav'
@@ -39,6 +39,7 @@ interface Props {
 /** One entry of the list: title, one line of facts; the actions float over that line on hover, so nothing moves. */
 export function PageCard({ page: p, active, knownTags, onTag, progress, readAt, local, connected, task, onOpen, onDelete, onRefetch, onConvert }: Props) {
   const btn = 'whitespace-nowrap rounded px-1.5 py-0.5 hover:bg-gray-100'
+  const done = isDone(p, progress)
   const busy = !!task && !task.includes('失败')
   const tags = tagsOf(p)
   const [draft, setDraft] = useState<string>()
@@ -64,7 +65,7 @@ export function PageCard({ page: p, active, knownTags, onTag, progress, readAt, 
         {tags.length > 2 && <span className="flex-none text-gray-400" title={tags.slice(2).join('、')}>+{tags.length - 2}</span>}
         {p.pending && <span className="rounded bg-amber-50 px-1 text-amber-700" title={connected ? (p.uploadError ? `上传失败，会自动重试：${p.uploadError}` : '等待下次同步上传') : '还没连接 Google Drive，正文只存在这台电脑上；连接后自动上传'}>待上传</span>}
         {isStarred(p) && <span className="flex-none" title="已加星"><StarIcon on size={12} /></span>}
-        {progress >= READ_DONE ? <span className="text-emerald-600">已读完</span>
+        {done ? <span className="text-emerald-600">已读完</span>
           : progress > 0.01 ? <span className="text-[#2563EB]">{Math.round(progress * 100)}%</span> : null}
         <span title={`保存于 ${full(p.savedAt)}${p.size ? `，${formatSize(p.size)}` : ''}${p.driveFileId ? '，已上传到 Google Drive' : ''}`}>{readAt ? `读于 ${day(new Date(readAt).toISOString())}` : day(p.savedAt)}</span>
         {p.siteName && <span className="min-w-0 truncate">{p.siteName}</span>}
@@ -88,8 +89,9 @@ export function PageCard({ page: p, active, knownTags, onTag, progress, readAt, 
       <div hidden={draft != null} onClick={(e) => e.stopPropagation()} data-card-actions
         className="absolute bottom-1 right-1 card-actions items-center gap-0.5 rounded-md border border-gray-200 bg-white px-1 text-[11px] text-gray-500 shadow-sm">
         <StarButton on={isStarred(p)} size={13} className={btn} onChange={(v) => void setStarred(p.id, v)} />
+        <button onClick={() => void setDone([p.id], !done)} className={btn} title={done ? '放回 Inbox' : '标为读完，离开 Inbox'}>{done ? '未读完' : '读完'}</button>
         <button onClick={() => void setArchived([p.id], !p.archived)} className={btn}
-          title={p.archived ? '放回 Inbox' : '归档后离开 Inbox，在「归档」里能找到'}>{p.archived ? '取消归档' : '归档'}</button>
+          title={p.archived ? '取消归档' : '归档后离开 Inbox，在「归档」里能找到'}>{p.archived ? '取消归档' : '归档'}</button>
         <button onClick={onDelete} className={btn + ' hover:text-red-600'}>删除</button>
         <button onClick={() => setDraft(tags.join('，'))} className={btn} title="改标签">标签</button>
         <select value="" onChange={(e) => more(e.target.value)} aria-label="更多操作" title="重新抓取、转成网页…" className="w-[26px] rounded bg-white py-0.5 text-[11px] outline-none hover:bg-gray-100">

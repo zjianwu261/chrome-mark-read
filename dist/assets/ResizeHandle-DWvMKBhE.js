@@ -3,6 +3,7 @@ import { j as jsxRuntimeExports } from "./idb-DmL6rQjH.js";
 const READ_POS_PREFIX = "readPos:";
 const posKey = (savedId, url) => savedId ? `${READ_POS_PREFIX}saved:${savedId}` : url ? `${READ_POS_PREFIX}url:${normalizeUrl(url)}` : "";
 const READ_DONE = 0.98;
+const isDone = (p, ratio = 0) => p.done ?? ratio >= READ_DONE;
 const WIDTHS = {
   narrow: { label: "窄", max: 640 },
   medium: { label: "中", max: 800 },
@@ -77,6 +78,13 @@ async function setArchived(ids, archived) {
   const set = new Set(ids);
   await editPages((list) => list.map((p) => set.has(p.id) && !!p.archived !== archived ? { ...p, archived: archived || void 0, updatedAt: Date.now() } : p));
 }
+async function setDone(ids, done) {
+  const set = new Set(ids);
+  await editPages((list) => list.map((p) => set.has(p.id) && p.done !== done ? { ...p, done, updatedAt: Date.now() } : p));
+}
+async function toInbox(id) {
+  await editPages((list) => list.map((p) => p.id === id && (p.archived || p.done !== false) ? { ...p, archived: void 0, done: false, updatedAt: Date.now() } : p));
+}
 async function setStarred(id, on) {
   await editPages((list) => list.map((p) => p.id === id && isStarred(p) !== on ? { ...p, rating: on ? STARRED : void 0, updatedAt: Date.now() } : p));
 }
@@ -142,16 +150,19 @@ export {
   StarButton as S,
   THEMES as T,
   WIDTHS as W,
-  askAndDelete as a,
-  setArchived as b,
-  savePrefs as c,
-  READ_DONE as d,
-  SIZE as e,
-  StarIcon as f,
-  READ_POS_PREFIX as g,
+  setDone as a,
+  askAndDelete as b,
+  setArchived as c,
+  savePrefs as d,
+  READ_DONE as e,
+  isDone as f,
+  SIZE as g,
+  StarIcon as h,
   isStarred as i,
+  READ_POS_PREFIX as j,
   loadPrefs as l,
   onPrefsChanged as o,
   posKey as p,
-  setStarred as s
+  setStarred as s,
+  toInbox as t
 };

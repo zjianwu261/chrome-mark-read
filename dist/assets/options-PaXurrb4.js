@@ -1,5 +1,5 @@
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-DmL6rQjH.js";
-import { I as IMPORT_ACCEPT, i as importFiles, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL } from "./importFiles-CodUn7iX.js";
+import { I as IMPORT_ACCEPT, i as importFiles, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL } from "./importFiles-OMT6gCkH.js";
 import { s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, g as getSettings, d as defaultActions, a as saveSettings } from "./history-DMMPXfsy.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
@@ -657,7 +657,7 @@ function Settings() {
         /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "checkbox", className: "h-4 w-4 accent-[#2563EB]", checked: settings.autoTag !== false, onChange: (e) => update({ autoTag: e.target.checked }) }),
         "保存新文章后自动打主题标签"
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "用上面选的模型，每篇 1–3 个标签，优先用你已有的标签。文章的标题、来源、开头约 240 字，以及已有标签和部分文章标题会发给该模型服务。以前的文章可以在稍后阅读的「标签 ▾」里一次打完。" })
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "用上面选的模型，每篇 1–3 个标签，优先用你已有的标签。文章的标题、来源、开头约 240 字，以及已有标签和部分文章标题会发给该模型服务。以前的文章可以在稍后阅读的「标签」里一次打完。" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(AnkiSettings, { settings, update }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-6 rounded-2xl border border-gray-200 bg-white p-5", children: [

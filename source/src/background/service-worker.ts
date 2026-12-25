@@ -5,6 +5,7 @@ import { savePage, saveWithNotice } from './savePage'
 import { openSettingsWindow } from './settingsWindow'
 import { ankiAdd, ankiFields, ankiTest } from './anki'
 import { runImport } from './linkQueue'
+import { markFinished, onReadPosChanged } from './finished'
 import { refetchPage } from './refetch'
 import type { AnkiAddRequest } from '../shared/messages'
 import { AI_STREAM_PORT } from '../shared/messages'
@@ -24,6 +25,7 @@ const READER_MENU_ID = 'open-reader'
 
 startHighlightSync()
 void clearInterruptedSync()
+void markFinished()
 // Resume saving links sent from the phone, if a service-worker restart cut it off.
 void runImport()
 // The toolbar icon shows the popup; never open the side panel on icon click
@@ -40,6 +42,7 @@ chrome.alarms.onAlarm.addListener((a) => {
 })
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return
+  void onReadPosChanged(changes)
   if (Object.keys(changes).some((k) => k === HISTORY_REV_KEY || k === PAGES_REV_KEY || k === TOMBSTONES_KEY || k.startsWith(LOCAL_HL_PREFIX) || k.startsWith('readPos:saved:'))) void scheduleSync()
 })
 

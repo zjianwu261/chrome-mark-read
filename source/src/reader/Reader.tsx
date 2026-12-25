@@ -13,9 +13,9 @@ import { Markdown } from '../shared/Markdown'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { fetchRemoteArticle } from './remote'
 import { rangeAtPoint } from '../shared/caret'
-import { READ_DONE, posKey, type ReadPos } from '../shared/readPos'
+import { READ_DONE, isDone, posKey, type ReadPos } from '../shared/readPos'
 import { listPages } from '../shared/pages'
-import { setArchived, setStarred } from '../shared/pageEdits'
+import { setArchived, setDone, setStarred } from '../shared/pageEdits'
 import { StarButton, isStarred } from '../shared/Star'
 import { SAVED_PAGES_KEY } from '../shared/messages'
 import { askAndDelete } from '../shared/deletePage'
@@ -253,6 +253,7 @@ export function Reader() {
   const archiveId = savedId || PARAM_SAVED || ''
   const [archived, setArchivedState] = useState<boolean>()
   const [starred, setStarredState] = useState(false)
+  const [done, setDoneState] = useState(false)
   // 重新抓取: re-extract the original page into this saved article, then show the new copy.
   const [refetching, setRefetching] = useState<string>()
   const refetch = async () => {
@@ -264,7 +265,7 @@ export function Reader() {
   }
   useEffect(() => {
     if (!archiveId) return setArchivedState(undefined)
-    const look = () => void listPages().then((l) => { const rec = l.find((p) => p.id === archiveId); setArchivedState(!!rec?.archived); setStarredState(!!rec && isStarred(rec)) })
+    const look = () => void listPages().then((l) => { const rec = l.find((p) => p.id === archiveId); setArchivedState(!!rec?.archived); setStarredState(!!rec && isStarred(rec)); setDoneState(!!rec && isDone(rec)) })
     look()
     const listener = (c: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === 'local' && c[SAVED_PAGES_KEY]) look() }
     chrome.storage.onChanged.addListener(listener)
@@ -577,6 +578,10 @@ export function Reader() {
                   {view.remote ? '已从原网页提取 · 已缓存' : `已保存${view.savedAt ? ` · ${formatDay(view.savedAt)}` : ''}`}
                 </span>
                 {/^https?:/i.test(view.url) && <button className="chip rounded-md px-2 py-0.5" onClick={() => void chrome.tabs.create({ url: view.url })}>打开原网页</button>}
+                {archiveId && archived !== undefined && (
+                  <button className="chip rounded-md px-2 py-0.5" onClick={() => { setDoneState(!done); void setDone([archiveId], !done) }}
+                    title={done ? '放回 Inbox' : '标为读完，离开 Inbox（读到末尾会自动标）'}>{done ? '✓ 已读完' : '读完'}</button>
+                )}
                 {archiveId && archived !== undefined && (
                   <button className="chip rounded-md px-2 py-0.5" onClick={() => void setArchived([archiveId], !archived)}
                     title={archived ? '放回 Inbox' : '读完了？归档后离开 Inbox，在「归档」里能找到'}>
