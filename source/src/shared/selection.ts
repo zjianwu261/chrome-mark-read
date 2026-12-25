@@ -32,14 +32,16 @@ export function selectionHandles(rects: { left: number; top: number; right: numb
 
 /**
  * 「Anki」 on the phone / e-ink reader: hand the passage to Android's share sheet, where AnkiDroid
- * (「Anki 卡片」) opens its card editor with the text in the first field. iPhone: AnkiMobile takes shares too.
+ * (「Anki 卡片」) opens its card editor. AnkiDroid puts the share's subject (Web Share `title`) in the first
+ * field and its text in the second, so the passage goes in as `title` (→ Content) and the source as `text`
+ * (→ Source), matching the desktop card. iPhone: AnkiMobile takes shares too.
  * Undefined where the browser has no share sheet (the button is hidden then).
  */
 export const canShareToAnki = () => typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 export async function shareToAnki(text: string, title?: string) {
   // Android Chrome drops out of fullscreen when the share sheet opens; come back afterwards.
   const wasFull = !!document.fullscreenElement
-  try { await navigator.share({ text, ...(title ? { title } : {}) }) } catch { /* cancelled */ }
+  try { await navigator.share(title ? { title: text, text: title } : { text }) } catch { /* cancelled */ }
   if (wasFull) restoreFullscreen()
 }
 
