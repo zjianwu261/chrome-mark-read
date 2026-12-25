@@ -110,7 +110,7 @@ function archiveButton(id) {
     if (!rec) { btn.hidden = true; return }
     btn.hidden = false
     btn.textContent = rec.archived ? '取消归档' : '🗄 归档'
-    btn.title = rec.archived ? '放回稍后阅读的「全部」' : '读完了？归档后不再出现在「全部」里，可在「归档」里找到'
+    btn.title = rec.archived ? '放回 Inbox' : '读完了？归档后离开 Inbox，在「归档」里能找到'
   }
   btn.onclick = () => navigator.locks.request('instaexplain-pages', async () => {
     const list = await pages()

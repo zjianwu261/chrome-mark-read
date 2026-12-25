@@ -26,12 +26,5 @@ export const isConvertedBook = (p: { url?: string }) => !!p.url?.startsWith('mar
 /** Imported files, and books converted to articles. */
 export const isDocEntry = (p: { kind?: string; url?: string }) => isFileEntry(p) || isConvertedBook(p)
 
-/**
- * Every page is in exactly one place: its folder; without one, 「PDF·书」 for files and converted books, else Inbox.
- * (★ and 归档 cut across these.)
- */
-export const inDocs = (p: { kind?: string; url?: string; folder?: string }) => !p.folder && isDocEntry(p)
-export const inInbox = (p: { kind?: string; url?: string; folder?: string }) => !p.folder && !isDocEntry(p)
-
 /** Badge text in the lists. */
 export const fileBadge = (p: { kind?: string; format?: string; url?: string }) => p.kind === 'pdf' ? 'PDF' : p.kind === 'ebook' ? (p.format ?? 'BOOK').toUpperCase() : isConvertedBook(p) ? '网页版' : ''

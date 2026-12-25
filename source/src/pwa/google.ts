@@ -133,10 +133,6 @@ export const updatePage = (id: string, patch: Pick<SavedPageEntry, 'archived' | 
     return [rec]
   })
 
-/** 删除文件夹 (phone): its articles go back to Inbox — nothing is deleted. The computer picks it up on its next sync. */
-export const clearFolder = (name: string): Promise<SavedPageEntry[]> =>
-  editRecords((records) => records.filter((r) => r.folder === name).map((r) => { delete r.folder; return r }))
-
 /** Read, change and write back pages.json; `change` edits records in place and returns the ones it touched. */
 async function editRecords(change: (records: SavedPageEntry[]) => SavedPageEntry[]): Promise<SavedPageEntry[]> {
   const file = await fileIn('pages.json')

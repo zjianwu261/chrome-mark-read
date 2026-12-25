@@ -76,7 +76,6 @@
     --color-amber-50: oklch(98.7% .022 95.277);
     --color-amber-100: oklch(96.2% .059 95.617);
     --color-amber-200: oklch(92.4% .12 95.746);
-    --color-amber-500: oklch(76.9% .188 70.08);
     --color-amber-600: oklch(66.6% .179 58.318);
     --color-amber-700: oklch(55.5% .163 48.998);
     --color-amber-800: oklch(47.3% .137 46.201);
@@ -432,12 +431,20 @@
     inset-inline: 0;
   }
 
+  .inset-x-2 {
+    inset-inline: calc(var(--spacing) * 2);
+  }
+
   .inset-x-3 {
     inset-inline: calc(var(--spacing) * 3);
   }
 
   .top-0 {
     top: 0;
+  }
+
+  .top-0\.5 {
+    top: calc(var(--spacing) * .5);
   }
 
   .top-1\/2 {
@@ -452,6 +459,10 @@
     top: calc(var(--spacing) * 3);
   }
 
+  .top-10 {
+    top: calc(var(--spacing) * 10);
+  }
+
   .top-\[calc\(env\(safe-area-inset-top\)\+45px\)\] {
     top: calc(env(safe-area-inset-top) + 45px);
   }
@@ -462,6 +473,10 @@
 
   .right-0 {
     right: 0;
+  }
+
+  .right-0\.5 {
+    right: calc(var(--spacing) * .5);
   }
 
   .right-1 {
@@ -574,10 +589,6 @@
     margin: calc(var(--spacing) * 4);
   }
 
-  .-mx-4 {
-    margin-inline: calc(var(--spacing) * -4);
-  }
-
   .mx-1 {
     margin-inline: var(--spacing);
   }
@@ -660,6 +671,10 @@
 
   .ml-2 {
     margin-left: calc(var(--spacing) * 2);
+  }
+
+  .ml-auto {
+    margin-left: auto;
   }
 
   .line-clamp-2 {
@@ -760,12 +775,20 @@
     height: 100vh;
   }
 
-  .max-h-\[75vh\] {
-    max-height: 75vh;
+  .max-h-\[40vh\] {
+    max-height: 40vh;
   }
 
-  .max-h-\[80px\] {
-    max-height: 80px;
+  .max-h-\[44px\] {
+    max-height: 44px;
+  }
+
+  .max-h-\[60vh\] {
+    max-height: 60vh;
+  }
+
+  .max-h-\[75vh\] {
+    max-height: 75vh;
   }
 
   .max-h-\[80vh\] {
@@ -816,10 +839,6 @@
     width: calc(var(--spacing) * 5);
   }
 
-  .w-7 {
-    width: calc(var(--spacing) * 7);
-  }
-
   .w-8 {
     width: calc(var(--spacing) * 8);
   }
@@ -840,10 +859,6 @@
     width: calc(var(--spacing) * 16);
   }
 
-  .w-24 {
-    width: calc(var(--spacing) * 24);
-  }
-
   .w-28 {
     width: calc(var(--spacing) * 28);
   }
@@ -856,8 +871,8 @@
     width: calc(var(--spacing) * 72);
   }
 
-  .w-\[58px\] {
-    width: 58px;
+  .w-\[26px\] {
+    width: 26px;
   }
 
   .w-\[240px\] {
@@ -884,8 +899,8 @@
     max-width: 85vw;
   }
 
-  .max-w-\[100px\] {
-    max-width: 100px;
+  .max-w-\[90px\] {
+    max-width: 90px;
   }
 
   .max-w-\[320px\] {
@@ -894,10 +909,6 @@
 
   .max-w-\[560px\] {
     max-width: 560px;
-  }
-
-  .max-w-full {
-    max-width: 100%;
   }
 
   .max-w-md {
@@ -918,6 +929,10 @@
 
   .flex-none {
     flex: none;
+  }
+
+  .\!shrink {
+    flex-shrink: 1 !important;
   }
 
   .flex-shrink, .shrink {
@@ -983,10 +998,6 @@
 
   .flex-wrap {
     flex-wrap: wrap;
-  }
-
-  .items-baseline {
-    align-items: baseline;
   }
 
   .items-center {
@@ -1079,10 +1090,6 @@
 
   .overflow-hidden {
     overflow: hidden;
-  }
-
-  .overflow-x-auto {
-    overflow-x: auto;
   }
 
   .overflow-y-auto {
@@ -1359,6 +1366,10 @@
     padding: calc(var(--spacing) * 1.5);
   }
 
+  .p-2 {
+    padding: calc(var(--spacing) * 2);
+  }
+
   .p-2\.5 {
     padding: calc(var(--spacing) * 2.5);
   }
@@ -1387,12 +1398,8 @@
     padding: calc(var(--spacing) * 10);
   }
 
-  .p-\[1px\] {
-    padding: 1px;
-  }
-
-  .px-0\.5 {
-    padding-inline: calc(var(--spacing) * .5);
+  .\!px-0 {
+    padding-inline: 0 !important;
   }
 
   .px-1 {
@@ -1489,10 +1496,6 @@
 
   .pt-5 {
     padding-top: calc(var(--spacing) * 5);
-  }
-
-  .pt-6 {
-    padding-top: calc(var(--spacing) * 6);
   }
 
   .pt-\[calc\(env\(safe-area-inset-top\)\+8px\)\] {
@@ -1633,6 +1636,10 @@
     font-size: 10.5px;
   }
 
+  .text-\[11\.5px\] {
+    font-size: 11.5px;
+  }
+
   .text-\[11px\] {
     font-size: 11px;
   }
@@ -1729,16 +1736,8 @@
     color: #111827;
   }
 
-  .text-\[\#F59E0B\] {
-    color: #f59e0b;
-  }
-
   .text-\[var\(--link\)\] {
     color: var(--link);
-  }
-
-  .text-amber-500 {
-    color: var(--color-amber-500);
   }
 
   .text-amber-600 {
@@ -2033,8 +2032,12 @@
     background-color: var(--color-gray-50);
   }
 
-  .active\:text-red-600:active {
-    color: var(--color-red-600);
+  .disabled\:text-gray-400:disabled {
+    color: var(--color-gray-400);
+  }
+
+  .disabled\:no-underline:disabled {
+    text-decoration-line: none;
   }
 
   .disabled\:opacity-30:disabled {

@@ -119,7 +119,7 @@ export function Settings() {
             I
           </span>
           <div>
-            <h1 className="text-xl font-semibold">MarkRead 设置</h1>
+            <h1 className="text-xl font-semibold">MarkRead 设置 <span className="text-xs font-normal text-gray-400">v{chrome.runtime.getManifest().version}</span></h1>
             <p className="text-[13px] text-gray-500">导入文件、模型服务、同步和工具栏；改动后点最下面的「保存设置」生效</p>
           </div>
         </div>
@@ -270,6 +270,15 @@ export function Settings() {
             保存的正文（<code>MarkRead/pages</code>）、查询记录和带笔记/解释的高亮都存放在你自己 Google Drive 的 <code>MarkRead</code> 文件夹（只能访问本扩展创建的文件，占用你的免费 15 GB）。
             每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，连接后自动上传。
           </p>
+        </section>
+
+        <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-5" data-auto-tag>
+          <h2 className="mb-3 text-sm font-semibold">AI 标签</h2>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="h-4 w-4 accent-[#2563EB]" checked={settings.autoTag !== false} onChange={(e) => update({ autoTag: e.target.checked })} />
+            保存新文章后自动打主题标签
+          </label>
+          <p className="mt-3 text-xs text-gray-400">用上面选的模型，每篇 1–3 个标签，优先用你已有的标签。文章的标题、来源、开头约 240 字，以及已有标签和部分文章标题会发给该模型服务。以前的文章可以在稍后阅读的「标签 ▾」里一次打完。</p>
         </section>
 
         <AnkiSettings settings={settings} update={update} />

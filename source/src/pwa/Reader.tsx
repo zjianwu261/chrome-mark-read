@@ -5,7 +5,7 @@ import { MARKDOWN_CSS } from '../shared/markdownCss'
 import type { SavedPageEntry } from '../shared/messages'
 import { SIZE, THEMES, WIDTHS, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
-import { Stars } from '../shared/Stars'
+import { StarButton, isStarred } from '../shared/Star'
 import { setTouchLog as setTouchLogOn, touchLogOn } from '../shared/touchLog'
 import { Annotator, MarksList } from './Annotate'
 import { getCachedArticle, putCachedArticle, type CachedArticle } from './cache'
@@ -23,13 +23,13 @@ import { APP_VERSION } from './version'
 const BookPane = lazy(() => import('./BookPane').then((m) => ({ default: m.BookPane }),
   () => ({ default: () => <p className="py-16 text-center text-sm text-red-600">阅读组件没有加载出来：检查网络，或回到列表双击版本号更新后再试。</p> })))
 
-/** Which version of the text Drive has: stars, folder or 归档 changes don't make the copy on this device outdated. */
+/** Which version of the text Drive has: stars, tags or 归档 changes don't make the copy on this device outdated. */
 const contentVersion = (p: SavedPageEntry) => p.contentAt ?? p.updatedAt
 
 interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; eink: boolean; setEink: (on: boolean) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void; listReady: boolean
-  onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void; onRate?: (v: number | undefined) => void }
+  onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void; onStar?: (on: boolean) => void }
 
-export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, onSettings, listReady, onArchive, onDelete, onRefetch, onRate }: ReaderProps) {
+export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, onSettings, listReady, onArchive, onDelete, onRefetch, onStar }: ReaderProps) {
   const [article, setArticle] = useState<CachedArticle>()
   const [error, setError] = useState<string>()
   const [showPrefs, setShowPrefs] = useState(false)
@@ -153,6 +153,7 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
       <header className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <button onClick={onBack} className="px-2 py-1 text-[15px] text-[var(--link)]">‹ 列表</button>
         <div className="muted min-w-0 flex-1 truncate text-center text-sm">{article?.siteName || page?.siteName}{pageInfo && <span className="ml-2 tabular-nums">{pageInfo}</span>}</div>
+        {onStar && page && <StarButton on={isStarred(page)} size={21} className="px-2 py-1" onChange={onStar} />}
         <FullscreenButton />
         <button ref={prefsButton} onClick={() => setShowPrefs((v) => !v)} className="px-3 py-1 text-[15px]" aria-pressed={showPrefs}>Aa</button>
       </header>
@@ -234,12 +235,6 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
               {/^https?:/i.test(article.url) && <> · <a href={article.url} target="_blank" rel="noreferrer noopener">原网页</a></>}
             </p>
             <div ref={content} dangerouslySetInnerHTML={{ __html: html }} />
-            {onRate && (
-              <div className="mb-6 mt-10 flex flex-col items-center gap-2 border-t pt-6" style={{ borderColor: 'var(--line)' }} data-rate>
-                <span className="muted text-sm">{page?.rating ? '你的评分' : '给这篇打分'}</span>
-                <Stars value={page?.rating} size={30} onChange={onRate} />
-              </div>
-            )}
           </article>
         )}
       </main>

@@ -1,5 +1,6 @@
 import type { ExtractArticleRequest, ExtractArticleResponse, SavePageRequest, SavePageResponse, SavedPageEntry, SaveToastMessage } from '../shared/messages'
 import { putArticle } from '../shared/idb'
+import { tagNew } from '../shared/autoTag'
 import { editPages, findSamePage, listPages } from '../shared/pages'
 import { getDriveState, syncNow } from './drive'
 import { buildCleanHtml, inlineImages } from './pageHtml'
@@ -38,11 +39,12 @@ export async function savePage(tab: chrome.tabs.Tab | undefined, given?: SavePag
 
     await putArticle({ id, title, url, siteName, byline, content, savedAt })
     if (same) {
-      // Same Drive file is overwritten on upload; folder and reading position stay; saving again takes it out of 归档.
+      // Same Drive file is overwritten on upload; tags and reading position stay; saving again takes it out of 归档.
       await editPages((list) => list.map((p) => p.id === id
         ? { ...p, title, siteName, byline, size, archived: opts.keepArchived ? p.archived : undefined, pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
     } else {
       await editPages((list) => [{ id, title, url, siteName, byline, savedAt, size, pending: true, updatedAt: Date.now() }, ...list])
+      void tagNew([id])
     }
     const md = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
     const head = same

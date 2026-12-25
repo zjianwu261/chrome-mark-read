@@ -1,56 +1,46 @@
-import { useMemo, useState } from 'react'
-import { fileBadge, inDocs, inInbox, isDocEntry } from '../shared/books'
+import { useState } from 'react'
+import { fileBadge, isDocEntry } from '../shared/books'
 import type { SavedPageEntry } from '../shared/messages'
+import { StarIcon, isStarred } from '../shared/Star'
+import { allTagsOf, countTags, tagsOf } from '../shared/tags'
 import { FullscreenButton } from './FullscreenButton'
 import { signIn } from './google'
 import { getPos, getReadAt, loadSort, READ_DONE, saveSort, SORTS, type SortKey } from './prefs'
 import { SwipeRow } from './Swipe'
 import { APP_VERSION, forceUpdate } from './version'
 
-const ALL = '*'
-const UNFILED = ''
-const ARCHIVE = '\u0000archive'
-const FIVE = '\u0000five' // 5-star pages, archived ones included
-const DOCS = '\u0000docs' // PDFs and e-books without a folder
+type View = 'inbox' | 'star' | 'archive'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
 
 interface ListProps {
   onArchive: (p: SavedPageEntry) => void; onDelete: (p: SavedPageEntry) => void
-  onDeleteFolder: (name: string) => Promise<boolean>
   onSettings: () => void; onAdd: () => void; inbox: React.ReactNode; pages: SavedPageEntry[]; loading: boolean; syncing: boolean; syncedAt?: string; status?: string; needLogin: boolean
   offline: Set<string>; onSync: () => void; onOpen: (id: string) => void; onSignOut: () => void
 }
 
-export function List({ onArchive, onDelete, onDeleteFolder, onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
+export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
   const [q, setQ] = useState('')
-  // The chosen category is kept while the app is open (also when coming back from an article).
-  const [picked, setPicked] = useState(() => sessionStorage.getItem('mr-folder') ?? undefined)
-  const pick = (f: string) => { setPicked(f); sessionStorage.setItem('mr-folder', f) }
-  const folders = useMemo(() => [...new Set(pages.filter((p) => !p.archived && p.folder).map((p) => p.folder!))].sort((a, b) => a.localeCompare(b, 'zh')), [pages])
-  const archivedCount = pages.filter((p) => p.archived).length
-  const fiveCount = pages.filter((p) => p.rating === 5).length
-  const docsCount = pages.filter((p) => !p.archived && inDocs(p)).length
-  const hasUnfiled = (folders.length > 0 || docsCount > 0) && pages.some((p) => !p.archived && inInbox(p))
-  // Nothing chosen yet: Inbox, what is still to be sorted. 全部 when there is nothing in it, and while searching.
-  const folder = picked ?? (hasUnfiled && !q.trim() ? UNFILED : ALL)
+  // Inbox / ★ / 归档 and the tag are kept while the app is open (also when coming back from an article).
+  const [view, setViewState] = useState<View>(() => { const v = sessionStorage.getItem('mr-view'); return v === 'star' || v === 'archive' ? v : 'inbox' })
+  const setView = (v: View) => { setViewState(v); sessionStorage.setItem('mr-view', v) }
+  const [tagPick, setTagPick] = useState(() => sessionStorage.getItem('mr-tag') || undefined)
+  const setTag = (t: string | undefined) => { setTagPick(t); setTagsOpen(false); if (t) sessionStorage.setItem('mr-tag', t); else sessionStorage.removeItem('mr-tag') }
+  const [tagsOpen, setTagsOpen] = useState(false)
+  const live = pages.filter((p) => !p.archived)
+  const inView = pages.filter((p) => view === 'star' ? isStarred(p) : view === 'archive' ? !!p.archived : !p.archived)
+  const tags = countTags(inView)
+  const tag = tagPick && pages.some((p) => allTagsOf(p).includes(tagPick)) ? tagPick : undefined
   const [sort, setSort] = useState<SortKey>(loadSort)
-  const shown = pages.filter((p) => {
-    if (folder === FIVE ? p.rating !== 5 : folder === ARCHIVE ? !p.archived : p.archived) return false
-    if (folder === DOCS && !inDocs(p)) return false
-    if (folder === UNFILED && !inInbox(p)) return false
-    if (folder !== ALL && folder !== ARCHIVE && folder !== FIVE && folder !== DOCS && folder !== UNFILED && p.folder !== folder) return false
-    const k = q.trim().toLowerCase()
-    return !k || p.title.toLowerCase().includes(k) || p.siteName?.toLowerCase().includes(k) || p.url.toLowerCase().includes(k)
-  })
+  // Searching goes through everything, archived pages included; a chosen tag still applies.
+  const k = q.trim().toLowerCase()
+  const shown = (k ? pages : inView).filter((p) => (!tag || allTagsOf(p).includes(tag))
+    && (!k || [p.title, p.siteName, p.url, ...allTagsOf(p)].some((s) => (s ?? '').toLowerCase().includes(k))))
   if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
   // 最近阅读: opened ones first (newest first), never-opened ones after them by date added.
-  else if (sort === 'rating') shown.sort((a, b) => ((b.rating ?? 0) - (a.rating ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   else if (sort === 'read') shown.sort((a, b) => (getReadAt(b.id) - getReadAt(a.id)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
-  const chip = (f: string, label: string) => (
-    <button key={f} onClick={() => pick(f)}
-      className={`shrink-0 rounded-full border px-3 py-1 text-[13px] ${folder === f ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]' : 'border-gray-200 text-gray-600'}`}>{label}</button>
-  )
+  const look = (on: boolean) => `shrink-0 rounded-full border px-3 py-1 text-[13px] ${on ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]' : 'border-gray-200 text-gray-600'}`
+  const chip = (v: View, label: string, n: number) => <button onClick={() => { setView(v); setQ('') }} aria-pressed={view === v} className={look(view === v)}>{label} {n}</button>
 
   return (
     <div className="mx-auto min-h-screen max-w-2xl bg-white pb-[env(safe-area-inset-bottom)]">
@@ -71,21 +61,17 @@ export function List({ onArchive, onDelete, onDeleteFolder, onSettings, onAdd, i
             {(Object.keys(SORTS) as SortKey[]).map((k) => <option key={k} value={k}>{SORTS[k]}</option>)}
           </select>
         </div>
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-          {chip(ALL, '全部')}
-          {hasUnfiled && chip(UNFILED, 'Inbox')}
-          {docsCount > 0 && chip(DOCS, `PDF·书 ${docsCount}`)}
-          {folders.map((f) => chip(f, f))}
-          {fiveCount > 0 && chip(FIVE, `★ 五星 ${fiveCount}`)}
-          {archivedCount > 0 && chip(ARCHIVE, `🗄 归档 ${archivedCount}`)}
+        <div className="flex gap-2 pb-1">
+          {chip('inbox', 'Inbox', live.length)}
+          {chip('star', '★', pages.filter((p) => isStarred(p)).length)}
+          {chip('archive', '归档', pages.length - live.length)}
+          {tag ? <button onClick={() => setTag(undefined)} className={`${look(true)} min-w-0 !shrink truncate`} aria-label={`取消标签 ${tag}`}>#{tag} ✕</button>
+            : <button onClick={() => setTagsOpen(!tagsOpen)} aria-expanded={tagsOpen} className={look(tagsOpen)}>标签 {tagsOpen ? '▴' : '▾'}</button>}
         </div>
-        {folders.includes(folder) && (
-          <div className="mt-1 flex justify-end">
-            <button className="px-1 text-[12px] text-gray-400 active:text-red-600" onClick={() => {
-              const n = pages.filter((p) => p.folder === folder).length
-              if (!confirm(`删除文件夹「${folder}」？${n ? `里面的 ${n} 篇回到「Inbox」或「PDF·书」，不会被删除。` : ''}`)) return
-              void onDeleteFolder(folder).then((ok) => { if (ok) pick(ALL) })
-            }}>删除文件夹「{folder}」</button>
+        {tagsOpen && !tag && (
+          <div className="mt-1 flex max-h-[40vh] flex-wrap gap-2 overflow-y-auto pb-1" data-tag-panel>
+            {tags.map(([t, n]) => <button key={t} onClick={() => setTag(t)} className={look(false)}>#{t} <span className="text-gray-400">{n}</span></button>)}
+            {!tags.length && <p className="text-xs text-gray-400">这里的文章还没有标签。标签由电脑上的插件打：保存新文章时自动打，或在电脑的「标签 ▾」里一次打完。</p>}
           </div>
         )}
       </header>
@@ -110,10 +96,10 @@ export function List({ onArchive, onDelete, onDeleteFolder, onSettings, onAdd, i
                   {p.title || p.url}
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-gray-400">
-                  {!!p.rating && <span className="shrink-0 text-[#F59E0B]" aria-label={`${p.rating} 星`}>{'★'.repeat(p.rating)}</span>}
+                  {isStarred(p) && <span className="shrink-0" aria-label="已加星"><StarIcon on size={13} /></span>}
                   <span className="truncate">{p.siteName}</span>
                   <span className="shrink-0">{sort === 'read' && getReadAt(p.id) ? `读于 ${day(new Date(getReadAt(p.id)).toISOString())}` : day(p.savedAt)}</span>
-                  {p.folder && folder === ALL && <span className="shrink-0">· {p.folder}</span>}
+                  {tagsOf(p).slice(0, 2).map((t) => <span key={t} className="shrink-0 text-[#2563EB]">#{t}</span>)}
                   {done ? <span className="shrink-0 text-emerald-600">已读完</span>
                     : pos != null ? <span className="shrink-0 text-[#2563EB]">读到 {Math.round(pos * 100)}%</span> : null}
                   {offline.has(p.id) && <span className="shrink-0" title="已缓存，可离线阅读">⤓</span>}

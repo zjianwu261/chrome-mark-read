@@ -69,6 +69,7 @@ export async function getSettings(): Promise<Settings> {
     actions: upgradeBuiltinPrompts(normalizeActions(stored.actions), stored.promptsVersion),
     promptsVersion: PROMPTS_VERSION,
     autoSaveHistory: stored.autoSaveHistory !== false,
+    autoTag: stored.autoTag !== false,
     // 'MarkRead' was the default deck before 0.15.1: follow the new default (A1 每时每刻) instead.
     ankiDeck: typeof stored.ankiDeck === 'string' && stored.ankiDeck !== 'MarkRead' ? stored.ankiDeck : undefined,
     ankiModel: typeof stored.ankiModel === 'string' ? stored.ankiModel : undefined,

@@ -17,8 +17,6 @@ function bookFormat(name) {
 const isFileEntry = (p) => p.kind === "pdf" || p.kind === "ebook";
 const isConvertedBook = (p) => !!p.url?.startsWith("markread://book/");
 const isDocEntry = (p) => isFileEntry(p) || isConvertedBook(p);
-const inDocs = (p) => !p.folder && isDocEntry(p);
-const inInbox = (p) => !p.folder && !isDocEntry(p);
 const fileBadge = (p) => p.kind === "pdf" ? "PDF" : p.kind === "ebook" ? (p.format ?? "BOOK").toUpperCase() : isConvertedBook(p) ? "网页版" : "";
 const PAGES_REV_KEY = "pagesRev";
 async function listPages() {
@@ -37,6 +35,7 @@ function normalizePage(p) {
     title: typeof r.title === "string" && r.title ? r.title : url || "未命名",
     siteName: typeof r.siteName === "string" ? r.siteName : "",
     savedAt: typeof r.savedAt === "string" ? r.savedAt : "",
+    ...r.tags !== void 0 ? { tags: Array.isArray(r.tags) ? r.tags.filter((t) => typeof t === "string") : void 0 } : {},
     size: Number(r.size) || 0
   };
 }
@@ -92,8 +91,9 @@ async function dedupePages() {
       if (group.length < 2) continue;
       group.sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.id.localeCompare(b.id));
       const [keep, ...rest] = group;
-      const folder = keep.folder || rest.find((p) => p.folder)?.folder;
-      if (folder !== keep.folder) keepPatch.set(keep.id, { folder, updatedAt: Date.now() });
+      const tags = [...new Set(group.flatMap((p) => [...p.folder ? [p.folder] : [], ...p.tags ?? []]))];
+      const had = [...keep.folder ? [keep.folder] : [], ...keep.tags ?? []];
+      if (tags.length > had.length) keepPatch.set(keep.id, { tags, folder: void 0, updatedAt: Date.now() });
       dropped.push(...rest.map((p) => p.id));
     }
     if (!dropped.length) return;
@@ -125,12 +125,10 @@ export {
   BOOK_MIME as B,
   fileBadge as a,
   isFileEntry as b,
-  inDocs as c,
-  inInbox as d,
+  BOOK_ACCEPT as c,
+  bookFormat as d,
   editPages as e,
   findSamePage as f,
-  BOOK_ACCEPT as g,
-  bookFormat as h,
   isDocEntry as i,
   listPages as l,
   migratePages as m,

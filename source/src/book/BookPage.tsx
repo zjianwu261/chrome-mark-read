@@ -9,8 +9,8 @@ import { listPages } from '../shared/pages'
 import { posKey, type ReadPos } from '../shared/readPos'
 import { DEFAULT_PREFS, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs } from '../shared/readerPrefs'
 import { askAndDelete } from '../shared/deletePage'
-import { setArchived, setRating } from '../shared/folders'
-import { Stars } from '../shared/Stars'
+import { setArchived, setStarred } from '../shared/pageEdits'
+import { StarButton, isStarred } from '../shared/Star'
 import { ReadingControls } from '../shared/ReadingControls'
 import { ResizeHandle } from '../shared/ResizeHandle'
 
@@ -168,7 +168,7 @@ export function BookPage() {
         <span className="rounded px-1 text-[11px] font-medium" style={{ border: `1px solid ${c.line}` }}>{(rec?.format ?? 'BOOK').toUpperCase()}</span>
         <span className="min-w-0 flex-1 truncate font-medium" style={embed ? { color: c.link } : undefined} title={rec?.title}>{rec?.title ?? ''}</span>
         {pct != null && <span style={{ color: c.muted }} className="tabular-nums">{pct}%</span>}
-        {rec && <Stars value={rec.rating} size={14} onChange={(v) => void setRating(id, v)} />}
+        {rec && <StarButton on={isStarred(rec)} size={15} className={btn} label onChange={(v) => void setStarred(id, v)} />}
         {rec && <button className={btn} onClick={archive}>{rec.archived ? '取消归档' : '🗄 归档'}</button>}
         {rec && <button className={btn + ' hover:text-red-600'} title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
           onClick={() => void askAndDelete(rec).then((ok) => { if (ok && !embed) setError('已删除，可以关闭这个页面了。') })}>🗑 删除</button>}

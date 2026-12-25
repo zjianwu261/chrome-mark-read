@@ -1,11 +1,11 @@
 import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-DmL6rQjH.js";
-import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls, s as squash } from "./ReadingControls-CqXN5O4l.js";
+import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls, s as squash } from "./ReadingControls-CZKG5TrC.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
-import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DCr6_0o3.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, d as READ_DONE, W as WIDTHS, b as setArchived, S as Stars, s as setRating, R as ResizeHandle, N as NOTES_WIDTH, c as savePrefs, a as askAndDelete } from "./ResizeHandle-Cm_gId_l.js";
-import { l as listPages } from "./pages-DFFcLPKW.js";
-import "./InlineExplanation-CjrHOxEd.js";
-import "./history-l74fBt1z.js";
+import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, d as READ_DONE, W as WIDTHS, b as setArchived, S as StarButton, s as setStarred, R as ResizeHandle, N as NOTES_WIDTH, c as savePrefs, i as isStarred, a as askAndDelete } from "./ResizeHandle-DUmW2q0-.js";
+import { l as listPages } from "./pages-BaO_STGz.js";
+import "./InlineExplanation-BbDKm0Bt.js";
+import "./history-DMMPXfsy.js";
 const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
 function sanitize(html) {
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -532,7 +532,7 @@ function Reader() {
   const html = view.kind === "ready" ? view.html : "";
   const archiveId = savedId || PARAM_SAVED || "";
   const [archived, setArchivedState] = reactExports.useState();
-  const [rating, setRatingState] = reactExports.useState();
+  const [starred, setStarredState] = reactExports.useState(false);
   const [refetching, setRefetching] = reactExports.useState();
   const refetch = async () => {
     if (!archiveId || refetching === "正在重新抓取…") return;
@@ -546,7 +546,7 @@ function Reader() {
     const look = () => void listPages().then((l) => {
       const rec = l.find((p) => p.id === archiveId);
       setArchivedState(!!rec?.archived);
-      setRatingState(rec?.rating);
+      setStarredState(!!rec && isStarred(rec));
     });
     look();
     const listener = (c, area) => {
@@ -911,21 +911,21 @@ function Reader() {
                   {
                     className: "chip rounded-md px-2 py-0.5",
                     onClick: () => void setArchived([archiveId], !archived),
-                    title: archived ? "放回稍后阅读的「全部」" : "读完了？归档后不再出现在「全部」里，可在「归档」里找到",
+                    title: archived ? "放回 Inbox" : "读完了？归档后离开 Inbox，在「归档」里能找到",
                     children: archived ? "取消归档" : "🗄 归档"
                   }
                 ),
-                archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(Stars, { value: rating, size: 15, onChange: (v) => {
-                  setRatingState(v);
-                  void setRating(archiveId, v);
-                }, className: "ml-1" }),
+                archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(StarButton, { on: starred, size: 15, label: true, className: "chip rounded-md px-2 py-0.5", onChange: (v) => {
+                  setStarredState(v);
+                  void setStarred(archiveId, v);
+                } }),
                 archiveId && !view.remote && /^https?:/i.test(view.url) && /* @__PURE__ */ jsxRuntimeExports.jsx(
                   "button",
                   {
                     className: "chip rounded-md px-2 py-0.5",
                     onClick: () => void refetch(),
                     disabled: refetching === "正在重新抓取…",
-                    title: "重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）",
+                    title: "重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）",
                     children: "↻ 重新抓取"
                   }
                 ),

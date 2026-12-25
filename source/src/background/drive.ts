@@ -278,7 +278,7 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
       const cur = byId.get(r.id)
       if (!cur) byId.set(r.id, r)
       // Never overwrite a newer local edit. Otherwise the merged record replaces ours: a shared field that is
-      // absent there (folder, archived, stars) was cleared; only this device's own flags are kept.
+      // absent there (tags, archived, stars) was cleared; only this device's own flags are kept.
       else if (!cur.pending && r.updatedAt >= cur.updatedAt) {
         if (cur.driveFileId && (r.contentAt ?? 0) > (cur.contentAt ?? 0)) stale.push(r.id)
         byId.set(r.id, { ...shared(r), ...(cur.uploadError ? { uploadError: cur.uploadError } : {}), ...(r.fileTrashed || cur.fileTrashed ? { fileTrashed: true } : {}) })

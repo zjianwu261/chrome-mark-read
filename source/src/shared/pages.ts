@@ -23,6 +23,7 @@ export function normalizePage(p: unknown): SavedPageEntry | undefined {
     title: typeof r.title === 'string' && r.title ? r.title : url || '未命名',
     siteName: typeof r.siteName === 'string' ? r.siteName : '',
     savedAt: typeof r.savedAt === 'string' ? r.savedAt : '',
+    ...(r.tags !== undefined ? { tags: Array.isArray(r.tags) ? r.tags.filter((t) => typeof t === 'string') : undefined } : {}),
     size: Number(r.size) || 0,
   } as SavedPageEntry
 }
@@ -92,7 +93,7 @@ export function findSamePage(list: SavedPageEntry[], url: string): SavedPageEntr
 
 /**
  * The same page saved more than once (older versions, or two devices at once): keep the earliest record
- * (its folder / archive / reading position), take over a folder from the others if it has none, and
+ * (its archive state / reading position), add the others' tags to it, and
  * delete the rest (the deletion syncs, and the sync trashes their Drive files). Deterministic, so every
  * device picks the same keeper.
  */
@@ -109,8 +110,9 @@ export async function dedupePages(): Promise<number> {
       if (group.length < 2) continue
       group.sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.id.localeCompare(b.id))
       const [keep, ...rest] = group
-      const folder = keep.folder || rest.find((p) => p.folder)?.folder
-      if (folder !== keep.folder) keepPatch.set(keep.id, { folder, updatedAt: Date.now() })
+      const tags = [...new Set(group.flatMap((p) => [...(p.folder ? [p.folder] : []), ...(p.tags ?? [])]))]
+      const had = [...(keep.folder ? [keep.folder] : []), ...(keep.tags ?? [])]
+      if (tags.length > had.length) keepPatch.set(keep.id, { tags, folder: undefined, updatedAt: Date.now() })
       dropped.push(...rest.map((p) => p.id))
     }
     if (!dropped.length) return

@@ -4,7 +4,7 @@ import { savePage } from './savePage'
 
 /**
  * 重新抓取: open the saved article's original page again, extract it, and overwrite the saved copy
- * (same record and Drive file; folder, reading position, highlights and 归档 stay as they are).
+ * (same record and Drive file; tags, reading position, highlights and 归档 stay as they are).
  */
 export async function refetchPage(id: string): Promise<{ ok: boolean; error?: string; message?: string }> {
   const rec = (await listPages()).find((p) => p.id === id && !p.deleted)

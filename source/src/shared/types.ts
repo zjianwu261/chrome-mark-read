@@ -43,6 +43,8 @@ export interface Settings {
   promptsVersion?: number
   /** Record every finished lookup / AI answer in the lookup history (default on). */
   autoSaveHistory?: boolean
+  /** Let the AI tag newly saved articles (default on). */
+  autoTag?: boolean
   /** Anki deck for the 「Anki」 button (default MarkRead). */
   ankiDeck?: string
   /** Anki note type; empty = the built-in 问答题 / Basic. */

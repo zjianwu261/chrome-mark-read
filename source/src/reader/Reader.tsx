@@ -15,8 +15,8 @@ import { fetchRemoteArticle } from './remote'
 import { rangeAtPoint } from '../shared/caret'
 import { READ_DONE, posKey, type ReadPos } from '../shared/readPos'
 import { listPages } from '../shared/pages'
-import { setArchived, setRating } from '../shared/folders'
-import { Stars } from '../shared/Stars'
+import { setArchived, setStarred } from '../shared/pageEdits'
+import { StarButton, isStarred } from '../shared/Star'
 import { SAVED_PAGES_KEY } from '../shared/messages'
 import { askAndDelete } from '../shared/deletePage'
 import { ResizeHandle } from '../shared/ResizeHandle'
@@ -252,7 +252,7 @@ export function Reader() {
   // ---- Archive the saved article being read (稍后阅读) ----
   const archiveId = savedId || PARAM_SAVED || ''
   const [archived, setArchivedState] = useState<boolean>()
-  const [rating, setRatingState] = useState<number>()
+  const [starred, setStarredState] = useState(false)
   // 重新抓取: re-extract the original page into this saved article, then show the new copy.
   const [refetching, setRefetching] = useState<string>()
   const refetch = async () => {
@@ -264,7 +264,7 @@ export function Reader() {
   }
   useEffect(() => {
     if (!archiveId) return setArchivedState(undefined)
-    const look = () => void listPages().then((l) => { const rec = l.find((p) => p.id === archiveId); setArchivedState(!!rec?.archived); setRatingState(rec?.rating) })
+    const look = () => void listPages().then((l) => { const rec = l.find((p) => p.id === archiveId); setArchivedState(!!rec?.archived); setStarredState(!!rec && isStarred(rec)) })
     look()
     const listener = (c: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === 'local' && c[SAVED_PAGES_KEY]) look() }
     chrome.storage.onChanged.addListener(listener)
@@ -579,16 +579,16 @@ export function Reader() {
                 {/^https?:/i.test(view.url) && <button className="chip rounded-md px-2 py-0.5" onClick={() => void chrome.tabs.create({ url: view.url })}>打开原网页</button>}
                 {archiveId && archived !== undefined && (
                   <button className="chip rounded-md px-2 py-0.5" onClick={() => void setArchived([archiveId], !archived)}
-                    title={archived ? '放回稍后阅读的「全部」' : '读完了？归档后不再出现在「全部」里，可在「归档」里找到'}>
+                    title={archived ? '放回 Inbox' : '读完了？归档后离开 Inbox，在「归档」里能找到'}>
                     {archived ? '取消归档' : '🗄 归档'}
                   </button>
                 )}
                 {archiveId && archived !== undefined && (
-                  <Stars value={rating} size={15} onChange={(v) => { setRatingState(v); void setRating(archiveId, v) }} className="ml-1" />
+                  <StarButton on={starred} size={15} label className="chip rounded-md px-2 py-0.5" onChange={(v) => { setStarredState(v); void setStarred(archiveId, v) }} />
                 )}
                 {archiveId && !view.remote && /^https?:/i.test(view.url) && (
                   <button className="chip rounded-md px-2 py-0.5" onClick={() => void refetch()} disabled={refetching === '正在重新抓取…'}
-                    title="重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）">↻ 重新抓取</button>
+                    title="重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）">↻ 重新抓取</button>
                 )}
                 {archiveId && archived !== undefined && (
                   <button className="chip rounded-md px-2 py-0.5 hover:!text-red-600" title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"

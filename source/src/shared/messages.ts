@@ -121,7 +121,7 @@ export interface SavedPageEntry {
   size: number
   /** Drive file id of the uploaded HTML. */
   driveFileId?: string
-  /** ms: when the Drive file's content was last written. Other edits (stars, folder…) only change `updatedAt`. */
+  /** ms: when the Drive file's content was last written. Other edits (stars, tags…) only change `updatedAt`. */
   contentAt?: number
   /** Waiting for an upload (not connected, or the last attempt failed). Local only. */
   pending?: boolean
@@ -130,11 +130,13 @@ export interface SavedPageEntry {
   kind?: 'pdf' | 'ebook'
   /** E-books: the file type ('epub', 'mobi', 'azw3', 'fb2', 'cbz' …), also the Drive file's extension. */
   format?: string
-  /** Archived: hidden from 全部 / folders, listed under 归档. Shared between devices. */
+  /** Archived: out of Inbox, listed under 归档. Shared between devices. */
   archived?: boolean
-  /** 稍后阅读 folder name; absent = Inbox. Shared between devices. */
+  /** Topic tags, see shared/tags.ts. Shared between devices. */
+  tags?: string[]
+  /** The page's folder, from before tags (0.51 and older): counts as a tag. */
   folder?: string
-  /** 1–5 stars given by the reader; absent = not rated. Shared between devices. */
+  /** 5 = starred (see shared/Star.tsx). Shared between devices. */
   rating?: number
   deleted?: boolean
   /** The Drive file was moved to trash by this device. Local only. */

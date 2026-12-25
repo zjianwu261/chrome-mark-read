@@ -1,4 +1,4 @@
-import { n as normalizeUrl, e as editPages } from "./pages-DFFcLPKW.js";
+import { n as normalizeUrl, e as editPages } from "./pages-BaO_STGz.js";
 import { j as jsxRuntimeExports } from "./idb-DmL6rQjH.js";
 const READ_POS_PREFIX = "readPos:";
 const posKey = (savedId, url) => savedId ? `${READ_POS_PREFIX}saved:${savedId}` : url ? `${READ_POS_PREFIX}url:${normalizeUrl(url)}` : "";
@@ -38,86 +38,47 @@ async function askAndDelete(p) {
   if (!res?.ok) alert(`没能删除：${res?.error ?? "后台没有响应"}`);
   return !!res?.ok;
 }
-const FOLDERS_KEY = "pageFolders";
-const FOLDER_MAX = 40;
-const cleanFolderName = (name) => name.replace(/\s+/g, " ").trim().slice(0, FOLDER_MAX);
-async function getFolders() {
-  const v = (await chrome.storage.sync.get(FOLDERS_KEY))[FOLDERS_KEY];
-  return Array.isArray(v) ? v.filter((x) => typeof x === "string" && !!x) : [];
+const STARRED = 5;
+const isStarred = (p) => p.rating === STARRED;
+function StarIcon({ on, size = 14 }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("svg", { width: size, height: size, viewBox: "0 0 20 20", "aria-hidden": true, children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+    "path",
+    {
+      d: "M10 1.8l2.5 5.3 5.8.7-4.3 4 1.1 5.7L10 14.7 4.9 17.5 6 11.8 1.7 7.8l5.8-.7z",
+      fill: on ? "#F59E0B" : "none",
+      stroke: on ? "#F59E0B" : "currentColor",
+      strokeWidth: "1.5",
+      strokeLinejoin: "round"
+    }
+  ) });
 }
-async function setFolders(list) {
-  await chrome.storage.sync.set({ [FOLDERS_KEY]: [...new Set(list)] });
-}
-async function createFolder(name) {
-  const n = cleanFolderName(name);
-  if (!n) return;
-  const list = await getFolders();
-  if (!list.includes(n)) await setFolders([...list, n]);
-  return n;
-}
-async function moveToFolder(ids, folder) {
-  const set = new Set(ids);
-  if (folder) await createFolder(folder);
-  await editPages((list) => list.map((p) => set.has(p.id) && (p.folder || void 0) !== folder ? { ...p, folder, updatedAt: Date.now() } : p));
-}
-async function renameFolder(from, to) {
-  const n = cleanFolderName(to);
-  if (!n || n === from) return;
-  const list = await getFolders();
-  await setFolders(list.includes(n) ? list.filter((f) => f !== from) : list.map((f) => f === from ? n : f));
-  await editPages((pages) => pages.map((p) => p.folder === from ? { ...p, folder: n, updatedAt: Date.now() } : p));
-  return n;
-}
-async function deleteFolder(name) {
-  await setFolders((await getFolders()).filter((f) => f !== name));
-  await editPages((pages) => pages.map((p) => p.folder === name ? { ...p, folder: void 0, updatedAt: Date.now() } : p));
+function StarButton({ on, onChange, size = 14, label = false, className = "", style }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+    "button",
+    {
+      type: "button",
+      "aria-pressed": on,
+      "aria-label": "星标",
+      title: on ? "取消星标" : "加星标：以后想再读的",
+      style,
+      className: `inline-flex items-center gap-1 ${className}`,
+      onClick: (e) => {
+        e.stopPropagation();
+        onChange(!on);
+      },
+      children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(StarIcon, { on, size }),
+        label && (on ? "已加星" : "星标")
+      ]
+    }
+  );
 }
 async function setArchived(ids, archived) {
   const set = new Set(ids);
   await editPages((list) => list.map((p) => set.has(p.id) && !!p.archived !== archived ? { ...p, archived: archived || void 0, updatedAt: Date.now() } : p));
 }
-async function setRating(id, rating) {
-  await editPages((list) => list.map((p) => p.id === id && p.rating !== rating ? { ...p, rating, updatedAt: Date.now() } : p));
-}
-function Stars({ value, onChange, size = 14, className = "" }) {
-  const v = value ?? 0;
-  return /* @__PURE__ */ jsxRuntimeExports.jsx(
-    "span",
-    {
-      className: `inline-flex items-center ${className}`,
-      role: onChange ? "radiogroup" : "img",
-      "aria-label": v ? `${v} 星` : "未评分",
-      onClick: (e) => e.stopPropagation(),
-      children: [1, 2, 3, 4, 5].map((n) => {
-        const on = n <= v;
-        const star = /* @__PURE__ */ jsxRuntimeExports.jsx("svg", { width: size, height: size, viewBox: "0 0 20 20", "aria-hidden": true, children: /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "path",
-          {
-            d: "M10 1.8l2.5 5.3 5.8.7-4.3 4 1.1 5.7L10 14.7 4.9 17.5 6 11.8 1.7 7.8l5.8-.7z",
-            fill: on ? "#F59E0B" : "none",
-            stroke: on ? "#F59E0B" : "currentColor",
-            strokeOpacity: on ? 1 : 0.45,
-            strokeWidth: "1.4",
-            strokeLinejoin: "round"
-          }
-        ) });
-        return onChange ? /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            type: "button",
-            role: "radio",
-            "aria-checked": n === v,
-            "aria-label": `${n} 星`,
-            title: n === v ? "再点一次清除评分" : `${n} 星`,
-            className: "p-[1px] leading-none",
-            onClick: () => onChange(n === v ? void 0 : n),
-            children: star
-          },
-          n
-        ) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "p-[1px] leading-none", children: star }, n);
-      })
-    }
-  );
+async function setStarred(id, on) {
+  await editPages((list) => list.map((p) => p.id === id && isStarred(p) !== on ? { ...p, rating: on ? STARRED : void 0, updatedAt: Date.now() } : p));
 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(v)));
 function ResizeHandle({ width, min, max, defaultWidth, edge, onChange, onCommit, style }) {
@@ -176,10 +137,9 @@ function ResizeHandle({ width, min, max, defaultWidth, edge, onChange, onCommit,
 }
 export {
   DEFAULT_PREFS as D,
-  FOLDER_MAX as F,
   NOTES_WIDTH as N,
   ResizeHandle as R,
-  Stars as S,
+  StarButton as S,
   THEMES as T,
   WIDTHS as W,
   askAndDelete as a,
@@ -187,14 +147,11 @@ export {
   savePrefs as c,
   READ_DONE as d,
   SIZE as e,
-  deleteFolder as f,
-  createFolder as g,
-  getFolders as h,
-  READ_POS_PREFIX as i,
+  StarIcon as f,
+  READ_POS_PREFIX as g,
+  isStarred as i,
   loadPrefs as l,
-  moveToFolder as m,
   onPrefsChanged as o,
   posKey as p,
-  renameFolder as r,
-  setRating as s
+  setStarred as s
 };

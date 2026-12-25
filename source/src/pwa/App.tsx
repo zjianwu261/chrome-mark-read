@@ -5,12 +5,13 @@ import { normalizeUrl } from '../shared/pages'
 import type { Prefs } from '../shared/readerPrefs'
 import { AiSettings } from './AiSettings'
 import { cachedArticleIds, getCachedPages, getKv, pruneArticles, setCachedPages, setKv } from './cache'
-import { clearFolder, configured, editInbox, everSignedIn, fetchInbox, fetchPages, hasToken, NeedAuth, signIn, signOut, takeRedirect, updatePage } from './google'
+import { configured, editInbox, everSignedIn, fetchInbox, fetchPages, hasToken, NeedAuth, signIn, signOut, takeRedirect, updatePage } from './google'
 import { AddLink, InboxSection, pendingAdd, takeAddParam } from './Inbox'
 import { List } from './List'
 import { syncMarks } from './marks'
 import { loadEink, loadPrefs, pushReading, saveEink, savePrefs } from './prefs'
 import { Reader } from './Reader'
+import { STARRED } from '../shared/Star'
 import { Toast } from './Swipe'
 
 const articleId = () => new URLSearchParams(location.hash.slice(1)).get('a') ?? undefined
@@ -81,12 +82,12 @@ export function App() {
         (ps) => del ? [...ps, p].sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? '')) : ps.map((x) => x.id === p.id ? { ...x, archived: !archived } : x))
     })
   }
-  /** Stars (synced through pages.json like archiving). */
-  const ratePage = (p: SavedPageEntry, rating: number | undefined) =>
+  /** Star on / off (synced through pages.json like archiving). */
+  const starPage = (p: SavedPageEntry, on: boolean, rating = on ? STARRED : undefined) =>
     void writePage(p.id, { rating }, (ps) => ps.map((x) => x.id === p.id ? { ...x, rating } : x))
   /** 重新抓取 from the phone: the computer does it (via inbox.json), then the new copy comes down on the next open. */
   const requestRefetch = async (p: SavedPageEntry) => {
-    if (!confirm('请电脑重新打开原网页抓取正文，覆盖现在保存的内容？（高亮、阅读位置、文件夹保留）')) return
+    if (!confirm('请电脑重新打开原网页抓取正文，覆盖现在保存的内容？（高亮、阅读位置、标签保留）')) return
     try {
       const now = Date.now()
       setInbox(await editInbox((cur) => {
@@ -152,7 +153,7 @@ export function App() {
         onCached={onCached} onSettings={() => setShowSettings(true)} listReady={!!pages && !syncing}
         onArchive={page && (() => { const unarchive = !!page.archived; void changePage(page, unarchive ? 'unarchive' : 'archive'); if (!unarchive) closeArticle() })}
         onDelete={page && (() => { void changePage(page, 'delete'); closeArticle() })}
-        onRate={page && ((v) => ratePage(page, v))}
+        onStar={page && ((on) => starPage(page, on))}
         onRefetch={page && page.kind !== 'pdf' && /^https?:/i.test(page.url) ? () => void requestRefetch(page) : undefined} />
       {settings}
       {toastView}
@@ -179,21 +180,7 @@ export function App() {
     inbox={<InboxSection items={inbox} onChange={setInbox} />} pages={pages ?? []} loading={!pages} syncing={syncing} syncedAt={syncedAt} status={status ?? signError}
     needLogin={needLogin} offline={offline} onSync={() => void sync()} onOpen={openArticle}
     onSignOut={() => { signOut(); setNeedLogin(true); setPages(undefined) }}
-    onArchive={(p) => void changePage(p, p.archived ? 'unarchive' : 'archive')} onDelete={(p) => void changePage(p, 'delete')}
-    onDeleteFolder={async (name) => {
-      let before: SavedPageEntry[] | undefined
-      setPages((ps) => { before = ps; return ps?.map((p) => p.folder === name ? { ...p, folder: undefined } : p) })
-      try {
-        const list = await clearFolder(name)
-        setPages(list); await setCachedPages(list)
-        showToast(`已删除文件夹「${name}」，里面的文章回到「Inbox」或「PDF·书」`)
-        return true
-      } catch (e) {
-        setPages(before)
-        showToast(e instanceof NeedAuth ? '登录已过期：点「刷新」重新登录后再试。' : !navigator.onLine ? '没有网络，没能删除文件夹。' : `没能删除文件夹：${e instanceof Error ? e.message : String(e)}`)
-        return false
-      }
-    }} />{toastView}</>
+    onArchive={(p) => void changePage(p, p.archived ? 'unarchive' : 'archive')} onDelete={(p) => void changePage(p, 'delete')} />{toastView}</>
 }
 
 function Setup() {

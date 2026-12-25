@@ -1,9 +1,9 @@
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-DmL6rQjH.js";
-import { I as IMPORT_ACCEPT, i as importFiles } from "./importFiles-na6en-P7.js";
-import { M as MARKDOWN_CSS, a as Markdown, g as getSettings, d as defaultActions, s as saveSettings } from "./Markdown-DCr6_0o3.js";
-import { s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY } from "./history-l74fBt1z.js";
+import { I as IMPORT_ACCEPT, i as importFiles, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL } from "./importFiles-CodUn7iX.js";
+import { s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, g as getSettings, d as defaultActions, a as saveSettings } from "./history-DMMPXfsy.js";
+import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
-import "./pages-DFFcLPKW.js";
+import "./pages-BaO_STGz.js";
 const DEFAULT_DECK = "A1 每时每刻";
 const DEFAULT_TAGS = "MarkRead";
 const DEFAULT_FRONT = "{{Content}}";
@@ -392,13 +392,9 @@ function ImportSection() {
       result.message,
       result.lastId && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ml-2 text-[#2563EB] hover:underline", onClick: () => show(result.lastId), children: "去看看 →" })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ。导入后在稍后阅读的「PDF·书」里，可以再放进文件夹；会同步到 Google Drive。" })
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ。导入后在稍后阅读的 Inbox 里，自动带「PDF·书」标签；会同步到 Google Drive。" })
   ] });
 }
-const DEEPSEEK_MODELS = ["deepseek-v4-flash", "deepseek-chat", "deepseek-reasoner"];
-const OPENAI_MODELS = ["gpt-4.1", "gpt-4.1-mini", "gpt-4o", "gpt-5"];
-const OLLAMA_BASE_URL = "http://localhost:11434";
-const OLLAMA_MODELS = ["deepseek-r1", "qwen3", "llama3.1"];
 const PROVIDERS = [
   { id: "deepseek", name: "DeepSeek", desc: "高性价比云端模型", models: DEEPSEEK_MODELS, defaultModel: "deepseek-v4-flash" },
   { id: "openai", name: "OpenAI", desc: "GPT 系列云端模型", models: OPENAI_MODELS, defaultModel: "gpt-4.1" },
@@ -491,7 +487,13 @@ function Settings() {
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-6 flex items-center gap-3", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563EB] text-lg font-bold text-white", children: "I" }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { className: "text-xl font-semibold", children: "MarkRead 设置" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("h1", { className: "text-xl font-semibold", children: [
+          "MarkRead 设置 ",
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-xs font-normal text-gray-400", children: [
+            "v",
+            chrome.runtime.getManifest().version
+          ] })
+        ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[13px] text-gray-500", children: "导入文件、模型服务、同步和工具栏；改动后点最下面的「保存设置」生效" })
       ] })
     ] }),
@@ -648,6 +650,14 @@ function Settings() {
         /* @__PURE__ */ jsxRuntimeExports.jsx("code", { children: "MarkRead" }),
         " 文件夹（只能访问本扩展创建的文件，占用你的免费 15 GB）。 每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，连接后自动上传。"
       ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-6 rounded-2xl border border-gray-200 bg-white p-5", "data-auto-tag": true, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-3 text-sm font-semibold", children: "AI 标签" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2 text-sm", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "checkbox", className: "h-4 w-4 accent-[#2563EB]", checked: settings.autoTag !== false, onChange: (e) => update({ autoTag: e.target.checked }) }),
+        "保存新文章后自动打主题标签"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "用上面选的模型，每篇 1–3 个标签，优先用你已有的标签。文章的标题、来源、开头约 240 字，以及已有标签和部分文章标题会发给该模型服务。以前的文章可以在稍后阅读的「标签 ▾」里一次打完。" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(AnkiSettings, { settings, update }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-6 rounded-2xl border border-gray-200 bg-white p-5", children: [

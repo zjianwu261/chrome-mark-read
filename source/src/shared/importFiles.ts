@@ -1,3 +1,4 @@
+import { tagNew } from './autoTag'
 import { BOOK_ACCEPT, BOOK_MIME, bookFormat, isFileEntry } from './books'
 import { putArticle } from './idb'
 import type { SavedPageEntry } from './messages'
@@ -20,13 +21,13 @@ const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name
  * Local PDFs and e-books into 稍后阅读: the file itself goes into IndexedDB (read by the PDF / e-book reader) and
  * is uploaded to Drive as is by the next sync. The same file (name + size) is not added twice.
  */
-export async function importFiles(files: FileList | File[], folder?: string, onProgress?: (text: string) => void): Promise<ImportResult> {
+export async function importFiles(files: FileList | File[], tags?: string[], onProgress?: (text: string) => void): Promise<ImportResult> {
   const list = [...files].filter((f) => isPdf(f) || bookFormat(f.name))
   if (!list.length) return { message: '只能导入 PDF 和电子书（EPUB / MOBI / AZW3 / FB2 / CBZ）。', failed: true }
   const existing: Pick<SavedPageEntry, 'id' | 'title' | 'size'>[] = (await listPages()).filter((p) => isFileEntry(p) && !p.deleted)
   const skipped: string[] = []
   const errors: string[] = []
-  let added = 0
+  const added: string[] = []
   let lastId: string | undefined
   for (const [i, f] of list.entries()) {
     onProgress?.(`正在导入 ${i + 1}/${list.length}：${f.name}`)
@@ -40,17 +41,18 @@ export async function importFiles(files: FileList | File[], folder?: string, onP
       const siteName = format ? '电子书' : '本地 PDF'
       const file = new Blob([f], { type: format ? BOOK_MIME[format] : 'application/pdf' })
       await putArticle({ id, title, url: '', siteName, byline: '', content: '', savedAt, ...(format ? { book: file } : { pdf: file }) })
-      await editPages((l) => [{ id, title, url: '', siteName, savedAt, size: f.size, pending: true, ...(format ? { kind: 'ebook', format } : { kind: 'pdf' }), folder, updatedAt: Date.now() }, ...l])
+      await editPages((l) => [{ id, title, url: '', siteName, savedAt, size: f.size, pending: true, ...(format ? { kind: 'ebook', format } : { kind: 'pdf' }), ...(tags?.length ? { tags } : {}), updatedAt: Date.now() }, ...l])
       existing.push({ id, title, size: f.size })
       lastId = id
-      added++
+      added.push(id)
     } catch (e) {
       errors.push(`「${f.name}」没能导入：${e instanceof Error ? e.message : String(e)}`)
     }
   }
-  if (added) void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
+  if (added.length) void tagNew(added)
+  if (added.length) void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
   const message = [
-    added ? `已导入 ${added} 个文件。` : '',
+    added.length ? `已导入 ${added.length} 个文件。` : '',
     skipped.length ? `${skipped.length === 1 ? `「${skipped[0]}」` : `${skipped.length} 个文件`}之前已经导入过，没有重复添加。` : '',
     ...errors,
   ].filter(Boolean).join('')

@@ -7,23 +7,25 @@ import { articleIds, getArticle, putArticle } from '../shared/idb'
 import { askAndDelete } from '../shared/deletePage'
 import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
 import { READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
-import { ALL, ARCHIVE, CATEGORIES, DOCS, FIVE, Nav, UNFILED, isFolderName } from './Nav'
-import { getFolders } from '../shared/folders'
+import { Nav, type View } from './Nav'
+import { tagPages } from '../shared/autoTag'
+import { DOCS_TAG, allTagsOf, countTags, setTags, tagsOf } from '../shared/tags'
 import { importFiles } from '../shared/importFiles'
 import { PageCard, formatSize } from './PageCard'
-import { inDocs, inInbox } from '../shared/books'
+import { isStarred } from '../shared/Star'
 import { ResizeHandle } from '../shared/ResizeHandle'
 
 /** Left column width / visibility of the 稍后阅读 page, remembered across visits. */
 const LAYOUT_KEY = 'savedLayout'
 const LEFT = { min: 260, max: 640, def: 360 }
 interface Layout { left: number; leftHidden: boolean; sort?: SortKey }
-/** The category or folder chosen in this tab (a reload keeps it; a newly opened page starts at Inbox). */
-const FOLDER_KEY = 'mr-folder'
+/** Inbox / ★ / 归档 and the tag chosen in this tab (a reload keeps them; a newly opened page starts at Inbox). */
+const VIEW_KEY = 'mr-view'
+const TAG_KEY = 'mr-tag'
 
 /** Order of the 正文 list. 最近阅读 uses the reading position's timestamp (this computer only). */
-type SortKey = 'added' | 'read' | 'rating' | 'title'
-const SORTS: Record<SortKey, string> = { added: '最近添加', read: '最近阅读', rating: '评分', title: '标题' }
+type SortKey = 'added' | 'read' | 'title'
+const SORTS: Record<SortKey, string> = { added: '最近添加', read: '最近阅读', title: '标题' }
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -46,7 +48,7 @@ async function migrateExplanations() {
   await chrome.storage.local.set({ historyMigrated: true, deviceId: device })
 }
 
-const iconBtn = 'flex h-7 w-7 flex-none cursor-pointer items-center justify-center rounded-md text-[15px] leading-none hover:bg-gray-200/70 hover:text-gray-800'
+const iconBtn = 'flex h-7 w-[26px] flex-none cursor-pointer items-center justify-center rounded-md text-[15px] leading-none hover:bg-gray-200/70 hover:text-gray-800'
 
 export function SavedPages() {
   const [pages, setPages] = useState<SavedPageEntry[] | null>(null)
@@ -55,14 +57,18 @@ export function SavedPages() {
   useEffect(() => { void loadPrefs().then((p) => setTheme(p.theme)); return onPrefsChanged((p) => setTheme(p.theme)) }, [])
   const [localIds, setLocalIds] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
-  const [notice, setNotice] = useState('')
-  const [picked, setPicked] = useState(() => sessionStorage.getItem(FOLDER_KEY) ?? undefined)
-  const pickView = (f: string) => { setPicked(f); sessionStorage.setItem(FOLDER_KEY, f) }
+  const [notice, setNoticeState] = useState<{ text: string; undo?: () => void }>()
+  const setNotice = (text: string, undo?: () => void) => setNoticeState(text ? { text, undo } : undefined)
+  /** Progress of 「AI 打标签」. */
+  const [tagging, setTagging] = useState('')
+  const [view, setViewState] = useState<View>(() => { const v = sessionStorage.getItem(VIEW_KEY); return v === 'star' || v === 'archive' ? v : 'inbox' })
+  const [tagPick, setTagPick] = useState(() => sessionStorage.getItem(TAG_KEY) || undefined)
+  const setView = (v: View) => { setViewState(v); sessionStorage.setItem(VIEW_KEY, v); setSearch('') }
+  const setTag = (t: string | undefined) => { setTagPick(t); if (t) sessionStorage.setItem(TAG_KEY, t); else sessionStorage.removeItem(TAG_KEY) }
   const [drive, setDrive] = useState<DriveState>({ connected: false, status: '未连接' })
   /** The search field is a button until it is needed (and stays open while it filters). */
   const [searching, setSearching] = useState(false)
   const [syncUsed, setSyncUsed] = useState(0)
-  const [folderList, setFolderList] = useState<string[]>([])
   /** Reading progress per saved page id (0–1). */
   const [progress, setProgress] = useState<Record<string, number>>({})
   const [readAt, setReadAt] = useState<Record<string, number>>({})
@@ -111,7 +117,6 @@ export function SavedPages() {
       await migratePages()
       const list = (await listPages()).filter((p) => !p.deleted).sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
       setPages(list)
-      setFolderList(await getFolders())
       setDrive(((await chrome.storage.local.get('driveState')).driveState as DriveState | undefined) ?? { connected: false, status: '未连接' })
       await migrateExplanations()
       setSyncUsed(await chrome.storage.sync.getBytesInUse(null))
@@ -214,7 +219,7 @@ export function SavedPages() {
       const url = `markread://book/${id}` // (PDFs too: "book" = converted from a file)
       const title = p.title || out.title
       await putArticle({ id, title, url, siteName: p.kind === 'pdf' ? 'PDF · 网页版' : '电子书 · 网页版', byline: out.byline, content: out.content, savedAt })
-      await editPages((l) => [{ id, title, url, siteName: p.kind === 'pdf' ? 'PDF · 网页版' : '电子书 · 网页版', byline: out.byline || undefined, savedAt, size: new Blob([out.content]).size, pending: true, folder: p.folder, updatedAt: Date.now() }, ...l])
+      await editPages((l) => [{ id, title, url, siteName: p.kind === 'pdf' ? 'PDF · 网页版' : '电子书 · 网页版', byline: out.byline || undefined, savedAt, size: new Blob([out.content]).size, pending: true, ...(tagsOf(p).length ? { tags: tagsOf(p) } : {}), updatedAt: Date.now() }, ...l])
       setConverting((c) => { const { [p.id]: _, ...rest } = c; return rest })
       setNotice(`已转成网页：「${title}」（${out.chapters} ${p.kind === 'pdf' ? '页' : '章'}）。原来的${p.kind === 'pdf' ? ' PDF' : '电子书'}保留，可以对比后删掉不要的那个。`)
       openReader(url, title, id)
@@ -231,37 +236,29 @@ export function SavedPages() {
       : p.kind === 'ebook' ? chrome.runtime.getURL(`book/index.html#saved=${encodeURIComponent(id)}&embed=1`) : readerSrc(p.url, p.title, id) })
   }
   openImported.current = (id) => { setSettingsOpen(false); void openById(id) }
-  /** Files dropped onto the list go into the folder being shown (else 「PDF·书」); the button for it is in 设置. */
+  /** Files dropped onto the list get the tag being shown; the button for importing is in 设置. */
   const [importBusy, setImportBusy] = useState('')
   const importDropped = async (files: FileList) => {
-    const r = await importFiles(files, isFolderName(picked) ? picked : undefined, setImportBusy)
+    const r = await importFiles(files, tagPick && tagPick !== DOCS_TAG ? [tagPick] : undefined, setImportBusy)
     setImportBusy('')
     setNotice(r.message)
     if (r.lastId) void openById(r.lastId)
   }
 
   const q = search.trim().toLowerCase()
-  // Folders: the synced list first, then any that only appear on records (arrived from another device).
-  const folders = [...new Set([...folderList, ...(pages ?? []).map((p) => p.folder).filter((f): f is string => !!f)])]
-  const folderCounts: Record<string, number> = {}
-  const live = (pages ?? []).filter((p) => !p.archived)
-  const archivedCount = (pages?.length ?? 0) - live.length
-  const fiveCount = (pages ?? []).filter((p) => p.rating === 5).length
-  const docsCount = live.filter(inDocs).length
-  for (const p of live) if (p.folder) folderCounts[p.folder] = (folderCounts[p.folder] ?? 0) + 1
-  const inboxCount = live.filter(inInbox).length
-  // Nothing chosen yet: Inbox, what is still to be sorted. 全部 when there is nothing in it, and while searching.
-  const folder = picked ?? (!q && inboxCount ? UNFILED : ALL)
-  const view = CATEGORIES.includes(folder) || folders.includes(folder) ? folder : ALL
-  const inView = (p: SavedPageEntry) => view === FIVE ? p.rating === 5 : view === ARCHIVE ? !!p.archived
-    : !p.archived && (view === DOCS ? inDocs(p) : view === UNFILED ? inInbox(p) : isFolderName(view) ? p.folder === view : true)
-  const shown = (pages ?? []).filter((p) => inView(p)
-    && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? '').toLowerCase().includes(q))))
-  const sort = layout.sort ?? 'added'
+  const all = pages ?? []
+  const live = all.filter((p) => !p.archived)
+  const inView = all.filter((p) => view === 'star' ? isStarred(p) : view === 'archive' ? !!p.archived : !p.archived)
+  const tags = countTags(inView)
+  const knownTags = countTags(all).filter(([t]) => t !== DOCS_TAG)
+  // The chosen tag may be gone by now (renamed, removed, none left here).
+  const tag = tagPick && countTags(all).some(([t]) => t === tagPick) ? tagPick : undefined
+  // Searching goes through everything, archived pages included; a chosen tag still applies.
+  const shown = (q ? all : inView).filter((p) => (!tag || allTagsOf(p).includes(tag))
+    && (!q || [p.title, p.url, p.siteName, ...allTagsOf(p)].some((s) => (s ?? '').toLowerCase().includes(q))))
+  const sort = layout.sort && layout.sort in SORTS ? layout.sort : 'added'
   if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
   // Opened ones first (most recent first), never-opened ones after them by date added.
-  // 评分: most stars first, unrated last, ties by date added.
-  else if (sort === 'rating') shown.sort((a, b) => ((b.rating ?? 0) - (a.rating ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   else if (sort === 'read') shown.sort((a, b) => ((readAt[b.id] ?? 0) - (readAt[a.id] ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   // The page being read was deleted (here, in the reader, on another device): go on to the next one in the list.
   const seen = useRef({ all: new Set<string>(), shown: [] as string[] })
@@ -276,42 +273,53 @@ export function SavedPages() {
     }
     seen.current = { all: new Set(pages.map((p) => p.id)), shown: shown.map((p) => p.id) }
   })
+  // ---- AI 打标签 ----
+  const untagged = inView.filter((p) => !tagsOf(p).length)
+  const autoTag = async () => {
+    setTagging('✨ AI 正在打标签…')
+    try {
+      const got = Object.entries(await tagPages(untagged.map((p) => p.id), (done, total) => setTagging(`✨ AI 正在打标签 ${done}/${total}…`)))
+      const done = got.filter(([, t]) => t.length)
+      setNotice(`已给 ${done.length} 篇打上标签${got.length > done.length ? `，${got.length - done.length} 篇看不出主题` : ''}。`,
+        done.length ? () => void setTags(Object.fromEntries(done.map(([id]) => [id, []]))) : undefined)
+    } catch (e) {
+      setNotice(`AI 打标签没有完成：${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setTagging('')
+    }
+  }
+
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
-  // 高亮 tab: the article open on the right only (「全部」 lists every page's marks).
-  // Opened on its own: the newest page of the default list. It stays that one when it is moved to a folder meanwhile.
-  const first = live.find((p) => p.id === firstId.current) ?? live.find(inInbox) ?? live[0]
+  // Opened on its own: the newest page in Inbox.
+  const first = live.find((p) => p.id === firstId.current) ?? live[0]
   firstId.current = first?.id
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
   const pendingCount = (pages ?? []).filter((p) => p.pending).length
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : undefined)
-  // Keep the article being read in sight in the list (opened, next one after a deletion, another category chosen).
+  // Keep the article being read in sight in the list (opened, next one after a deletion, another view or tag chosen).
   const pageList = useRef<HTMLUListElement>(null)
   const listed = !!current && shown.some((p) => p.id === current.key)
-  useEffect(() => { if (listed) pageList.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [current?.key, view, listed])
+  useEffect(() => { if (listed) pageList.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [current?.key, view, tag, listed])
 
   return (
     <div className="page-theme flex h-screen overflow-hidden bg-[#F6F7F9] text-[#111827]" data-theme={theme}>
-      {/* Left: search, categories and folders, the list */}
+      {/* Left: one line of controls, then the list */}
       {!layout.leftHidden && (
       <aside className="relative flex flex-none flex-col border-r border-gray-200 bg-[#F6F7F9]" style={{ width: layout.left }}>
         <ResizeHandle edge="right" width={layout.left} min={LEFT.min} max={LEFT.max} defaultWidth={LEFT.def}
           onChange={(w) => setLayout((l) => ({ ...l, left: w }))} onCommit={(w) => saveLayout({ left: w })} />
         <div className="flex-none px-3 pb-1.5 pt-2">
-          {/* One line: name and sync state, then search / order / settings as icons (the search field opens over the name). */}
-          <div className="mb-1.5 flex h-7 items-center gap-0.5 text-gray-500">
+          {/* The only line above the list: where (Inbox / ★ / 归档), tags, and the rest as icons. The search field opens over the first part. */}
+          <div className="flex h-7 items-center gap-0.5 text-gray-500">
             {searching || search ? (
-              <input type="search" autoFocus placeholder="搜索标题、网址或站点…" value={search} aria-label="搜索"
+              <input type="search" autoFocus placeholder="搜索全部文章（含归档）和标签…" value={search} aria-label="搜索"
                 onChange={(e) => setSearch(e.target.value)}
                 onFocus={() => setSearching(true)} onBlur={() => setSearching(false)}
                 onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setSearching(false) } }}
-                className="h-7 min-w-0 flex-1 rounded-md border border-[#2563EB] bg-white px-2 text-[13px] text-gray-800 outline-none" />
+                className="mr-1 h-7 min-w-0 flex-1 rounded-md border border-[#2563EB] bg-white px-2 text-[13px] text-gray-800 outline-none" />
             ) : <>
-              <div className="flex min-w-0 flex-1 items-center gap-1.5" data-drive-status
-                title={[`Google Drive：${drive.status}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ''}`, `共 ${pages?.length ?? 0} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, drive.lastError ?? ''].filter(Boolean).join('\n')}>
-                <h1 className="flex-none text-[14px] font-semibold text-gray-800">稍后阅读</h1>
-                <span className={`h-1.5 w-1.5 flex-none rounded-full ${drive.lastError || !drive.connected ? 'bg-red-500' : drive.syncing ? 'animate-pulse bg-[#2563EB]' : 'bg-emerald-400'}`} aria-hidden />
-                <span className={`truncate text-[11px] ${drive.lastError ? 'text-red-600' : 'text-gray-400'}`}>{drive.connected && !drive.lastError && !drive.syncing ? '' : `${drive.status} · `}v{chrome.runtime.getManifest().version}</span>
-              </div>
+              <Nav view={view} counts={{ inbox: live.length, star: all.filter((p) => isStarred(p)).length, archive: all.length - live.length }}
+                tags={tags} tag={tag} onView={setView} onTag={setTag} untagged={untagged.length} onAutoTag={() => void autoTag()} tagging={tagging} />
               <button onClick={() => setSearching(true)} title="搜索" aria-label="搜索" className={iconBtn}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
               </button>
@@ -322,13 +330,15 @@ export function SavedPages() {
                 {(Object.keys(SORTS) as SortKey[]).map((k) => <option key={k} value={k}>{SORTS[k]}</option>)}
               </select>
             </label>
-            <button onClick={() => setSettingsOpen(true)} title="设置（模型、同步、Anki、导入 PDF / 电子书、查询记录）" aria-label="设置" className={iconBtn}>⚙</button>
+            {/* The dot is the Drive sync state. */}
+            <button onClick={() => setSettingsOpen(true)} aria-label="设置" className={`${iconBtn} relative`} data-drive-status
+              title={['设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）', '', `Google Drive：${drive.status}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ''}`, drive.lastError ?? '', `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join('\n')}>
+              ⚙<span className={`absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full ${drive.lastError || !drive.connected ? 'bg-red-500' : drive.syncing ? 'animate-pulse bg-[#2563EB]' : 'bg-emerald-400'}`} aria-hidden />
+            </button>
             <button onClick={() => saveLayout({ leftHidden: true })} title="隐藏左栏" aria-label="隐藏左栏" className={iconBtn}>«</button>
           </div>
 
-          <Nav folders={folders} selected={view} onSelect={pickView}
-            counts={{ ...folderCounts, [UNFILED]: inboxCount, [ALL]: live.length, [DOCS]: docsCount, [FIVE]: fiveCount, [ARCHIVE]: archivedCount }} />
-
+          {drive.connected && drive.lastError && <p className="mt-1 text-[11px] text-red-600">{drive.status}：{drive.lastError}</p>}
           {!drive.connected && (
             <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-800" data-drive-banner>
               <p>
@@ -346,7 +356,8 @@ export function SavedPages() {
 
           {notice && (
             <div className="mt-2 flex items-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              <span className="flex-1">{notice}</span>
+              <span className="flex-1">{notice.text}</span>
+              {notice.undo && <button className="px-1 font-medium underline" onClick={() => { notice.undo!(); setNotice('') }}>撤销</button>}
               <button onClick={() => setNotice('')} className="px-1">✕</button>
             </div>
           )}
@@ -355,17 +366,18 @@ export function SavedPages() {
         <div className="min-h-0 flex-1 overflow-y-auto border-t border-gray-200 px-3 py-1.5"
           onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
           onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); void importDropped(e.dataTransfer.files) } }}>
+          {tagging && <p className="mb-1 truncate px-1 text-[11.5px] text-[#2563EB]" data-tagging>{tagging}</p>}
           {importBusy && <p className="mb-2 truncate text-[11px] text-[#2563EB]">{importBusy}</p>}
           {pages === null ? (
             <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>
           ) : shown.length === 0 ? (
             <div className="py-16 text-center text-[13px] leading-relaxed text-gray-400">
-              {q ? '没有匹配的结果' : view === ARCHIVE ? '没有归档的文章。' : view === FIVE ? '还没有五星的文章。给文章打五星，或把文章拖到「★ 五星」上。' : view === DOCS ? '没有还没归类的 PDF 和电子书。在上面的 ⚙ 设置里导入，或把文件拖到这里。' : view === UNFILED ? 'Inbox 是空的，都归类好了。' : isFolderName(view) ? '这个文件夹里还没有文章。可以把其他分类里的文章拖到上面的文件夹上。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
+{q ? '没有匹配的结果' : tag ? `这里没有带「${tag}」标签的文章。` : view === 'archive' ? '没有归档的文章。' : view === 'star' ? '还没有加星的文章。想以后再读的，点文章上的 ☆，或把它拖到「★」上。' : all.length ? 'Inbox 清空了。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
             </div>
           ) : (
             <ul ref={pageList} className="space-y-1">
               {shown.map((p) => (
-                <PageCard key={p.id} page={p} active={current?.key === p.id} view={view} folders={folders}
+                <PageCard key={p.id} page={p} active={current?.key === p.id} knownTags={knownTags} onTag={setTag}
                   progress={progress[p.id] ?? 0} readAt={sort === 'read' ? readAt[p.id] : undefined} local={localIds.has(p.id)} connected={drive.connected}
                   task={converting[p.id] ? (converting[p.id].startsWith('失败') ? `转成网页${converting[p.id]}` : converting[p.id]) : refetch[p.id] && (refetch[p.id].startsWith('失败') ? `重新抓取${refetch[p.id]}` : refetch[p.id])}
                   onOpen={() => openReader(p.url, p.title, p.id)} onDelete={() => void remove(p)} onRefetch={() => void refetchPage(p)} onConvert={() => void convertBook(p)} />
