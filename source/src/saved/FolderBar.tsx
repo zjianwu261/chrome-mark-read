@@ -8,6 +8,8 @@ export const UNFILED = ''
 export const ARCHIVE = '\u0000archive'
 /** Pseudo-folder for 5-star pages (archived ones included). */
 export const FIVE = '\u0000five'
+/** Pseudo-folder for local PDFs and e-books. */
+export const DOCS = '\u0000docs'
 export const PAGE_DRAG_TYPE = 'application/x-markread-page'
 
 interface Props {
@@ -16,12 +18,13 @@ interface Props {
   total: number
   archivedCount: number
   fiveCount: number
+  docsCount: number
   selected: string
   onSelect: (folder: string) => void
 }
 
 /** Chips for 全部 / 未分类 / folders, plus create / rename / delete. Pages can be dropped onto a chip. */
-export function FolderBar({ folders, counts, total, archivedCount, fiveCount, selected, onSelect }: Props) {
+export function FolderBar({ folders, counts, total, archivedCount, fiveCount, docsCount, selected, onSelect }: Props) {
   const [creating, setCreating] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState('')
@@ -31,7 +34,7 @@ export function FolderBar({ folders, counts, total, archivedCount, fiveCount, se
     `max-w-full truncate rounded-full border px-2.5 py-0.5 text-[12px] ${over ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]'
       : on ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'}`
 
-  const dropProps = (target: string) => target === ALL ? {} : {
+  const dropProps = (target: string) => target === ALL || target === DOCS ? {} : {
     onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropOver(target) } },
     onDragLeave: () => setDropOver((d) => (d === target ? undefined : d)),
     onDrop: (e: React.DragEvent) => {
@@ -69,7 +72,7 @@ export function FolderBar({ folders, counts, total, archivedCount, fiveCount, se
       className="w-28 rounded-full border border-[#2563EB] bg-white px-2.5 py-0.5 text-[12px] outline-none" />
   )
 
-  const isFolder = selected !== ALL && selected !== UNFILED && selected !== ARCHIVE && selected !== FIVE
+  const isFolder = selected !== ALL && selected !== UNFILED && selected !== ARCHIVE && selected !== FIVE && selected !== DOCS
   return (
     <div className="mb-2">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -86,6 +89,8 @@ export function FolderBar({ folders, counts, total, archivedCount, fiveCount, se
                 {f} {counts[f] ?? 0}
               </button>
         ))}
+        <button className={chip(selected === DOCS, false)} onClick={() => onSelect(DOCS)}
+          title="导入的 PDF 和电子书（EPUB / MOBI / AZW3 / FB2 / CBZ）">📚 PDF / 电子书 {docsCount}</button>
         <button className={chip(selected === FIVE, dropOver === FIVE)} onClick={() => onSelect(FIVE)} {...dropProps(FIVE)}
           title="打了五星的文章（含已归档的；可把文章拖到这里打五星）">★ 五星 {fiveCount}</button>
         <button className={chip(selected === ARCHIVE, dropOver === ARCHIVE)} onClick={() => onSelect(ARCHIVE)} {...dropProps(ARCHIVE)}

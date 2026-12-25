@@ -15,6 +15,8 @@ export interface StoredArticle {
   savedAt: string
   /** The file itself, for imported PDFs. */
   pdf?: Blob
+  /** The file itself, for imported e-books (format in the page record). */
+  book?: Blob
 }
 
 function open(): Promise<IDBDatabase> {

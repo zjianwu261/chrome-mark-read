@@ -213,13 +213,40 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     const Segmenter = (Intl as unknown as { Segmenter?: new (l: string, o: { granularity: 'word' }) => Seg }).Segmenter
     const seg = Segmenter ? new Segmenter('zh', { granularity: 'word' }) : undefined
     /** The word under a point (Chinese words via Intl.Segmenter; a single character as a fallback). */
-    const wordAt = (x: number, y: number): Range | undefined => {
-      // WebKit finds no text position inside user-select:none: allow selection for the lookup only.
+    // WebKit finds no text position inside user-select:none: allow selection for the lookups only.
+    const selectable = <T,>(fn: () => T): T => {
       el.style.setProperty('-webkit-user-select', 'text')
       el.style.setProperty('user-select', 'text')
+      try { return fn() } finally {
+        el.style.setProperty('-webkit-user-select', 'none')
+        el.style.setProperty('user-select', 'none')
+      }
+    }
+    const wordAt = (x: number, y: number) => selectable(() => wordAtRaw(x, y))
+    /** While dragging: the finger is often past the end of a line, in the margin or between paragraphs.
+     *  Take the nearest word to its left on that line, else on the lines just above. */
+    const nearWord = (x: number, y: number) => selectable(() => {
+      // Only a word on the finger's own line counts (in a gap the browser snaps to whatever text is closest).
+      const onLine = (w: Range | undefined, yy: number) => {
+        if (!w) return
+        const r = w.getBoundingClientRect()
+        return yy >= r.top - 3 && yy <= r.bottom + 3 ? w : undefined
+      }
+      const loose = wordAtRaw(x, y)
+      const hit = onLine(loose, y)
+      if (hit) return hit
+      const box = el.getBoundingClientRect()
+      const cx = Math.min(Math.max(x, box.left + 2), box.right - 2)
+      for (const dy of [0, -8, -16, -26]) {
+        for (let xx = cx; xx > box.left; xx -= 14) {
+          const w = onLine(wordAtRaw(xx, y + dy), y + dy)
+          if (w) return w
+        }
+      }
+      return loose
+    })
+    const wordAtRaw = (x: number, y: number): Range | undefined => {
       const c = caretAtPoint(x, y)
-      el.style.setProperty('-webkit-user-select', 'none')
-      el.style.setProperty('user-select', 'none')
       const node = c?.startContainer
       if (!node || node.nodeType !== Node.TEXT_NODE || !el.contains(node)) return
       const text = (node as Text).data
@@ -274,18 +301,29 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
       const t = e.touches[0]
       if (!t || e.touches.length !== 1) return cancel()
       if (!active) {
-        if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) cancel() // scrolling
+        // A real move means scrolling; e-ink panels report a shaky finger, so allow some wobble.
+        if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 14) cancel()
         return
       }
       e.preventDefault() // selecting, not scrolling
-      const w = wordAt(t.clientX, t.clientY)
-      if (!w || !anchorWord) return
+      // One lookup per frame (slow e-ink devices send many moves).
+      last = { x: t.clientX, y: t.clientY }
+      if (!frame) frame = requestAnimationFrame(extend)
+    }
+    let last: { x: number; y: number } | undefined
+    let frame = 0
+    const extend = () => {
+      frame = 0
+      if (!active || !last || !anchorWord) return
+      const w = nearWord(last.x, last.y)
+      if (!w) return
       const r = document.createRange()
       if (w.compareBoundaryPoints(Range.START_TO_START, anchorWord) < 0) { r.setStart(w.startContainer, w.startOffset); r.setEnd(anchorWord.endContainer, anchorWord.endOffset) }
       else { r.setStart(anchorWord.startContainer, anchorWord.startOffset); r.setEnd(w.endContainer, w.endOffset) }
       paint(r)
     }
     const onEnd = () => {
+      if (frame) { cancelAnimationFrame(frame); extend() } // the last move counts
       const was = active
       cancel()
       if (!was || !pending.current) return
@@ -337,6 +375,27 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     fn(t)
   }
   const highlighted = bar && bar.covering.length > 0
+  // 整段: grow the selection to the whole paragraph(s) it touches.
+  const BLOCKS = 'p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6, pre, figcaption, dd, dt'
+  const blockOf = (n: Node) => (n.nodeType === 1 ? n as Element : n.parentElement)?.closest(BLOCKS)
+  const paragraphRange = (): Range | undefined => {
+    const el = root.current
+    const r = pending.current
+    if (!el || !r) return
+    const a = blockOf(r.startContainer)
+    const b = blockOf(r.endContainer)
+    if (!a || !b || !el.contains(a) || !el.contains(b)) return
+    const texts = (blk: Element) => { const w = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n as Text).data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP }); const out: Text[] = []; while (w.nextNode()) out.push(w.currentNode as Text); return out }
+    const first = texts(a)[0]
+    const bt = texts(b)
+    const lastText = bt[bt.length - 1]
+    if (!first || !lastText) return
+    const x = document.createRange()
+    x.setStart(first, first.data.length - first.data.trimStart().length)
+    x.setEnd(lastText, lastText.data.trimEnd().length)
+    return flat(x.toString()) === flat(r.toString()) ? undefined : x
+  }
+  const wholeParagraph = paragraphRange()
 
   return (
     <>
@@ -350,6 +409,14 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
             if (highlighted) for (const id of t.covering) delete s[id]
             else s[t.id] ??= t.mark
           }))}>{highlighted ? '取消高亮' : '高亮'}</button>
+          {wholeParagraph && <button onPointerDown={(e) => e.preventDefault()} onClick={() => {
+            const el = root.current
+            if (!el) return
+            pending.current = wholeParagraph
+            drawSelection(wholeParagraph)
+            const t = targetFor(el, wholeParagraph, painted.current, marksFor(url))
+            if (t) setBar(t)
+          }}>整段</button>}
           {/* 笔记 is in the explanation sheet (write after reading); a selection on a mark can still open it here. */}
           {highlighted && <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => setSheet({ target: t, note: true }))}>笔记</button>}
           <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void navigator.clipboard?.writeText(t.mark.text))}>复制</button>

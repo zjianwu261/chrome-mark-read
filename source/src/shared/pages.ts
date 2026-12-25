@@ -1,6 +1,7 @@
 import { SAVED_PAGES_KEY, type SavedPageEntry } from './messages'
 import { deleteArticle, getArticle } from './idb'
 import { getSyncedLinks, urlKey } from './sync'
+import { isFileEntry } from './books'
 
 export const PAGES_REV_KEY = 'pagesRev'
 
@@ -69,7 +70,7 @@ export async function migratePages() {
 }
 
 /** Pages that can be matched by URL (not PDFs, not old url-only stubs). */
-const dedupable = (p: SavedPageEntry) => !p.deleted && !!p.url && p.kind !== 'pdf' && !p.id.startsWith('sv:')
+const dedupable = (p: SavedPageEntry) => !p.deleted && !!p.url && !isFileEntry(p) && !p.id.startsWith('sv:')
 
 /** The saved record for this page, if any (same URL after normalizeUrl). */
 export function findSamePage(list: SavedPageEntry[], url: string): SavedPageEntry | undefined {

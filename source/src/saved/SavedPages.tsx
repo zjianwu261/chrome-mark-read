@@ -12,9 +12,10 @@ import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
 import { ReadingListImport } from './ReadingListImport'
 import { useImportJobs } from './useImportJobs'
 import { READ_DONE, READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
-import { ALL, ARCHIVE, FIVE, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
+import { ALL, ARCHIVE, DOCS, FIVE, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
 import { getFolders, moveToFolder, setArchived, setRating } from '../shared/folders'
 import { Stars } from '../shared/Stars'
+import { BOOK_ACCEPT, BOOK_MIME, bookFormat, fileBadge, isFileEntry } from '../shared/books'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { LOCAL_HL_PREFIX, editHighlights, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 
@@ -215,6 +216,8 @@ export function SavedPages() {
   const readerSrc = (url: string, title: string, id?: string, hl?: string) => {
     const pdf = id ? (pages ?? []).find((p) => p.id === id && p.kind === 'pdf') : undefined
     if (pdf) return chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(pdf.id)}`)
+    const book = id ? (pages ?? []).find((p) => p.id === id && p.kind === 'ebook') : undefined
+    if (book) return chrome.runtime.getURL(`book/index.html#saved=${encodeURIComponent(book.id)}`)
     const cand = id ?? (pages ?? []).find((p) => p.url === url)?.id
     const q = cand ? `saved=${encodeURIComponent(cand)}` : `url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`
     return chrome.runtime.getURL(`reader/index.html?${q}&embed=1${hl ? `&hl=${encodeURIComponent(hl)}` : ''}`)
@@ -222,32 +225,39 @@ export function SavedPages() {
   const openReader = (url: string, title: string, id?: string, hl?: string) =>
     setSel({ key: id ?? url, src: readerSrc(url, title, id, hl) })
 
-  // Local PDFs: the file itself goes into IndexedDB (read by the PDF reader) and is uploaded to Drive as .pdf.
+  // Local PDFs and e-books: the file itself goes into IndexedDB (read by the PDF / e-book reader) and is uploaded to Drive as is.
   const pdfInput = useRef<HTMLInputElement>(null)
   const [pdfBusy, setPdfBusy] = useState('')
   const importPdfs = async (files: FileList | File[]) => {
-    const list = [...files].filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
-    if (!list.length) { setNotice('只能导入 PDF 文件。'); return }
-    const folderNow = layout.folder && layout.folder !== ALL && layout.folder !== UNFILED && layout.folder !== ARCHIVE && layout.folder !== FIVE ? layout.folder : undefined
+    const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
+    const list = [...files].filter((f) => isPdf(f) || bookFormat(f.name))
+    if (!list.length) { setNotice('只能导入 PDF 和电子书（EPUB / MOBI / AZW3 / FB2 / CBZ）。'); return }
+    const folderNow = layout.folder && layout.folder !== ALL && layout.folder !== UNFILED && layout.folder !== ARCHIVE && layout.folder !== FIVE && layout.folder !== DOCS ? layout.folder : undefined
     let lastId = ''
     // Same file (name + size) already imported: don't add it twice, open the existing one.
-    const existing = (await listPages()).filter((p) => p.kind === 'pdf' && !p.deleted)
+    const existing = (await listPages()).filter((p) => isFileEntry(p) && !p.deleted)
     const skipped: string[] = []
     let added = 0
     let failed = false
     for (const [i, f] of list.entries()) {
       setPdfBusy(`正在导入 ${i + 1}/${list.length}：${f.name}`)
-      const title = f.name.replace(/\.pdf$/i, '') || 'PDF'
+      const format = isPdf(f) ? undefined : bookFormat(f.name)
+      const title = f.name.replace(/\.[a-z0-9]+$/i, '') || (format ? '电子书' : 'PDF')
       const dup = existing.find((p) => p.title === title && p.size === f.size)
       if (dup) { skipped.push(f.name); lastId = dup.id; continue }
       try {
         const id = crypto.randomUUID()
         const savedAt = new Date().toISOString()
-        await putArticle({ id, title, url: '', siteName: '本地 PDF', byline: '', content: '', savedAt, pdf: new Blob([f], { type: 'application/pdf' }) })
-        await editPages((l) => [{ id, title, url: '', siteName: '本地 PDF', savedAt, size: f.size, pending: true, kind: 'pdf', folder: folderNow, updatedAt: Date.now() }, ...l])
+        if (format) {
+          await putArticle({ id, title, url: '', siteName: '电子书', byline: '', content: '', savedAt, book: new Blob([f], { type: BOOK_MIME[format] }) })
+          await editPages((l) => [{ id, title, url: '', siteName: '电子书', savedAt, size: f.size, pending: true, kind: 'ebook', format, folder: folderNow, updatedAt: Date.now() }, ...l])
+        } else {
+          await putArticle({ id, title, url: '', siteName: '本地 PDF', byline: '', content: '', savedAt, pdf: new Blob([f], { type: 'application/pdf' }) })
+          await editPages((l) => [{ id, title, url: '', siteName: '本地 PDF', savedAt, size: f.size, pending: true, kind: 'pdf', folder: folderNow, updatedAt: Date.now() }, ...l])
+        }
         lastId = id
         added++
-        existing.push({ id, title, url: '', siteName: '', savedAt, size: f.size, kind: 'pdf', updatedAt: 0 })
+        existing.push({ id, title, url: '', siteName: '', savedAt, size: f.size, kind: format ? 'ebook' : 'pdf', updatedAt: 0 })
       } catch (e) {
         failed = true
         setNotice(`导入「${f.name}」失败：${e instanceof Error ? e.message : String(e)}`)
@@ -255,11 +265,14 @@ export function SavedPages() {
     }
     setPdfBusy('')
     if (failed) { /* keep the error on screen */ } else if (skipped.length) {
-      setNotice(`${added ? `已导入 ${added} 个 PDF；` : ''}${skipped.length === 1 ? `「${skipped[0]}」` : `${skipped.length} 个文件`}之前已经导入过，没有重复添加${added ? '' : '，已为你打开'}。`)
+      setNotice(`${added ? `已导入 ${added} 个文件；` : ''}${skipped.length === 1 ? `「${skipped[0]}」` : `${skipped.length} 个文件`}之前已经导入过，没有重复添加${added ? '' : '，已为你打开'}。`)
     } else if (added) {
-      setNotice(`已导入 ${added} 个 PDF。`)
+      setNotice(`已导入 ${added} 个文件。`)
     }
-    if (lastId) setSel({ key: lastId, src: chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(lastId)}`) })
+    if (lastId) {
+      const isBook = (await listPages()).find((p) => p.id === lastId)?.kind === 'ebook'
+      setSel({ key: lastId, src: chrome.runtime.getURL(`${isBook ? 'book' : 'pdf'}/index.html#saved=${encodeURIComponent(lastId)}`) })
+    }
     void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
   }
 
@@ -270,11 +283,12 @@ export function SavedPages() {
   const live = (pages ?? []).filter((p) => !p.archived)
   const archivedCount = (pages?.length ?? 0) - live.length
   const fiveCount = (pages ?? []).filter((p) => p.rating === 5).length
+  const docsCount = live.filter(isFileEntry).length
   for (const p of live) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1
   const folder = layout.folder ?? ALL
-  const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folder === FIVE || folders.includes(folder) ? folder : ALL
+  const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folder === FIVE || folder === DOCS || folders.includes(folder) ? folder : ALL
   const shown = (pages ?? []).filter((p) =>
-    (activeFolder === FIVE ? p.rating === 5 : activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder))
+    (activeFolder === FIVE ? p.rating === 5 : activeFolder === DOCS ? !p.archived && isFileEntry(p) : activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder))
     && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? '').toLowerCase().includes(q))))
   const sort = layout.sort ?? 'added'
   if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
@@ -423,11 +437,11 @@ export function SavedPages() {
               className="flex-1 rounded-xl border border-dashed border-gray-300 px-2 py-2 text-[12px] text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB]">
               ＋ 阅读清单
             </button>
-            <button onClick={() => pdfInput.current?.click()} disabled={!!pdfBusy} title="从电脑选择 PDF 文件导入（也可以直接把 PDF 拖到列表里）"
+            <button onClick={() => pdfInput.current?.click()} disabled={!!pdfBusy} title="从电脑选择 PDF 或电子书（EPUB / MOBI / AZW3 / FB2 / CBZ）导入，也可以直接把文件拖到列表里"
               className="flex-1 rounded-xl border border-dashed border-gray-300 px-2 py-2 text-[12px] text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB] disabled:opacity-60">
-              ＋ 本地 PDF
+              ＋ PDF / 电子书
             </button>
-            <input ref={pdfInput} type="file" accept="application/pdf,.pdf" multiple hidden
+            <input ref={pdfInput} type="file" accept={`application/pdf,.pdf,${BOOK_ACCEPT}`} multiple hidden
               onChange={(e) => { if (e.target.files?.length) void importPdfs(e.target.files); e.target.value = '' }} />
           </div>
           {pdfBusy && <p className="mb-2 truncate text-[11px] text-[#2563EB]">{pdfBusy}</p>}
@@ -451,14 +465,14 @@ export function SavedPages() {
             )
           })()}
           {pages !== null && pages.length > 0 && (
-            <FolderBar folders={folders} counts={folderCounts} total={live.length} archivedCount={archivedCount} fiveCount={fiveCount} selected={activeFolder}
+            <FolderBar folders={folders} counts={folderCounts} total={live.length} archivedCount={archivedCount} fiveCount={fiveCount} docsCount={docsCount} selected={activeFolder}
               onSelect={(f) => saveLayout({ folder: f })} />
           )}
           {pages === null ? (
             <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>
           ) : shown.length === 0 ? (
             <div className="py-16 text-center text-[13px] leading-relaxed text-gray-400">
-              {q ? '没有匹配的结果' : activeFolder === ARCHIVE ? '没有归档的文章。' : activeFolder === FIVE ? '还没有五星的文章。给文章打五星，或把文章拖到「★ 五星」上。' : activeFolder !== ALL ? '这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
+              {q ? '没有匹配的结果' : activeFolder === ARCHIVE ? '没有归档的文章。' : activeFolder === FIVE ? '还没有五星的文章。给文章打五星，或把文章拖到「★ 五星」上。' : activeFolder === DOCS ? '还没有 PDF 和电子书。点上面的「＋ PDF / 电子书」，或把文件拖到列表里。' : activeFolder !== ALL ? '这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
             </div>
           ) : (
             <ul className="space-y-1.5">
@@ -475,7 +489,7 @@ export function SavedPages() {
                     )}
                     <div className={`line-clamp-2 text-[13px] font-semibold leading-snug ${active ? 'text-[#2563EB]' : ''}`} title={p.title}>{p.title}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500">
-                      {p.kind === 'pdf' && <span className="rounded bg-red-50 px-1 font-medium text-red-600">PDF</span>}
+                      {isFileEntry(p) && <span className="rounded bg-red-50 px-1 font-medium text-red-600">{fileBadge(p)}</span>}
                       {activeFolder === ALL && p.folder && <span className="max-w-[120px] truncate rounded bg-blue-50 px-1 text-[#2563EB]" title="所在文件夹">{p.folder}</span>}
                       {/* Rated: stars always shown; unrated: on hover / when open, to rate it from the list. */}
                       <span className={p.rating || active ? 'inline-flex text-gray-400' : 'hidden text-gray-400 group-hover:inline-flex'}>
@@ -489,7 +503,7 @@ export function SavedPages() {
                       {p.driveFileId && <span className="rounded bg-emerald-50 px-1 text-emerald-700">已上传</span>}
                       {p.pending && <span className="rounded bg-amber-50 px-1 text-amber-700" title={drive.connected ? (p.uploadError ? `上传失败，会自动重试：${p.uploadError}` : '等待下次同步上传') : '还没连接 Google Drive，正文只存在这台电脑上；连接后自动上传'}>待上传</span>}
                       {onlyElsewhere && p.driveFileId && <span className="rounded bg-gray-100 px-1">仅其他设备</span>}
-                      {!p.driveFileId && !p.pending && p.kind !== 'pdf' && <span className="rounded bg-gray-100 px-1" title="Drive 上没有这篇的文件，打开时会重新读取原网页">仅原网页</span>}
+                      {!p.driveFileId && !p.pending && !isFileEntry(p) && <span className="rounded bg-gray-100 px-1" title="Drive 上没有这篇的文件，打开时会重新读取原网页">仅原网页</span>}
                     </div>
                     <div className={`mt-1.5 gap-1.5 ${active ? 'flex' : 'hidden group-hover:flex'}`} onClick={(e) => e.stopPropagation()}>
                       <select value={p.folder ?? UNFILED} onChange={(e) => void moveToFolder([p.id], e.target.value || undefined)}
@@ -502,7 +516,7 @@ export function SavedPages() {
                       )}
                       <button onClick={() => void setArchived([p.id], !p.archived)} className={btn}
                         title={p.archived ? '放回「全部」（保留原文件夹）' : '归档后不在「全部」和文件夹里显示，在「归档」里能找到'}>{p.archived ? '取消归档' : '归档'}</button>
-                      {p.kind !== 'pdf' && /^https?:/i.test(p.url) && (
+                      {!isFileEntry(p) && /^https?:/i.test(p.url) && (
                         <button onClick={() => void refetchPage(p)} disabled={!!refetch[p.id]?.startsWith('正在')} className={btn}
                           title="重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）">{refetch[p.id]?.startsWith('正在') ? '抓取中…' : '重新抓取'}</button>
                       )}

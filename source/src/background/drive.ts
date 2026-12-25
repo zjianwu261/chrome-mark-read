@@ -10,6 +10,7 @@
  * (newest updatedAt wins; a newer deletion wins), so concurrent edits converge on the
  * next sync even though the file itself is last-writer-wins.
  */
+import { BOOK_MIME } from '../shared/books'
 import { listHistory, mergeHistory, mergeRecords, putHistory, sameHistoryRecord, type HistoryRecord } from '../shared/history'
 import { getArticle, deleteArticle, putArticle } from '../shared/idb'
 import type { SavedPageEntry } from '../shared/messages'
@@ -198,6 +199,10 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
       if (art.pdf) {
         fileId = await put(`${day}_${sanitizeFilename(art.title)}.pdf`, art.pdf, 'application/pdf')
         size = art.pdf.size
+      } else if (art.book) {
+        const format = rec.format ?? 'epub'
+        fileId = await put(`${day}_${sanitizeFilename(art.title)}.${format}`, art.book, BOOK_MIME[format] ?? 'application/octet-stream')
+        size = art.book.size
       } else {
         const html = buildCleanHtml(art)
         fileId = await put(`${day}_${sanitizeFilename(art.title)}.html`, html, 'text/html')
@@ -433,6 +438,11 @@ export async function downloadPage(id: string): Promise<{ ok: boolean; error?: s
     if (rec.kind === 'pdf') {
       const pdf = await (await api(`/drive/v3/files/${rec.driveFileId}?alt=media`)).blob()
       await putArticle({ id, title: rec.title, url: rec.url, siteName: rec.siteName, byline: '', content: '', savedAt: rec.savedAt, pdf: new Blob([pdf], { type: 'application/pdf' }) })
+      return { ok: true }
+    }
+    if (rec.kind === 'ebook') {
+      const book = await (await api(`/drive/v3/files/${rec.driveFileId}?alt=media`)).blob()
+      await putArticle({ id, title: rec.title, url: rec.url, siteName: rec.siteName, byline: '', content: '', savedAt: rec.savedAt, book })
       return { ok: true }
     }
     const parsed = parsePageHtml(await downloadText(rec.driveFileId))

@@ -33,6 +33,9 @@ export const cachedArticleIds = async () => new Set(await run<string[]>('article
 /** Drop offline copies of pages that are no longer in the list. */
 export async function pruneArticles(keep: Set<string>) {
   for (const id of await cachedArticleIds()) if (!keep.has(id)) await run('articles', 'readwrite', (s) => s.delete(id))
+  // E-book files (kv 'book:<id>')
+  const keys = await run<IDBValidKey[]>('kv', 'readonly', (s) => s.getAllKeys())
+  for (const k of keys) if (typeof k === 'string' && k.startsWith('book:') && !keep.has(k.slice(5))) await run('kv', 'readwrite', (s) => s.delete(k))
 }
 export const getKv = <T,>(key: string) => run<T | undefined>('kv', 'readonly', (s) => s.get(key))
 export const setKv = (key: string, value: unknown) => run('kv', 'readwrite', (s) => s.put(value, key))

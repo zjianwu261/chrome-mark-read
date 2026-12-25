@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { fileBadge, isFileEntry } from '../shared/books'
+import { BOOK_COLORS, BookView } from '../shared/BookView'
 import type { SavedPageEntry } from '../shared/messages'
 import { parsePageHtml } from '../background/pageHtml'
 import { sanitize } from '../shared/sanitize'
@@ -23,6 +25,7 @@ const ALL = '*'
 const UNFILED = ''
 const ARCHIVE = '\u0000archive'
 const FIVE = '\u0000five' // 5-star pages, archived ones included
+const DOCS = '\u0000docs' // local PDFs and e-books
 
 /** Exchange reading progress with the other devices (reading.json). Best effort: never fails a sync. */
 const pushReading = async () => { try { applyReading(await syncReading(localReading())) } catch { /* next time */ } }
@@ -261,11 +264,13 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
   const folders = useMemo(() => [...new Set(pages.filter((p) => !p.archived && p.folder).map((p) => p.folder!))].sort((a, b) => a.localeCompare(b, 'zh')), [pages])
   const archivedCount = pages.filter((p) => p.archived).length
   const fiveCount = pages.filter((p) => p.rating === 5).length
+  const docsCount = pages.filter((p) => !p.archived && isFileEntry(p)).length
   const hasUnfiled = folders.length > 0 && pages.some((p) => !p.archived && !p.folder)
   const [sort, setSort] = useState<SortKey>(loadSort)
   const shown = pages.filter((p) => {
     if (folder === FIVE ? p.rating !== 5 : folder === ARCHIVE ? !p.archived : p.archived) return false
-    if (folder !== ALL && folder !== ARCHIVE && folder !== FIVE && (p.folder ?? UNFILED) !== folder) return false
+    if (folder === DOCS && !isFileEntry(p)) return false
+    if (folder !== ALL && folder !== ARCHIVE && folder !== FIVE && folder !== DOCS && (p.folder ?? UNFILED) !== folder) return false
     const k = q.trim().toLowerCase()
     return !k || p.title.toLowerCase().includes(k) || p.siteName?.toLowerCase().includes(k) || p.url.toLowerCase().includes(k)
   })
@@ -300,6 +305,7 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
           {chip(ALL, '全部')}
           {hasUnfiled && chip(UNFILED, '未分类')}
           {folders.map((f) => chip(f, f))}
+          {docsCount > 0 && chip(DOCS, `📚 PDF / 电子书 ${docsCount}`)}
           {fiveCount > 0 && chip(FIVE, `★ 五星 ${fiveCount}`)}
           {archivedCount > 0 && chip(ARCHIVE, `🗄 归档 ${archivedCount}`)}
         </div>
@@ -321,7 +327,7 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
                 left={{ label: '删除', color: '#dc2626', run: () => onDelete(p) }}>
               <button onClick={() => onOpen(p.id)} className="block w-full border-b border-gray-100 px-4 py-3 text-left active:bg-gray-50">
                 <div className={`text-[15px] font-medium leading-snug ${done ? 'text-gray-400' : 'text-gray-900'}`}>
-                  {p.kind === 'pdf' && <span className="mr-1 rounded bg-red-50 px-1 text-[11px] text-red-600">PDF</span>}
+                  {isFileEntry(p) && <span className="mr-1 rounded bg-red-50 px-1 text-[11px] text-red-600">{fileBadge(p)}</span>}
                   {p.title || p.url}
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-gray-400">
@@ -392,7 +398,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
       try {
         const cached = await getCachedArticle(id)
         // Show the offline copy at once; if the record changed since (re-fetched on the computer), quietly swap in Drive's copy.
-        const stale = !!cached && !!page?.driveFileId && page.kind !== 'pdf' && cached.ver !== page.updatedAt && navigator.onLine
+        const stale = !!cached && !!page?.driveFileId && !isFileEntry(page) && cached.ver !== page.updatedAt && navigator.onLine
         if (cached) {
           if (alive) setArticle(cached)
           if (!stale) return
@@ -408,7 +414,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
         // Opened from a link before the list has loaded: wait for it (this effect runs again then).
         if (!page?.driveFileId && !listReady) return
         if (!page?.driveFileId) throw new Error('列表里找不到这篇文章，回到列表刷新一下。')
-        if (page.kind === 'pdf') return
+        if (isFileEntry(page)) return
         const parsed = parsePageHtml(await fetchText(page.driveFileId))
         if (!parsed) throw new Error('无法解析 Drive 上的文件。')
         const a: CachedArticle = { ...parsed, id, ver: page.updatedAt }
@@ -685,6 +691,8 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
         style={{ paddingLeft: `max(${margin}px, env(safe-area-inset-left))`, paddingRight: `max(${margin}px, env(safe-area-inset-right))` }}>
         {page?.kind === 'pdf' ? (
           <PdfNotice page={page} />
+        ) : page?.kind === 'ebook' ? (
+          <BookPane page={page} prefs={prefs} eink={eink} onCached={onCached} />
         ) : error ? (
           <p className="py-16 text-center text-sm text-red-600">{error}</p>
         ) : !article ? (
@@ -767,6 +775,50 @@ function Dock({ eink, archived, marks, onMarks, shareUrl, title, onArchive, onDe
         <button className={item + ' text-red-600'} disabled={!onDelete} onClick={onDelete}>{icon(ICONS.trash)}删除</button>
       </div>
     </nav>
+  )
+}
+
+/** An e-book from Drive, paginated in the page (cached on the device after the first download). */
+function BookPane({ page, prefs, eink, onCached }: { page: SavedPageEntry; prefs: Prefs; eink: boolean; onCached: (id: string) => void }) {
+  const [file, setFile] = useState<Blob>()
+  const [err, setErr] = useState<string>()
+  const [box, setBox] = useState<{ top: number; bottom: number }>()
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        let blob = await getKv<Blob>('book:' + page.id).catch(() => undefined)
+        if (!blob) {
+          if (!page.driveFileId) throw new Error('这本书还没上传到 Google Drive：在电脑上打开稍后阅读同步一下。')
+          blob = await fetchBlob(page.driveFileId)
+          await setKv('book:' + page.id, blob).catch(() => {})
+          onCached(page.id)
+        }
+        if (alive) setFile(blob)
+      } catch (e) {
+        if (alive) setErr(e instanceof NeedAuth ? '登录已过期：回到列表点「刷新」后再试。' : !navigator.onLine ? '没有网络，这本书还没有缓存到这台设备。' : e instanceof Error ? e.message : String(e))
+      }
+    })()
+    return () => { alive = false }
+  }, [page.id, page.driveFileId])
+  // The book fills the screen between the top bar and the bottom buttons (it pages by itself, nothing scrolls).
+  useEffect(() => {
+    const measure = () => setBox({
+      top: document.querySelector('.reader > header')?.getBoundingClientRect().bottom ?? 0,
+      bottom: innerHeight - (document.querySelector('.reader .dock')?.getBoundingClientRect().top ?? innerHeight),
+    })
+    measure()
+    addEventListener('resize', measure)
+    return () => removeEventListener('resize', measure)
+  }, [])
+  const colors = BOOK_COLORS[eink ? 'eink' : prefs.theme]
+  if (err) return <p className="py-16 text-center text-sm text-red-600">{err}</p>
+  if (!file || !box) return <p className="muted py-16 text-center text-sm">正在从 Google Drive 下载…</p>
+  return (
+    <div className="fixed inset-x-0 z-0" style={{ top: box.top, bottom: box.bottom }}>
+      <BookView file={file} format={page.format ?? 'epub'} start={getPos(page.id)} colors={colors} fontSize={prefs.size} font={prefs.font} eink={eink}
+        onProgress={(f) => setPos(page.id, f)} />
+    </div>
   )
 }
 

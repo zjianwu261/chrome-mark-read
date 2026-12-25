@@ -23,6 +23,7 @@ export default defineConfig({
         options: fileURLToPath(new URL('./src/options/index.html', import.meta.url)),
         saved: fileURLToPath(new URL('./src/saved/index.html', import.meta.url)),
         reader: fileURLToPath(new URL('./src/reader/index.html', import.meta.url)),
+        book: fileURLToPath(new URL('./src/book/index.html', import.meta.url)),
       },
     },
   },

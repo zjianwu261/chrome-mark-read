@@ -125,7 +125,9 @@ export interface SavedPageEntry {
   pending?: boolean
   uploadError?: string
   /** 'pdf' = a local PDF file imported into 稍后阅读 (stored as a Blob, uploaded as .pdf). Absent = web article. */
-  kind?: 'pdf'
+  kind?: 'pdf' | 'ebook'
+  /** E-books: the file type ('epub', 'mobi', 'azw3', 'fb2', 'cbz' …), also the Drive file's extension. */
+  format?: string
   /** Archived: hidden from 全部 / folders, listed under 归档. Shared between devices. */
   archived?: boolean
   /** 稍后阅读 folder name; absent = 未分类. Shared between devices. */

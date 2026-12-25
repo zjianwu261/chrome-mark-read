@@ -9,7 +9,7 @@ import { savePage } from './savePage'
 export async function refetchPage(id: string): Promise<{ ok: boolean; error?: string; message?: string }> {
   const rec = (await listPages()).find((p) => p.id === id && !p.deleted)
   if (!rec) return { ok: false, error: '找不到这篇文章。' }
-  if (rec.kind === 'pdf') return { ok: false, error: '本地 PDF 没有原网页，不能重新抓取。' }
+  if (rec.kind === 'pdf' || rec.kind === 'ebook') return { ok: false, error: '本地文件没有原网页，不能重新抓取。' }
   if (!/^https?:\/\//i.test(rec.url)) return { ok: false, error: '这篇没有可以打开的原网页地址。' }
   try {
     const a = await fetchRemoteArticle(rec.url, rec.title, { fresh: true })
