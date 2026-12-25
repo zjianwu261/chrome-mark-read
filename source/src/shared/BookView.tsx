@@ -15,12 +15,15 @@ interface FoliateView extends HTMLElement {
   goRight(): Promise<void>
   prev(): Promise<void>
   next(): Promise<void>
-  book?: { metadata?: { title?: unknown } }
+  book?: { metadata?: { title?: unknown }; toc?: TocItem[] }
   renderer: HTMLElement & { next(): Promise<void>; setStyles?(css: string): void }
   getCFI(index: number, range: Range): string
   addAnnotation(a: { value: string }): Promise<unknown>
   deleteAnnotation(a: { value: string }): Promise<unknown>
 }
+
+/** A table-of-contents entry (nested). */
+export interface TocItem { label?: string; href?: string; subitems?: TocItem[] | null }
 
 /** A passage picked in the book: CFI (position that survives re-pagination), the text and its paragraph. */
 export interface BookSelection {
@@ -35,6 +38,8 @@ export interface BookViewHandle {
   clearSelection(): void
   /** CFI of the page on screen (exact, unlike the fraction). */
   location(): string | undefined
+  /** Jump to a table-of-contents entry (its href) or a CFI. */
+  goTo(target: string): void
   /** Grow the pending selection to its whole paragraph(s); reports it through onSelect. */
   expandToParagraph(): boolean
   /** Previous / next page (reading order). */
@@ -70,6 +75,10 @@ interface Props {
   touchSelect?: boolean
   onSelect?: (s: BookSelection | undefined) => void
   marks?: BookMark[]
+  /** The book's table of contents, once it's open (empty when it has none). */
+  onToc?: (toc: TocItem[]) => void
+  /** The table-of-contents entry the page on screen belongs to (its href). */
+  onChapter?: (href: string | undefined) => void
   /** A tap on a drawn highlight (with where it is on screen, viewport coordinates). */
   onMark?: (cfi: string, rects?: () => DOMRect[]) => void
 }
@@ -100,7 +109,7 @@ const bookCss = ({ colors, fontSize, font, touchSelect }: Pick<Props, 'colors' |
  * An e-book, paginated (foliate-js). Tap the left third / ← / PageUp: previous page; tap elsewhere / → / PageDown / space: next.
  * Swiping turns pages too (foliate's own gesture).
  */
-export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ file, format, start, startCfi, colors, fontSize, font, eink, maxWidth = 720, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
+export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ file, format, start, startCfi, colors, fontSize, font, eink, maxWidth = 720, onProgress, touchSelect, onSelect, marks, onMark, onToc, onChapter }, ref) {
   const box = useRef<HTMLDivElement>(null)
   const viewRef = useRef<FoliateView>()
   const [error, setError] = useState<string>()
@@ -109,8 +118,8 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
   progress.current = onProgress
   const style = useRef({ colors, fontSize, font, touchSelect })
   style.current = { colors, fontSize, font, touchSelect }
-  const cb = useRef({ onSelect, onMark })
-  cb.current = { onSelect, onMark }
+  const cb = useRef({ onSelect, onMark, onToc, onChapter })
+  cb.current = { onSelect, onMark, onToc, onChapter }
   const marksRef = useRef(marks)
   marksRef.current = marks
   const markColor = useRef(eink ? '#000000' : '#facc15')
@@ -121,9 +130,9 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
   const syncMarks = useRef<() => void>(() => {})
   const widthAttr = useRef('720px')
   widthAttr.current = maxWidth === 'none' ? '4000px' : `${maxWidth}px`
-  const api = useRef<Omit<BookViewHandle, 'location'>>({ clearSelection: () => {}, expandToParagraph: () => false, turn: () => {} })
+  const api = useRef<Omit<BookViewHandle, 'location' | 'goTo'>>({ clearSelection: () => {}, expandToParagraph: () => false, turn: () => {} })
   const cfiNow = useRef<string>()
-  useImperativeHandle(ref, () => ({ location: () => cfiNow.current, clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph(), turn: (d) => api.current.turn(d) }), [])
+  useImperativeHandle(ref, () => ({ location: () => cfiNow.current, goTo: (t) => { void viewRef.current?.goTo(t).catch(() => {}) }, clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph(), turn: (d) => api.current.turn(d) }), [])
 
   useEffect(() => {
     const host = box.current
@@ -406,8 +415,9 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
     let t: ReturnType<typeof setTimeout> | undefined
     const onRelocate = (e: Event) => {
       if (pending.current || mouseSel || markOpen) { markOpen = false; clear(); cb.current.onSelect?.(undefined) } // the page moved under the selection / toolbar
-      const { fraction: f, cfi } = (e as CustomEvent<{ fraction?: number; cfi?: string }>).detail
+      const { fraction: f, cfi, tocItem } = (e as CustomEvent<{ fraction?: number; cfi?: string; tocItem?: { href?: string } }>).detail
       if (cfi) cfiNow.current = cfi
+      cb.current.onChapter?.(tocItem?.href)
       if (typeof f !== 'number') return
       clearTimeout(t)
       t = setTimeout(() => progress.current?.(Math.min(1, Math.max(0, f))), 400)
@@ -431,6 +441,7 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
       try {
         await view.open(new File([file], `book.${format}`, { type: BOOK_MIME[format] ?? '' }))
         if (!alive) return
+        cb.current.onToc?.(view.book?.toc ?? [])
         const r = view.renderer
         r.setAttribute('flow', 'paginated')
         r.setAttribute('margin', '40px')

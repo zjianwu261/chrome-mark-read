@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-BR_dPfje.js","./client-C0CDresp.js","./pages-BbGoonvV.js","./idb-DAQptKq1.js","./InlineExplanation-C-cYfFsf.js","./Markdown-DjJw-V-8.js","./storage-DVMC2nf4.js","./Root-dxyFdslk.js","./Stars-CGB_yHFJ.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-BP0VAIAY.js","./client-C0CDresp.js","./pages-BbGoonvV.js","./idb-DAQptKq1.js","./InlineExplanation-C-cYfFsf.js","./Markdown-DjJw-V-8.js","./storage-DVMC2nf4.js","./Root-dxyFdslk.js","./Stars-CGB_yHFJ.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -759,7 +759,7 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-BR_dPfje.js");
+      const { EPUB: EPUB2 } = await import("./epub-BP0VAIAY.js");
       return { EPUB: EPUB2 };
     }, true ? __vite__mapDeps([0,1,2,3,4,5,6,7,8]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
@@ -783,7 +783,7 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-BR_dPfje.js");
+        const { EPUB: EPUB2 } = await import("./epub-BP0VAIAY.js");
         return { EPUB: EPUB2 };
       }, true ? __vite__mapDeps([0,1,2,3,4,5,6,7,8]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();
@@ -1379,7 +1379,7 @@ const bookCss = ({ colors, fontSize, font, touchSelect }) => `
   pre { white-space: pre-wrap !important; }
   img, svg, video { max-width: 100%; height: auto; }
 `;
-const BookView = reactExports.forwardRef(function BookView2({ file, format, start, startCfi, colors, fontSize, font, eink, maxWidth = 720, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
+const BookView = reactExports.forwardRef(function BookView2({ file, format, start, startCfi, colors, fontSize, font, eink, maxWidth = 720, onProgress, touchSelect, onSelect, marks, onMark, onToc, onChapter }, ref) {
   const box = reactExports.useRef(null);
   const viewRef = reactExports.useRef();
   const [error, setError] = reactExports.useState();
@@ -1388,8 +1388,8 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
   progress.current = onProgress;
   const style = reactExports.useRef({ colors, fontSize, font, touchSelect });
   style.current = { colors, fontSize, font, touchSelect };
-  const cb = reactExports.useRef({ onSelect, onMark });
-  cb.current = { onSelect, onMark };
+  const cb = reactExports.useRef({ onSelect, onMark, onToc, onChapter });
+  cb.current = { onSelect, onMark, onToc, onChapter };
   const marksRef = reactExports.useRef(marks);
   marksRef.current = marks;
   const markColor = reactExports.useRef(eink ? "#000000" : "#facc15");
@@ -1404,7 +1404,11 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
   }, expandToParagraph: () => false, turn: () => {
   } });
   const cfiNow = reactExports.useRef();
-  reactExports.useImperativeHandle(ref, () => ({ location: () => cfiNow.current, clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph(), turn: (d) => api.current.turn(d) }), []);
+  reactExports.useImperativeHandle(ref, () => ({ location: () => cfiNow.current, goTo: (t) => {
+    var _a;
+    void ((_a = viewRef.current) == null ? void 0 : _a.goTo(t).catch(() => {
+    }));
+  }, clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph(), turn: (d) => api.current.turn(d) }), []);
   reactExports.useEffect(() => {
     const host = box.current;
     if (!host) return;
@@ -1779,14 +1783,15 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
     };
     let t;
     const onRelocate = (e) => {
-      var _a, _b;
+      var _a, _b, _c, _d;
       if (pending.current || mouseSel || markOpen) {
         markOpen = false;
         clear();
         (_b = (_a = cb.current).onSelect) == null ? void 0 : _b.call(_a, void 0);
       }
-      const { fraction: f, cfi } = e.detail;
+      const { fraction: f, cfi, tocItem } = e.detail;
       if (cfi) cfiNow.current = cfi;
+      (_d = (_c = cb.current).onChapter) == null ? void 0 : _d.call(_c, tocItem == null ? void 0 : tocItem.href);
       if (typeof f !== "number") return;
       clearTimeout(t);
       t = setTimeout(() => {
@@ -1816,10 +1821,11 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
     view.addEventListener("draw-annotation", onDrawAnnotation);
     view.addEventListener("show-annotation", onShowAnnotation);
     void (async () => {
-      var _a;
+      var _a, _b, _c, _d;
       try {
         await view.open(new File([file], `book.${format}`, { type: BOOK_MIME[format] ?? "" }));
         if (!alive) return;
+        (_c = (_b = cb.current).onToc) == null ? void 0 : _c.call(_b, ((_a = view.book) == null ? void 0 : _a.toc) ?? []);
         const r = view.renderer;
         r.setAttribute("flow", "paginated");
         r.setAttribute("margin", "40px");
@@ -1827,7 +1833,7 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
         r.setAttribute("max-column-count", "1");
         r.setAttribute("max-inline-size", widthAttr.current);
         if (!eink) r.setAttribute("animated", "");
-        (_a = r.setStyles) == null ? void 0 : _a.call(r, bookCss(style.current));
+        (_d = r.setStyles) == null ? void 0 : _d.call(r, bookCss(style.current));
         let placed = false;
         if (startCfi) placed = await view.goTo(startCfi).then(() => true, () => false);
         if (!placed) {
@@ -1890,7 +1896,9 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
 });
 function BookPage() {
   var _a;
-  const id = new URLSearchParams(location.hash.slice(1)).get("saved") ?? "";
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const id = hash.get("saved") ?? "";
+  const embed = hash.get("embed") === "1";
   const [rec, setRec] = reactExports.useState();
   const [file, setFile] = reactExports.useState();
   const [start, setStart] = reactExports.useState();
@@ -1898,6 +1906,18 @@ function BookPage() {
   const [prefs, setPrefsState] = reactExports.useState(DEFAULT_PREFS);
   const [pct, setPct] = reactExports.useState();
   const view = reactExports.useRef(null);
+  const [toc, setToc] = reactExports.useState();
+  const [chapter, setChapter] = reactExports.useState();
+  const [showToc, setShowTocState] = reactExports.useState(() => (localStorage.getItem("mr-book-toc") ?? (innerWidth >= 900 ? "1" : "0")) === "1");
+  const setShowToc = (on) => {
+    setShowTocState(on);
+    localStorage.setItem("mr-book-toc", on ? "1" : "0");
+  };
+  const tocBox = reactExports.useRef(null);
+  reactExports.useEffect(() => {
+    var _a2, _b;
+    (_b = (_a2 = tocBox.current) == null ? void 0 : _a2.querySelector('[aria-current="true"]')) == null ? void 0 : _b.scrollIntoView({ block: "nearest" });
+  }, [chapter, showToc, toc]);
   const hlUrl = "book:" + id;
   const hlKey = LOCAL_HL_PREFIX + hlUrl;
   const [saved, setSaved] = reactExports.useState({});
@@ -2048,47 +2068,90 @@ function BookPage() {
   const btn = "rounded px-2 py-0.5 hover:opacity-80 disabled:opacity-30";
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex h-full flex-col", style: { background: c.bg, color: c.fg }, children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[13px]", style: { borderColor: c.line }, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setShowToc(!showToc), "aria-pressed": showToc, title: showToc ? "收起目录" : "显示目录", children: "☰ 目录" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded px-1 text-[11px] font-medium", style: { border: `1px solid ${c.line}` }, children: ((rec == null ? void 0 : rec.format) ?? "BOOK").toUpperCase() }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 flex-1 truncate font-medium", children: (rec == null ? void 0 : rec.title) ?? "" }),
       pct != null && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { style: { color: c.muted }, className: "tabular-nums", children: [
         pct,
         "%"
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, disabled: prefs.size <= SIZE.min, onClick: () => setPrefs({ ...prefs, size: prefs.size - 1 }), title: "字号减小", children: "A−" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, disabled: prefs.size >= SIZE.max, onClick: () => setPrefs({ ...prefs, size: prefs.size + 1 }), title: "字号增大", children: "A+" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setPrefs({ ...prefs, font: prefs.font === "sans" ? "serif" : "sans" }), title: "切换黑体 / 宋体", children: prefs.font === "sans" ? "黑体" : "宋体" }),
-      Object.keys(THEMES).map((t) => /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "button",
-        {
-          onClick: () => setPrefs({ ...prefs, theme: t }),
-          title: THEMES[t].label,
-          "aria-pressed": prefs.theme === t,
-          className: "h-4 w-4 rounded-full",
-          style: { background: THEMES[t].swatch, border: `1px solid ${prefs.theme === t ? c.link : c.line}`, outline: prefs.theme === t ? `1px solid ${c.link}` : void 0 }
-        },
-        t
-      )),
+      !embed && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, disabled: prefs.size <= SIZE.min, onClick: () => setPrefs({ ...prefs, size: prefs.size - 1 }), title: "字号减小", children: "A−" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, disabled: prefs.size >= SIZE.max, onClick: () => setPrefs({ ...prefs, size: prefs.size + 1 }), title: "字号增大", children: "A+" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setPrefs({ ...prefs, font: prefs.font === "sans" ? "serif" : "sans" }), title: "切换黑体 / 宋体", children: prefs.font === "sans" ? "黑体" : "宋体" }),
+        Object.keys(THEMES).map((t) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            onClick: () => setPrefs({ ...prefs, theme: t }),
+            title: THEMES[t].label,
+            "aria-pressed": prefs.theme === t,
+            className: "h-4 w-4 rounded-full",
+            style: { background: THEMES[t].swatch, border: `1px solid ${prefs.theme === t ? c.link : c.line}`, outline: prefs.theme === t ? `1px solid ${c.link}` : void 0 }
+          },
+          t
+        ))
+      ] }),
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx(Stars, { value: rec.rating, size: 14, onChange: (v) => void setRating(id, v) }),
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: archive, children: rec.archived ? "取消归档" : "🗄 归档" })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 flex-1", children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm text-red-600", children: error }) : file && start != null ? /* @__PURE__ */ jsxRuntimeExports.jsx(
-      BookView,
-      {
-        file,
-        format: (rec == null ? void 0 : rec.format) ?? "epub",
-        start,
-        colors: c,
-        fontSize: prefs.size,
-        font: prefs.font,
-        maxWidth: ((_a = WIDTHS[prefs.width]) == null ? void 0 : _a.max) ?? 800,
-        onProgress,
-        ref: view,
-        onSelect,
-        marks,
-        onMark
-      }
-    ) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm", style: { color: c.muted }, children: "正在打开…" }) })
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex min-h-0 flex-1", children: [
+      showToc && file && /* @__PURE__ */ jsxRuntimeExports.jsx("nav", { ref: tocBox, className: "w-60 shrink-0 overflow-y-auto border-r py-2 text-[13px] leading-snug", style: { borderColor: c.line }, "aria-label": "目录", children: toc == null ? null : toc.length ? /* @__PURE__ */ jsxRuntimeExports.jsx(TocList, { items: toc, depth: 0, current: chapter, colors: c, onPick: (href) => {
+        var _a2;
+        return (_a2 = view.current) == null ? void 0 : _a2.goTo(href);
+      } }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "px-4 py-2", style: { color: c.muted }, children: "这本书没有目录。" }) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 min-w-0 flex-1", children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm text-red-600", children: error }) : file && start != null ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+        BookView,
+        {
+          file,
+          format: (rec == null ? void 0 : rec.format) ?? "epub",
+          start,
+          colors: c,
+          fontSize: prefs.size,
+          font: prefs.font,
+          maxWidth: ((_a = WIDTHS[prefs.width]) == null ? void 0 : _a.max) ?? 800,
+          onProgress,
+          ref: view,
+          onSelect,
+          marks,
+          onMark,
+          onToc: setToc,
+          onChapter: setChapter
+        }
+      ) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm", style: { color: c.muted }, children: "正在打开…" }) })
+    ] })
   ] });
+}
+function TocList({ items, depth, current, colors, onPick }) {
+  const holds = (it) => {
+    var _a;
+    return it.href === current || !!((_a = it.subitems) == null ? void 0 : _a.some(holds));
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: items.map((it, i) => {
+    var _a, _b, _c;
+    const here = !!current && it.href === current;
+    const inside = !here && holds(it);
+    return /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          disabled: !it.href,
+          onClick: () => it.href && onPick(it.href),
+          "aria-current": here,
+          className: "block w-full truncate py-1 pr-3 text-left hover:opacity-80",
+          title: (_a = it.label) == null ? void 0 : _a.trim(),
+          style: {
+            paddingLeft: 16 + depth * 14,
+            color: here ? colors.link : depth ? colors.muted : colors.fg,
+            fontWeight: here || inside ? 600 : void 0,
+            background: here ? `color-mix(in srgb, ${colors.link} 12%, transparent)` : void 0,
+            borderLeft: `3px solid ${here ? colors.link : "transparent"}`
+          },
+          children: ((_b = it.label) == null ? void 0 : _b.trim()) || "（无标题）"
+        }
+      ),
+      !!((_c = it.subitems) == null ? void 0 : _c.length) && /* @__PURE__ */ jsxRuntimeExports.jsx(TocList, { items: it.subitems, depth: depth + 1, current, colors, onPick })
+    ] }, i);
+  }) });
 }
 clientExports.createRoot(document.getElementById("root")).render(
   /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(BookPage, {}) })

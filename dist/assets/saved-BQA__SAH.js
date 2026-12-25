@@ -703,7 +703,7 @@ function SavedPages() {
     const pdf = id ? (pages ?? []).find((p) => p.id === id && p.kind === "pdf") : void 0;
     if (pdf) return chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(pdf.id)}`);
     const book = id ? (pages ?? []).find((p) => p.id === id && p.kind === "ebook") : void 0;
-    if (book) return chrome.runtime.getURL(`book/index.html#saved=${encodeURIComponent(book.id)}`);
+    if (book) return chrome.runtime.getURL(`book/index.html#saved=${encodeURIComponent(book.id)}&embed=1`);
     const cand = id ?? ((_a2 = (pages ?? []).find((p) => p.url === url)) == null ? void 0 : _a2.id);
     const q2 = cand ? `saved=${encodeURIComponent(cand)}` : `url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`;
     return chrome.runtime.getURL(`reader/index.html?${q2}&embed=1${hl ? `&hl=${encodeURIComponent(hl)}` : ""}`);
@@ -762,7 +762,7 @@ function SavedPages() {
     }
     if (lastId) {
       const isBook = ((_a2 = (await listPages()).find((p) => p.id === lastId)) == null ? void 0 : _a2.kind) === "ebook";
-      setSel({ key: lastId, src: chrome.runtime.getURL(`${isBook ? "book" : "pdf"}/index.html#saved=${encodeURIComponent(lastId)}`) });
+      setSel({ key: lastId, src: chrome.runtime.getURL(`${isBook ? "book" : "pdf"}/index.html#saved=${encodeURIComponent(lastId)}${isBook ? "&embed=1" : ""}`) });
     }
     void chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
     });

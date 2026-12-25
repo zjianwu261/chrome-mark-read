@@ -809,6 +809,10 @@
     width: calc(var(--spacing) * 28);
   }
 
+  .w-60 {
+    width: calc(var(--spacing) * 60);
+  }
+
   .w-\[240px\] {
     width: 240px;
   }
@@ -1475,6 +1479,10 @@
 
   .pt-\[calc\(env\(safe-area-inset-top\)\+16px\)\] {
     padding-top: calc(env(safe-area-inset-top) + 16px);
+  }
+
+  .pr-3 {
+    padding-right: calc(var(--spacing) * 3);
   }
 
   .pb-1 {

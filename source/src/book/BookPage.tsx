@@ -1,6 +1,6 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BOOK_COLORS, BookView, type BookSelection, type BookViewHandle } from '../shared/BookView'
+import { BOOK_COLORS, BookView, type BookSelection, type BookViewHandle, type TocItem } from '../shared/BookView'
 import { SHADOW_CSS } from '../content/styles'
 import { Root, type ExternalSelection, type HighlightAction } from '../content/ui/Root'
 import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainEntry, type ExplainMatch, type HighlightMark, type HighlightRecord } from '../shared/sync'
@@ -14,7 +14,10 @@ import { Stars } from '../shared/Stars'
 
 /** An e-book saved in 稍后阅读 (book/index.html#saved=<id>), shown in the list page's right pane or its own tab. */
 export function BookPage() {
-  const id = new URLSearchParams(location.hash.slice(1)).get('saved') ?? ''
+  const hash = new URLSearchParams(location.hash.slice(1))
+  const id = hash.get('saved') ?? ''
+  /** In the list page's right pane: its own 阅读设置 (font, size, width, theme) already drive the book, so not repeated here. */
+  const embed = hash.get('embed') === '1'
   const [rec, setRec] = useState<SavedPageEntry>()
   const [file, setFile] = useState<Blob>()
   const [start, setStart] = useState<number>()
@@ -22,6 +25,14 @@ export function BookPage() {
   const [prefs, setPrefsState] = useState<Prefs>(DEFAULT_PREFS)
   const [pct, setPct] = useState<number>()
   const view = useRef<BookViewHandle>(null)
+
+  // ---- 目录 (left column): the book's table of contents, the current chapter marked; click to jump.
+  const [toc, setToc] = useState<TocItem[]>()
+  const [chapter, setChapter] = useState<string>()
+  const [showToc, setShowTocState] = useState(() => (localStorage.getItem('mr-book-toc') ?? (innerWidth >= 900 ? '1' : '0')) === '1')
+  const setShowToc = (on: boolean) => { setShowTocState(on); localStorage.setItem('mr-book-toc', on ? '1' : '0') }
+  const tocBox = useRef<HTMLElement>(null)
+  useEffect(() => { tocBox.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [chapter, showToc, toc])
 
   // ---- Highlights: stored like the phone's (key book:<id>, one mark per CFI), synced through Drive with the rest.
   const hlUrl = 'book:' + id
@@ -140,9 +151,11 @@ export function BookPage() {
   return (
     <div className="flex h-full flex-col" style={{ background: c.bg, color: c.fg }}>
       <header className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[13px]" style={{ borderColor: c.line }}>
+        <button className={btn} onClick={() => setShowToc(!showToc)} aria-pressed={showToc} title={showToc ? '收起目录' : '显示目录'}>☰ 目录</button>
         <span className="rounded px-1 text-[11px] font-medium" style={{ border: `1px solid ${c.line}` }}>{(rec?.format ?? 'BOOK').toUpperCase()}</span>
         <span className="min-w-0 flex-1 truncate font-medium">{rec?.title ?? ''}</span>
         {pct != null && <span style={{ color: c.muted }} className="tabular-nums">{pct}%</span>}
+        {!embed && (<>
         <button className={btn} disabled={prefs.size <= SIZE.min} onClick={() => setPrefs({ ...prefs, size: prefs.size - 1 })} title="字号减小">A−</button>
         <button className={btn} disabled={prefs.size >= SIZE.max} onClick={() => setPrefs({ ...prefs, size: prefs.size + 1 })} title="字号增大">A+</button>
         <button className={btn} onClick={() => setPrefs({ ...prefs, font: prefs.font === 'sans' ? 'serif' : 'sans' })} title="切换黑体 / 宋体">{prefs.font === 'sans' ? '黑体' : '宋体'}</button>
@@ -150,15 +163,48 @@ export function BookPage() {
           <button key={t} onClick={() => setPrefs({ ...prefs, theme: t })} title={THEMES[t].label} aria-pressed={prefs.theme === t}
             className="h-4 w-4 rounded-full" style={{ background: THEMES[t].swatch, border: `1px solid ${prefs.theme === t ? c.link : c.line}`, outline: prefs.theme === t ? `1px solid ${c.link}` : undefined }} />
         ))}
+        </>)}
         {rec && <Stars value={rec.rating} size={14} onChange={(v) => void setRating(id, v)} />}
         {rec && <button className={btn} onClick={archive}>{rec.archived ? '取消归档' : '🗄 归档'}</button>}
       </header>
-      <div className="min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1">
+        {showToc && file && (
+          <nav ref={tocBox} className="w-60 shrink-0 overflow-y-auto border-r py-2 text-[13px] leading-snug" style={{ borderColor: c.line }} aria-label="目录">
+            {toc == null ? null : toc.length ? <TocList items={toc} depth={0} current={chapter} colors={c} onPick={(href) => view.current?.goTo(href)} />
+              : <p className="px-4 py-2" style={{ color: c.muted }}>这本书没有目录。</p>}
+          </nav>
+        )}
+        <div className="min-h-0 min-w-0 flex-1">
         {error ? <p className="py-16 text-center text-sm text-red-600">{error}</p>
           : file && start != null ? <BookView file={file} format={rec?.format ?? 'epub'} start={start} colors={c} fontSize={prefs.size} font={prefs.font} maxWidth={WIDTHS[prefs.width]?.max ?? 800} onProgress={onProgress}
-              ref={view} onSelect={onSelect} marks={marks} onMark={onMark} />
+              ref={view} onSelect={onSelect} marks={marks} onMark={onMark} onToc={setToc} onChapter={setChapter} />
           : <p className="py-16 text-center text-sm" style={{ color: c.muted }}>正在打开…</p>}
+        </div>
       </div>
     </div>
+  )
+}
+
+/** One level of the table of contents; the chapter on screen is marked (and its parents slightly). */
+function TocList({ items, depth, current, colors, onPick }: { items: TocItem[]; depth: number; current?: string; colors: { fg: string; muted: string; link: string; line: string }; onPick: (href: string) => void }) {
+  const holds = (it: TocItem): boolean => it.href === current || !!it.subitems?.some(holds)
+  return (
+    <ul>
+      {items.map((it, i) => {
+        const here = !!current && it.href === current
+        const inside = !here && holds(it)
+        return (
+          <li key={i}>
+            <button disabled={!it.href} onClick={() => it.href && onPick(it.href)} aria-current={here}
+              className="block w-full truncate py-1 pr-3 text-left hover:opacity-80" title={it.label?.trim()}
+              style={{ paddingLeft: 16 + depth * 14, color: here ? colors.link : depth ? colors.muted : colors.fg, fontWeight: here || inside ? 600 : undefined,
+                background: here ? `color-mix(in srgb, ${colors.link} 12%, transparent)` : undefined, borderLeft: `3px solid ${here ? colors.link : 'transparent'}` }}>
+              {it.label?.trim() || '（无标题）'}
+            </button>
+            {!!it.subitems?.length && <TocList items={it.subitems} depth={depth + 1} current={current} colors={colors} onPick={onPick} />}
+          </li>
+        )
+      })}
+    </ul>
   )
 }
