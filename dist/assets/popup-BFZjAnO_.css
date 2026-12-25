@@ -853,10 +853,6 @@
     max-width: 560px;
   }
 
-  .max-w-\[680px\] {
-    max-width: 680px;
-  }
-
   .max-w-full {
     max-width: 100%;
   }
@@ -1994,11 +1990,6 @@
       background-color: #0000;
     }
   }
-}
-
-html, body, #root {
-  height: 100%;
-  margin: 0;
 }
 
 @property --tw-translate-x {

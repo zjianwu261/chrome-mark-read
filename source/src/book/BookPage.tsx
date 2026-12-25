@@ -4,7 +4,7 @@ import { getArticle } from '../shared/idb'
 import type { SavedPageEntry } from '../shared/messages'
 import { listPages } from '../shared/pages'
 import { posKey, type ReadPos } from '../shared/readPos'
-import { DEFAULT_PREFS, SIZE, THEMES, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme } from '../shared/readerPrefs'
+import { DEFAULT_PREFS, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme } from '../shared/readerPrefs'
 import { setArchived, setRating } from '../shared/folders'
 import { Stars } from '../shared/Stars'
 
@@ -74,7 +74,7 @@ export function BookPage() {
       </header>
       <div className="min-h-0 flex-1">
         {error ? <p className="py-16 text-center text-sm text-red-600">{error}</p>
-          : file && start != null ? <BookView file={file} format={rec?.format ?? 'epub'} start={start} colors={c} fontSize={prefs.size} font={prefs.font} onProgress={onProgress} />
+          : file && start != null ? <BookView file={file} format={rec?.format ?? 'epub'} start={start} colors={c} fontSize={prefs.size} font={prefs.font} maxWidth={WIDTHS[prefs.width]?.max ?? 800} onProgress={onProgress} />
           : <p className="py-16 text-center text-sm" style={{ color: c.muted }}>正在打开…</p>}
       </div>
     </div>

@@ -52,6 +52,8 @@ interface Props {
   font: 'sans' | 'serif'
   /** 水墨屏: no page-turn animation. */
   eink?: boolean
+  /** Text column cap in px ('none': the whole width). */
+  maxWidth?: number | 'none'
   onProgress?: (fraction: number) => void
   /** Touch devices: our own long-press word selection (no system selection / menu); reports through onSelect. */
   touchSelect?: boolean
@@ -87,7 +89,7 @@ const bookCss = ({ colors, fontSize, font, touchSelect }: Pick<Props, 'colors' |
  * An e-book, paginated (foliate-js). Tap the left third / ← / PageUp: previous page; tap elsewhere / → / PageDown / space: next.
  * Swiping turns pages too (foliate's own gesture).
  */
-export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ file, format, start, colors, fontSize, font, eink, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
+export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ file, format, start, colors, fontSize, font, eink, maxWidth = 720, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
   const box = useRef<HTMLDivElement>(null)
   const viewRef = useRef<FoliateView>()
   const [error, setError] = useState<string>()
@@ -106,6 +108,8 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
   /** The pending selection: its range, the section it's in, and that section's document. */
   const pending = useRef<{ range: Range; index: number; doc: Document }>()
   const syncMarks = useRef<() => void>(() => {})
+  const widthAttr = useRef('720px')
+  widthAttr.current = maxWidth === 'none' ? '4000px' : `${maxWidth}px`
   const api = useRef<BookViewHandle>({ clearSelection: () => {}, expandToParagraph: () => false })
   useImperativeHandle(ref, () => ({ clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph() }), [])
 
@@ -376,8 +380,9 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
         const r = view.renderer
         r.setAttribute('flow', 'paginated')
         r.setAttribute('margin', '40px')
-        r.setAttribute('gap', '6%')
-        r.setAttribute('max-inline-size', '720px')
+        // Small gap: the side margins come from the page around the book (the reader's 边距 setting).
+        r.setAttribute('gap', '3%')
+        r.setAttribute('max-inline-size', widthAttr.current)
         if (!eink) r.setAttribute('animated', '')
         r.setStyles?.(bookCss(style.current))
         if (start && start > 0.001) await view.goToFraction(start)
@@ -408,6 +413,7 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
   const marksKey = (marks ?? []).map((m) => m.cfi + (m.note ? '*' : '')).join('|')
   useEffect(() => { syncMarks.current() }, [marksKey, eink])
   useEffect(() => { const r = viewRef.current?.renderer; if (r) r.toggleAttribute('animated', !eink) }, [eink])
+  useEffect(() => { viewRef.current?.renderer?.setAttribute('max-inline-size', widthAttr.current) }, [maxWidth])
 
   return (
     // Inline styles: this component is also used by the phone app, whose Tailwind build doesn't scan shared/.

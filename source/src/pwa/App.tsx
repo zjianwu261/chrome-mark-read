@@ -4,7 +4,7 @@ import { BOOK_COLORS, BookView, type BookSelection, type BookViewHandle } from '
 import type { SavedPageEntry } from '../shared/messages'
 import { parsePageHtml } from '../background/pageHtml'
 import { sanitize } from '../shared/sanitize'
-import { SIZE, THEMES, type Prefs, type Theme } from '../shared/readerPrefs'
+import { SIZE, THEMES, WIDTHS, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 import { editInbox, syncReading, updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
 import { cachedArticleIds, getCachedArticle, getCachedPages, pruneArticles, putCachedArticle, setCachedPages, type CachedArticle } from './cache'
 import { loadEink, saveEink, loadMargin, MARGIN, saveMargin, getPos, getReadAt, localReading, applyReading, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
@@ -514,6 +514,12 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
   // 水墨屏模式: no drag-scrolling (it smears on e-ink); the text moves a whole screen at a time.
   // Tap the right two thirds / swipe left or up / PageDown, →, ↓, space, volume-down: next page; the left third / the opposite: previous.
   const [pageInfo, setPageInfo] = useState<string>()
+  const [fullscreen, setFullscreen] = useState(() => !!document.fullscreenElement)
+  useEffect(() => {
+    const on = () => setFullscreen(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
   const [touchLog, setTouchLogState] = useState(touchLogOn)
   const [pageMask, setPageMask] = useState<number>()
   useEffect(() => {
@@ -675,6 +681,18 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
             {margin !== MARGIN.def && <button className="muted px-2 py-1 text-xs" onClick={() => setMargin(MARGIN.def)}>默认</button>}
           </div>
           <div className="flex items-center gap-2">
+            <span className="muted w-10">宽度</span>
+            {(Object.keys(WIDTHS) as Width[]).map((w) => (
+              <button key={w} className="chip rounded-lg px-3 py-1" aria-pressed={prefs.width === w} onClick={() => setPrefs({ ...prefs, width: w })}>{WIDTHS[w].label}</button>
+            ))}
+          </div>
+          {document.fullscreenEnabled && <div className="flex items-center gap-2">
+            <span className="muted w-10">全屏</span>
+            <button className="chip rounded-lg px-3 py-1" aria-pressed={!fullscreen} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen() }}>关</button>
+            <button className="chip rounded-lg px-3 py-1" aria-pressed={fullscreen} onClick={() => { if (!document.fullscreenElement) void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}) }}>开</button>
+            <span className="muted text-xs">隐藏浏览器地址栏和状态栏</span>
+          </div>}
+          <div className="flex items-center gap-2">
             <span className="muted w-10">字体</span>
             <button className="chip rounded-lg px-3 py-1" aria-pressed={prefs.font === 'sans'} onClick={() => setPrefs({ ...prefs, font: 'sans' })}>黑体</button>
             <button className="chip rounded-lg px-3 py-1" aria-pressed={prefs.font === 'serif'} onClick={() => setPrefs({ ...prefs, font: 'serif' })}>宋体</button>
@@ -709,13 +727,13 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
         {page?.kind === 'pdf' ? (
           <PdfNotice page={page} />
         ) : page?.kind === 'ebook' ? (
-          <BookPane page={page} prefs={prefs} eink={eink} onCached={onCached} onNeedSettings={onSettings} />
+          <BookPane page={page} prefs={prefs} eink={eink} margin={margin} onCached={onCached} onNeedSettings={onSettings} />
         ) : error ? (
           <p className="py-16 text-center text-sm text-red-600">{error}</p>
         ) : !article ? (
           <p className="muted py-16 text-center text-sm">正在从 Google Drive 下载…</p>
         ) : (
-          <article className="reader-article mx-auto max-w-[680px]" data-font={prefs.font} style={{ fontSize: prefs.size }}>
+          <article className="reader-article mx-auto" data-font={prefs.font} style={{ fontSize: prefs.size, maxWidth: WIDTHS[prefs.width]?.max ?? 800 }}>
             <h1>{article.title}</h1>
             <p className="muted !mt-0 text-[0.8em]">
               {[article.byline, article.siteName, new Date(article.savedAt).toLocaleDateString('zh-CN')].filter(Boolean).join(' · ')}
@@ -796,7 +814,7 @@ function Dock({ eink, archived, marks, onMarks, shareUrl, title, onArchive, onDe
 }
 
 /** An e-book from Drive, paginated in the page (cached on the device after the first download). */
-function BookPane({ page, prefs, eink, onCached, onNeedSettings }: { page: SavedPageEntry; prefs: Prefs; eink: boolean; onCached: (id: string) => void; onNeedSettings: () => void }) {
+function BookPane({ page, prefs, eink, margin, onCached, onNeedSettings }: { page: SavedPageEntry; prefs: Prefs; eink: boolean; margin: number; onCached: (id: string) => void; onNeedSettings: () => void }) {
   const [file, setFile] = useState<Blob>()
   const [err, setErr] = useState<string>()
   const [box, setBox] = useState<{ top: number; bottom: number }>()
@@ -850,8 +868,8 @@ function BookPane({ page, prefs, eink, onCached, onNeedSettings }: { page: Saved
   if (err) return <p className="py-16 text-center text-sm text-red-600">{err}</p>
   if (!file || !box) return <p className="muted py-16 text-center text-sm">正在从 Google Drive 下载…</p>
   return (
-    <div className="fixed inset-x-0 z-0" style={{ top: box.top, bottom: box.bottom }}>
-      <BookView ref={view} file={file} format={page.format ?? 'epub'} start={getPos(page.id)} colors={colors} fontSize={prefs.size} font={prefs.font} eink={eink}
+    <div className="fixed inset-x-0 z-0" style={{ top: box.top, bottom: box.bottom, paddingLeft: margin, paddingRight: margin, background: colors.bg }}>
+      <BookView ref={view} file={file} format={page.format ?? 'epub'} start={getPos(page.id)} colors={colors} fontSize={prefs.size} font={prefs.font} eink={eink} maxWidth={WIDTHS[prefs.width]?.max ?? 800}
         onProgress={(f) => setPos(page.id, f)} touchSelect={touchSelect} onSelect={setSel} marks={marks}
         onMark={(cfi) => { const m = saved[cfi]; if (m) setSheet({ target: { id: cfi, mark: m, exists: true, context: '', covering: [cfi] } }) }} />
       {sel && !sheet && (() => {

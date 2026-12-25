@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-CaRbBdUX.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-DyVxC4c-.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -22,7 +22,7 @@ var _SectionProgress_instances, getSectionFractions_fn, _svg, _map, _timeout, _e
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
 import { B as BOOK_MIME, l as listPages } from "./pages-jZNJs9cK.js";
 import { g as getArticle } from "./sync-CWEAQQhx.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as SIZE, T as THEMES, a as Stars, s as setRating, b as savePrefs, c as setArchived } from "./Stars-dbvAK3i4.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as SIZE, T as THEMES, a as Stars, s as setRating, W as WIDTHS, b as savePrefs, c as setArchived } from "./Stars-dbvAK3i4.js";
 const scriptRel = "modulepreload";
 const assetsURL = function(dep, importerUrl) {
   return new URL(dep, importerUrl).href;
@@ -755,7 +755,7 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-CaRbBdUX.js");
+      const { EPUB: EPUB2 } = await import("./epub-DyVxC4c-.js");
       return { EPUB: EPUB2 };
     }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
@@ -779,7 +779,7 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-CaRbBdUX.js");
+        const { EPUB: EPUB2 } = await import("./epub-DyVxC4c-.js");
         return { EPUB: EPUB2 };
       }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();
@@ -1375,7 +1375,7 @@ const bookCss = ({ colors, fontSize, font, touchSelect }) => `
   pre { white-space: pre-wrap !important; }
   img, svg, video { max-width: 100%; height: auto; }
 `;
-const BookView = reactExports.forwardRef(function BookView2({ file, format, start, colors, fontSize, font, eink, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
+const BookView = reactExports.forwardRef(function BookView2({ file, format, start, colors, fontSize, font, eink, maxWidth = 720, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
   const box = reactExports.useRef(null);
   const viewRef = reactExports.useRef();
   const [error, setError] = reactExports.useState();
@@ -1394,6 +1394,8 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
   const pending = reactExports.useRef();
   const syncMarks = reactExports.useRef(() => {
   });
+  const widthAttr = reactExports.useRef("720px");
+  widthAttr.current = maxWidth === "none" ? "4000px" : `${maxWidth}px`;
   const api = reactExports.useRef({ clearSelection: () => {
   }, expandToParagraph: () => false });
   reactExports.useImperativeHandle(ref, () => ({ clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph() }), []);
@@ -1757,8 +1759,8 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
         const r = view.renderer;
         r.setAttribute("flow", "paginated");
         r.setAttribute("margin", "40px");
-        r.setAttribute("gap", "6%");
-        r.setAttribute("max-inline-size", "720px");
+        r.setAttribute("gap", "3%");
+        r.setAttribute("max-inline-size", widthAttr.current);
         if (!eink) r.setAttribute("animated", "");
         (_a = r.setStyles) == null ? void 0 : _a.call(r, bookCss(style.current));
         if (start && start > 1e-3) await view.goToFraction(start);
@@ -1800,6 +1802,10 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
     const r = (_a = viewRef.current) == null ? void 0 : _a.renderer;
     if (r) r.toggleAttribute("animated", !eink);
   }, [eink]);
+  reactExports.useEffect(() => {
+    var _a, _b;
+    (_b = (_a = viewRef.current) == null ? void 0 : _a.renderer) == null ? void 0 : _b.setAttribute("max-inline-size", widthAttr.current);
+  }, [maxWidth]);
   return (
     // Inline styles: this component is also used by the phone app, whose Tailwind build doesn't scan shared/.
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { position: "relative", width: "100%", height: "100%", background: colors.bg, color: colors.fg }, children: [
@@ -1814,6 +1820,7 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
   );
 });
 function BookPage() {
+  var _a;
   const id = new URLSearchParams(location.hash.slice(1)).get("saved") ?? "";
   const [rec, setRec] = reactExports.useState();
   const [file, setFile] = reactExports.useState();
@@ -1894,7 +1901,7 @@ function BookPage() {
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx(Stars, { value: rec.rating, size: 14, onChange: (v) => void setRating(id, v) }),
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: archive, children: rec.archived ? "取消归档" : "🗄 归档" })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 flex-1", children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm text-red-600", children: error }) : file && start != null ? /* @__PURE__ */ jsxRuntimeExports.jsx(BookView, { file, format: (rec == null ? void 0 : rec.format) ?? "epub", start, colors: c, fontSize: prefs.size, font: prefs.font, onProgress }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm", style: { color: c.muted }, children: "正在打开…" }) })
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 flex-1", children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm text-red-600", children: error }) : file && start != null ? /* @__PURE__ */ jsxRuntimeExports.jsx(BookView, { file, format: (rec == null ? void 0 : rec.format) ?? "epub", start, colors: c, fontSize: prefs.size, font: prefs.font, maxWidth: ((_a = WIDTHS[prefs.width]) == null ? void 0 : _a.max) ?? 800, onProgress }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm", style: { color: c.muted }, children: "正在打开…" }) })
   ] });
 }
 clientExports.createRoot(document.getElementById("root")).render(
