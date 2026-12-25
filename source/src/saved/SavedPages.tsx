@@ -333,7 +333,7 @@ export function SavedPages() {
               <h1 className="text-[15px] font-semibold leading-tight">稍后阅读</h1>
               <p className="truncate text-[11px] text-gray-500" data-drive-status
                 title={[`Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, drive.lastError ?? ''].filter(Boolean).join('\n')}>
-                共 {live.length} 篇{archivedCount ? `（归档 ${archivedCount}）` : ''} · {formatSize(totalSize)} · Drive：{drive.status}{drive.lastSync ? ` · ${formatDate(drive.lastSync)}` : ''}
+                共 {live.length} 篇{archivedCount ? `（归档 ${archivedCount}）` : ''} · {formatSize(totalSize)} · Drive：{drive.status}{drive.lastSync ? ` · ${formatDate(drive.lastSync)}` : ''} · v{chrome.runtime.getManifest().version}
               </p>
             </div>
             <button onClick={() => saveLayout({ leftHidden: true })} title="隐藏左栏" aria-label="隐藏左栏"

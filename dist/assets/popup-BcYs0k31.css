@@ -1521,6 +1521,10 @@
     text-align: left;
   }
 
+  .text-right {
+    text-align: right;
+  }
+
   .align-\[-1px\] {
     vertical-align: -1px;
   }
@@ -1701,10 +1705,6 @@
 
   .text-emerald-700 {
     color: var(--color-emerald-700);
-  }
-
-  .text-gray-300 {
-    color: var(--color-gray-300);
   }
 
   .text-gray-400 {
@@ -1981,11 +1981,6 @@
       background-color: #0000;
     }
   }
-}
-
-html, body, #root {
-  height: 100%;
-  margin: 0;
 }
 
 @property --tw-translate-x {

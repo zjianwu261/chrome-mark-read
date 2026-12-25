@@ -19,6 +19,7 @@ import type { HighlightRecord } from '../shared/sync'
 import { aiReady, DEFAULT_AI, loadAi, saveAi, type AiPrefs } from './ai'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { Stars } from '../shared/Stars'
+import { APP_VERSION } from './version'
 import { setTouchLog as setTouchLogOn, touchLogOn } from '../shared/touchLog'
 import { DEEPSEEK_MODELS } from '../ai/deepseek'
 import { OPENAI_MODELS } from '../ai/openai'
@@ -211,7 +212,7 @@ function AiSettings({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-50 overflow-y-auto bg-white text-gray-900">
       <div className="mx-auto max-w-md px-4 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-[calc(env(safe-area-inset-top)+12px)]">
         <div className="mb-4 flex items-center">
-          <h1 className="flex-1 text-lg font-semibold">划词解释设置</h1>
+          <h1 className="flex-1 text-lg font-semibold">划词解释设置 <span className="text-xs font-normal text-gray-400">MarkRead {APP_VERSION}</span></h1>
           <button onClick={onClose} className="px-2 py-1 text-[15px] text-gray-500">取消</button>
         </div>
         <label className="mb-1 block text-sm text-gray-500">模型服务</label>
@@ -347,7 +348,7 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
           )
         })}
       </ul>
-      {syncedAt && <p className="p-4 text-center text-xs text-gray-300">上次同步 {new Date(syncedAt).toLocaleString('zh-CN')}</p>}
+      <p className="p-4 text-center text-xs text-gray-400">MarkRead {APP_VERSION}{syncedAt && ` · 上次同步 ${new Date(syncedAt).toLocaleString('zh-CN')}`}</p>
     </div>
   )
 }
@@ -698,6 +699,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
               </button>
             ))}
           </div>}
+          <p className="muted text-right text-[11px]">MarkRead {APP_VERSION}</p>
           {eink && <p className="muted text-xs leading-relaxed">点屏幕右边 / 往左或往上滑：下一页；点左边三分之一 / 反方向滑：上一页。翻页键、PageDown、方向键也能翻。</p>}
         </div>
       )}

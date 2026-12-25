@@ -834,7 +834,9 @@ function SavedPages() {
                   formatSize(totalSize),
                   " · Drive：",
                   drive.status,
-                  drive.lastSync ? ` · ${formatDate(drive.lastSync)}` : ""
+                  drive.lastSync ? ` · ${formatDate(drive.lastSync)}` : "",
+                  " · v",
+                  chrome.runtime.getManifest().version
                 ]
               }
             )
