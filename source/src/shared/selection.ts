@@ -29,3 +29,13 @@ export function selectionHandles(rects: { left: number; top: number; right: numb
   }
   return [make(a.left, a.top, a.bottom, 'start'), make(b.right, b.top, b.bottom, 'end')]
 }
+
+/**
+ * 「Anki」 on the phone / e-ink reader: hand the passage to Android's share sheet, where AnkiDroid
+ * (「Anki 卡片」) opens its card editor with the text in the first field. iPhone: AnkiMobile takes shares too.
+ * Undefined where the browser has no share sheet (the button is hidden then).
+ */
+export const canShareToAnki = () => typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+export async function shareToAnki(text: string, title?: string) {
+  try { await navigator.share({ text, ...(title ? { title } : {}) }) } catch { /* cancelled */ }
+}

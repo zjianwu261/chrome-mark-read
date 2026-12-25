@@ -19,6 +19,7 @@ import type { HighlightRecord } from '../shared/sync'
 import { aiReady, DEFAULT_AI, loadAi, saveAi, type AiPrefs } from './ai'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { Stars } from '../shared/Stars'
+import { canShareToAnki, shareToAnki } from '../shared/selection'
 import { APP_VERSION, forceUpdate } from './version'
 import { setTouchLog as setTouchLogOn, touchLogOn } from '../shared/touchLog'
 import { DEEPSEEK_MODELS } from '../ai/deepseek'
@@ -764,7 +765,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
       <style>{MARKDOWN_CSS}</style>
       {pageMask != null && <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[15]" style={{ top: pageMask, background: 'var(--bg)' }} />}
       {pinchSize != null && <div className="pointer-events-none fixed left-1/2 top-1/3 z-50 -translate-x-1/2 rounded-2xl bg-black/75 px-5 py-3 text-lg text-white">字号 {pinchSize}</div>}
-      {article && url && <Annotator root={content} url={url} html={html} onNeedSettings={onSettings} />}
+      {article && url && <Annotator root={content} url={url} html={html} title={article.title} onNeedSettings={onSettings} />}
       {showMarks && url && <MarksList root={content} url={url} onClose={() => setShowMarks(false)} />}
       <Dock eink={eink} onTurn={eink && arrows && (article || page?.kind === 'ebook') ? (d) => article ? turnRef.current?.(d) : bookTurn.current?.(d) : undefined} archived={!!page?.archived} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)}
         shareUrl={article?.url || page?.url} title={article?.title || page?.title} onArchive={onArchive} onDelete={onDelete} onRefetch={onRefetch} />
@@ -898,6 +899,7 @@ function BookPane({ page, prefs, eink, margin, turnRef, onCached, onNeedSettings
             {barBtn(t.exists ? '取消高亮' : '高亮', () => { done(); void editMarks(bookUrl, (s) => { if (t.exists) delete s[t.id]; else s[t.id] ??= t.mark }) })}
             {barBtn('整段', () => { view.current?.expandToParagraph() })}
             {t.exists && barBtn('笔记', () => { done(); setSheet({ target: t, note: true }) })}
+            {canShareToAnki() && barBtn('Anki', () => { done(); void shareToAnki(sel.text, page.title) })}
             {barBtn('复制', () => { done(); void navigator.clipboard?.writeText(sel.text) })}
           </div>
         )

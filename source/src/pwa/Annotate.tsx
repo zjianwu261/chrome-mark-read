@@ -6,7 +6,7 @@
  * a bottom sheet with its note and saved explanations. On touch screens the system selection is off
  * (iOS's 拷贝 / 查询 / 翻译 menu can't be suppressed otherwise): long-press a word, drag to extend.
  */
-import { fixedEnd, selectionHandles } from '../shared/selection'
+import { canShareToAnki, fixedEnd, selectionHandles, shareToAnki } from '../shared/selection'
 import { tlog } from '../shared/touchLog'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { findTextRange, squash } from '../shared/findText'
@@ -121,7 +121,7 @@ function targetFor(root: HTMLElement, range: Range, painted: Map<string, Range>,
   return { id, mark: saved[id] ?? { start, end, text, prefix }, exists: !!saved[id], context, covering }
 }
 
-export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject<HTMLElement | null>; url: string; html: string; onNeedSettings: () => void }) {
+export function Annotator({ root, url, html, title, onNeedSettings }: { root: RefObject<HTMLElement | null>; url: string; html: string; title?: string; onNeedSettings: () => void }) {
   const [saved, setSaved] = useState<HighlightRecord>(() => marksFor(url))
   const painted = useRef(new Map<string, Range>())
   const [paintRev, setPaintRev] = useState(0)
@@ -448,6 +448,7 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
           }}>整段</button>}
           {/* 笔记 is in the explanation sheet (write after reading); a selection on a mark can still open it here. */}
           {highlighted && <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => setSheet({ target: t, note: true }))}>笔记</button>}
+          {canShareToAnki() && <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void shareToAnki(t.mark.text, title))}>Anki</button>}
           <button onPointerDown={(e) => e.preventDefault()} onClick={act((t) => void navigator.clipboard?.writeText(t.mark.text))}>复制</button>
         </div>
       )}
