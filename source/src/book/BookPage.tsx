@@ -27,7 +27,7 @@ export function BookPage() {
   const [pct, setPct] = useState<number>()
   const view = useRef<BookViewHandle>(null)
 
-  // ---- 目录 (left column): the book's table of contents, the current chapter marked; click to jump.
+  // ---- 目录 (right column): the book's table of contents, the current chapter marked; click to jump.
   const [toc, setToc] = useState<TocItem[]>()
   const [chapter, setChapter] = useState<string>()
   const [showToc, setShowTocState] = useState(() => (localStorage.getItem('mr-book-toc') ?? (innerWidth >= 900 ? '1' : '0')) === '1')
@@ -154,7 +154,6 @@ export function BookPage() {
   return (
     <div className="flex h-full flex-col" style={{ background: c.bg, color: c.fg }}>
       <header className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[13px]" style={{ borderColor: c.line }}>
-        <button className={btn} onClick={() => setShowToc(!showToc)} aria-pressed={showToc} title={showToc ? '收起目录' : '显示目录'}>☰ 目录</button>
         <span className="rounded px-1 text-[11px] font-medium" style={{ border: `1px solid ${c.line}` }}>{(rec?.format ?? 'BOOK').toUpperCase()}</span>
         <span className="min-w-0 flex-1 truncate font-medium">{rec?.title ?? ''}</span>
         {pct != null && <span style={{ color: c.muted }} className="tabular-nums">{pct}%</span>}
@@ -169,19 +168,9 @@ export function BookPage() {
         </>)}
         {rec && <Stars value={rec.rating} size={14} onChange={(v) => void setRating(id, v)} />}
         {rec && <button className={btn} onClick={archive}>{rec.archived ? '取消归档' : '🗄 归档'}</button>}
+        <button className={btn} onClick={() => setShowToc(!showToc)} aria-pressed={showToc} title={showToc ? '收起目录' : '显示目录'}>☰ 目录</button>
       </header>
       <div className="flex min-h-0 flex-1">
-        {showToc && file && (
-          <div className="relative shrink-0 border-r" style={{ width: tocW, borderColor: c.line }}>
-          <nav ref={tocBox} className="h-full overflow-y-auto py-2 text-[13px] leading-snug" aria-label="目录">
-            {toc == null ? null : toc.length ? <TocList items={toc} depth={0} current={chapter} colors={c} onPick={(href) => view.current?.goTo(href)} />
-              : <p className="px-4 py-2" style={{ color: c.muted }}>这本书没有目录。</p>}
-          </nav>
-          {/* Drag the line between 目录 and the text to resize; double-click: back to the default width. */}
-          <ResizeHandle edge="right" width={tocW} min={TOC_W.min} max={TOC_W.max} defaultWidth={TOC_W.def}
-            onChange={setTocW} onCommit={(w) => localStorage.setItem('mr-book-toc-w', String(w))} />
-          </div>
-        )}
         {/* Pages turn rather than scroll: keep the last line well above the bottom edge, where it is comfortable to read. */}
         <div className="min-h-0 min-w-0 flex-1" style={{ paddingBottom: "clamp(48px, 12vh, 140px)" }}>
         {error ? <p className="py-16 text-center text-sm text-red-600">{error}</p>
@@ -189,6 +178,17 @@ export function BookPage() {
               ref={view} onSelect={onSelect} marks={marks} onMark={onMark} onToc={setToc} onChapter={setChapter} />
           : <p className="py-16 text-center text-sm" style={{ color: c.muted }}>正在打开…</p>}
         </div>
+        {showToc && file && (
+          <div className="relative shrink-0 border-l" style={{ width: tocW, borderColor: c.line }}>
+          <nav ref={tocBox} className="h-full overflow-y-auto py-2 text-[13px] leading-snug" aria-label="目录">
+            {toc == null ? null : toc.length ? <TocList items={toc} depth={0} current={chapter} colors={c} onPick={(href) => view.current?.goTo(href)} />
+              : <p className="px-4 py-2" style={{ color: c.muted }}>这本书没有目录。</p>}
+          </nav>
+          {/* Drag the line between 目录 and the text to resize; double-click: back to the default width. */}
+          <ResizeHandle edge="left" width={tocW} min={TOC_W.min} max={TOC_W.max} defaultWidth={TOC_W.def}
+            onChange={setTocW} onCommit={(w) => localStorage.setItem('mr-book-toc-w', String(w))} />
+          </div>
+        )}
       </div>
     </div>
   )
