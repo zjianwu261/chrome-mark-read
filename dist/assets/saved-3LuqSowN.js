@@ -716,29 +716,42 @@ function SavedPages() {
     say("正在读取…");
     try {
       let art = await getArticle(p.id).catch(() => void 0);
-      if (!(art == null ? void 0 : art.book)) {
+      const fileOf = (a) => p.kind === "pdf" ? a == null ? void 0 : a.pdf : a == null ? void 0 : a.book;
+      if (!fileOf(art)) {
         const res = await chrome.runtime.sendMessage({ type: "PAGE_DOWNLOAD", id: p.id }).catch(() => void 0);
-        if (!(res == null ? void 0 : res.ok)) throw new Error((res == null ? void 0 : res.error) ?? "这本书不在这台电脑上，也没能从 Google Drive 下载。");
+        if (!(res == null ? void 0 : res.ok)) throw new Error((res == null ? void 0 : res.error) ?? "文件不在这台电脑上，也没能从 Google Drive 下载。");
         art = await getArticle(p.id).catch(() => void 0);
       }
-      if (!(art == null ? void 0 : art.book)) throw new Error("找不到这本书的文件。");
-      const { bookToArticle } = await __vitePreload(async () => {
-        const { bookToArticle: bookToArticle2 } = await import("./bookToHtml-C_RKp32F.js");
-        return { bookToArticle: bookToArticle2 };
-      }, true ? __vite__mapDeps([0,1,2]) : void 0, import.meta.url);
-      const out = await bookToArticle(art.book, p.format ?? "epub", p.title, (done, total) => say(`正在转换 ${done}/${total}…`));
-      if (!out.chapters) throw new Error("没有读出任何正文。");
+      const file = fileOf(art);
+      if (!file) throw new Error("找不到这个文件。");
+      const progress2 = (done, total) => say(`正在转换 ${done}/${total}…`);
+      let out;
+      if (p.kind === "pdf") {
+        const { pdfToArticle } = await __vitePreload(async () => {
+          const { pdfToArticle: pdfToArticle2 } = await import("./pdfToHtml-D22N-BZB.js");
+          return { pdfToArticle: pdfToArticle2 };
+        }, true ? [] : void 0, import.meta.url);
+        const r = await pdfToArticle(file, p.title, progress2);
+        out = { ...r, chapters: r.pages };
+      } else {
+        const { bookToArticle } = await __vitePreload(async () => {
+          const { bookToArticle: bookToArticle2 } = await import("./bookToHtml-C_RKp32F.js");
+          return { bookToArticle: bookToArticle2 };
+        }, true ? __vite__mapDeps([0,1,2]) : void 0, import.meta.url);
+        out = await bookToArticle(file, p.format ?? "epub", p.title, progress2);
+      }
+      if (!out.chapters || !out.content.trim()) throw new Error("没有读出任何正文。");
       const id = crypto.randomUUID();
       const savedAt = (/* @__PURE__ */ new Date()).toISOString();
       const url = `markread://book/${id}`;
       const title = p.title || out.title;
-      await putArticle({ id, title, url, siteName: "电子书 · 网页版", byline: out.byline, content: out.content, savedAt });
-      await editPages((l) => [{ id, title, url, siteName: "电子书 · 网页版", byline: out.byline || void 0, savedAt, size: new Blob([out.content]).size, pending: true, folder: p.folder, updatedAt: Date.now() }, ...l]);
+      await putArticle({ id, title, url, siteName: p.kind === "pdf" ? "PDF · 网页版" : "电子书 · 网页版", byline: out.byline, content: out.content, savedAt });
+      await editPages((l) => [{ id, title, url, siteName: p.kind === "pdf" ? "PDF · 网页版" : "电子书 · 网页版", byline: out.byline || void 0, savedAt, size: new Blob([out.content]).size, pending: true, folder: p.folder, updatedAt: Date.now() }, ...l]);
       setConverting((c) => {
         const { [p.id]: _, ...rest } = c;
         return rest;
       });
-      setNotice(`已转成网页：「${title}」（${out.chapters} 章）。原来的电子书保留，可以对比后删掉不要的那个。`);
+      setNotice(`已转成网页：「${title}」（${out.chapters} ${p.kind === "pdf" ? "页" : "章"}）。原来的${p.kind === "pdf" ? " PDF" : "电子书"}保留，可以对比后删掉不要的那个。`);
       openReader(url, title, id);
       void chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
       });
@@ -1194,13 +1207,13 @@ function SavedPages() {
                           children: ((_b = refetch[p.id]) == null ? void 0 : _b.startsWith("正在")) ? "抓取中…" : "重新抓取"
                         }
                       ),
-                      p.kind === "ebook" && p.format !== "cbz" && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                      (p.kind === "pdf" || p.kind === "ebook" && p.format !== "cbz") && /* @__PURE__ */ jsxRuntimeExports.jsx(
                         "button",
                         {
                           onClick: () => void convertBook(p),
                           disabled: !!converting[p.id] && !converting[p.id].startsWith("失败"),
                           className: btn,
-                          title: "把这本书转成一篇网页文章（按章节顺序，图片内嵌，开头有目录），读起来和保存的网页一样；原书保留",
+                          title: p.kind === "pdf" ? "把 PDF 的文字转成一篇网页文章（重排段落、识别标题，去掉页眉页脚和页码，开头有目录；图片、表格、公式不保留），读起来和保存的网页一样；原 PDF 保留" : "把这本书转成一篇网页文章（按章节顺序，图片内嵌，开头有目录），读起来和保存的网页一样；原书保留",
                           children: converting[p.id] && !converting[p.id].startsWith("失败") ? converting[p.id] : "转成网页"
                         }
                       ),

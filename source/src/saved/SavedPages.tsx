@@ -234,23 +234,33 @@ export function SavedPages() {
     say('正在读取…')
     try {
       let art = await getArticle(p.id).catch(() => undefined)
-      if (!art?.book) {
+      const fileOf = (a: typeof art) => p.kind === 'pdf' ? a?.pdf : a?.book
+      if (!fileOf(art)) {
         const res = await chrome.runtime.sendMessage({ type: 'PAGE_DOWNLOAD', id: p.id }).catch(() => undefined) as { ok: boolean; error?: string } | undefined
-        if (!res?.ok) throw new Error(res?.error ?? '这本书不在这台电脑上，也没能从 Google Drive 下载。')
+        if (!res?.ok) throw new Error(res?.error ?? '文件不在这台电脑上，也没能从 Google Drive 下载。')
         art = await getArticle(p.id).catch(() => undefined)
       }
-      if (!art?.book) throw new Error('找不到这本书的文件。')
-      const { bookToArticle } = await import('../shared/bookToHtml')
-      const out = await bookToArticle(art.book, p.format ?? 'epub', p.title, (done, total) => say(`正在转换 ${done}/${total}…`))
-      if (!out.chapters) throw new Error('没有读出任何正文。')
+      const file = fileOf(art)
+      if (!file) throw new Error('找不到这个文件。')
+      const progress = (done: number, total: number) => say(`正在转换 ${done}/${total}…`)
+      let out: { title: string; byline: string; content: string; chapters: number }
+      if (p.kind === 'pdf') {
+        const { pdfToArticle } = await import('../shared/pdfToHtml')
+        const r = await pdfToArticle(file, p.title, progress)
+        out = { ...r, chapters: r.pages }
+      } else {
+        const { bookToArticle } = await import('../shared/bookToHtml')
+        out = await bookToArticle(file, p.format ?? 'epub', p.title, progress)
+      }
+      if (!out.chapters || !out.content.trim()) throw new Error('没有读出任何正文。')
       const id = crypto.randomUUID()
       const savedAt = new Date().toISOString()
-      const url = `markread://book/${id}`
+      const url = `markread://book/${id}` // (PDFs too: "book" = converted from a file)
       const title = p.title || out.title
-      await putArticle({ id, title, url, siteName: '电子书 · 网页版', byline: out.byline, content: out.content, savedAt })
-      await editPages((l) => [{ id, title, url, siteName: '电子书 · 网页版', byline: out.byline || undefined, savedAt, size: new Blob([out.content]).size, pending: true, folder: p.folder, updatedAt: Date.now() }, ...l])
+      await putArticle({ id, title, url, siteName: p.kind === 'pdf' ? 'PDF · 网页版' : '电子书 · 网页版', byline: out.byline, content: out.content, savedAt })
+      await editPages((l) => [{ id, title, url, siteName: p.kind === 'pdf' ? 'PDF · 网页版' : '电子书 · 网页版', byline: out.byline || undefined, savedAt, size: new Blob([out.content]).size, pending: true, folder: p.folder, updatedAt: Date.now() }, ...l])
       setConverting((c) => { const { [p.id]: _, ...rest } = c; return rest })
-      setNotice(`已转成网页：「${title}」（${out.chapters} 章）。原来的电子书保留，可以对比后删掉不要的那个。`)
+      setNotice(`已转成网页：「${title}」（${out.chapters} ${p.kind === 'pdf' ? '页' : '章'}）。原来的${p.kind === 'pdf' ? ' PDF' : '电子书'}保留，可以对比后删掉不要的那个。`)
       openReader(url, title, id)
       void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
     } catch (e) {
@@ -553,9 +563,9 @@ export function SavedPages() {
                         <button onClick={() => void refetchPage(p)} disabled={!!refetch[p.id]?.startsWith('正在')} className={btn}
                           title="重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）">{refetch[p.id]?.startsWith('正在') ? '抓取中…' : '重新抓取'}</button>
                       )}
-                      {p.kind === 'ebook' && p.format !== 'cbz' && (
+                      {(p.kind === 'pdf' || (p.kind === 'ebook' && p.format !== 'cbz')) && (
                         <button onClick={() => void convertBook(p)} disabled={!!converting[p.id] && !converting[p.id].startsWith('失败')} className={btn}
-                          title="把这本书转成一篇网页文章（按章节顺序，图片内嵌，开头有目录），读起来和保存的网页一样；原书保留">{converting[p.id] && !converting[p.id].startsWith('失败') ? converting[p.id] : '转成网页'}</button>
+                          title={p.kind === 'pdf' ? '把 PDF 的文字转成一篇网页文章（重排段落、识别标题，去掉页眉页脚和页码，开头有目录；图片、表格、公式不保留），读起来和保存的网页一样；原 PDF 保留' : '把这本书转成一篇网页文章（按章节顺序，图片内嵌，开头有目录），读起来和保存的网页一样；原书保留'}>{converting[p.id] && !converting[p.id].startsWith('失败') ? converting[p.id] : '转成网页'}</button>
                       )}
                       <button onClick={() => void remove(p)} className={delBtn}>删除</button>
                     </div>
