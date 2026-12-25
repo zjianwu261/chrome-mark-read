@@ -290,7 +290,7 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
     <div className="mx-auto min-h-screen max-w-2xl bg-white pb-[env(safe-area-inset-bottom)]">
       <header className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+10px)] backdrop-blur">
         <div className="mb-2 flex items-center gap-2">
-          <h1 className="flex-1 text-lg font-semibold">稍后阅读</h1>
+          <h1 className="flex-1 text-lg font-semibold">稍后阅读 <span className="align-middle text-xs font-normal text-gray-400">v{APP_VERSION}</span></h1>
           <button onClick={onAdd} className="rounded-lg px-2 py-1 text-sm text-[#2563EB]">＋ 链接</button>
           <button onClick={onSync} disabled={syncing} className="rounded-lg px-2 py-1 text-sm text-[#2563EB] disabled:opacity-50">{syncing ? '同步中…' : '刷新'}</button>
           <button onClick={onSettings} className="rounded-lg px-2 py-1 text-sm text-gray-500" aria-label="设置">⚙</button>
@@ -348,7 +348,7 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
           )
         })}
       </ul>
-      <p className="p-4 text-center text-xs text-gray-400">MarkRead {APP_VERSION}{syncedAt && ` · 上次同步 ${new Date(syncedAt).toLocaleString('zh-CN')}`}</p>
+      {syncedAt && <p className="p-4 text-center text-xs text-gray-300">上次同步 {new Date(syncedAt).toLocaleString('zh-CN')}</p>}
     </div>
   )
 }
