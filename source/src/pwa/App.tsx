@@ -35,6 +35,16 @@ const DOCS = '\u0000docs' // local PDFs and e-books
 const pushReading = async () => { try { applyReading(await syncReading(localReading())) } catch { /* next time */ } }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
+const SHARE_POS = 'mr-share-pos'
+/** Place (article scroll / book CFI) saved just before 「Anki」 opened the share sheet, if the tab was reloaded meanwhile. */
+function takeShared(id: string): { y?: number; cfi?: string } | undefined {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(SHARE_POS) ?? 'null') as { id: string; y?: number; cfi?: string } | null
+    sessionStorage.removeItem(SHARE_POS)
+    return v?.id === id ? v : undefined
+  } catch { return undefined }
+}
+const takeSharePos = (id: string) => { const y = takeShared(id)?.y; return typeof y === 'number' ? y : undefined }
 const articleId = () => new URLSearchParams(location.hash.slice(1)).get('a') ?? undefined
 
 export function App() {
@@ -441,7 +451,9 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
     if (!article || restored.current) return
     restored.current = true
     const ratio = getPos(id)
-    if (ratio && ratio > 0.02 && ratio < READ_DONE) {
+    const shared = takeSharePos(id) // the tab was reloaded while 「Anki」 had the share sheet open: back to the exact spot
+    if (shared != null) requestAnimationFrame(() => scrollTo(0, shared))
+    else if (ratio && ratio > 0.02 && ratio < READ_DONE) {
       requestAnimationFrame(() => {
         const max = document.documentElement.scrollHeight - innerHeight
         scrollTo(0, ratio * max)
@@ -459,6 +471,27 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
     }
     addEventListener('scroll', onScroll, { passive: true })
     return () => { removeEventListener('scroll', onScroll); clearTimeout(t) }
+  }, [article, id])
+
+  // 「Anki」 opens the system share sheet: Chrome leaves fullscreen (and may reset the scroll, or even reload the tab).
+  // Remember the exact spot and put it back on return, until the reader touches the page again.
+  useEffect(() => {
+    if (!article) return
+    let y: number | undefined, until = 0
+    const back = () => { if (y != null && Date.now() < until && Math.abs(scrollY - y) > 2) scrollTo(0, y) }
+    const start = () => { y = scrollY; until = Infinity; sessionStorage.setItem(SHARE_POS, JSON.stringify({ id, y })) }
+    const settle = () => { if (y == null) return; until = Date.now() + 5000; back(); for (const ms of [100, 300, 700, 1500]) setTimeout(back, ms) }
+    const end = () => { sessionStorage.removeItem(SHARE_POS); settle() }
+    const vis = () => { if (document.visibilityState === 'visible') settle() }
+    const input = () => { if (until !== Infinity) { y = undefined; until = 0 } }
+    addEventListener('mr-share-start', start); addEventListener('mr-share-end', end)
+    document.addEventListener('visibilitychange', vis); document.addEventListener('fullscreenchange', back); addEventListener('resize', back)
+    addEventListener('touchstart', input, true); addEventListener('keydown', input, true); addEventListener('wheel', input, true)
+    return () => {
+      removeEventListener('mr-share-start', start); removeEventListener('mr-share-end', end)
+      document.removeEventListener('visibilitychange', vis); document.removeEventListener('fullscreenchange', back); removeEventListener('resize', back)
+      removeEventListener('touchstart', input, true); removeEventListener('keydown', input, true); removeEventListener('wheel', input, true)
+    }
   }, [article, id])
 
   // Pinch to change the text size (like A− / A+). The page itself never zooms: the gesture is ours.
@@ -825,6 +858,14 @@ function Dock({ eink, onTurn, archived, marks, onMarks, shareUrl, title, onArchi
 function BookPane({ page, prefs, eink, margin, turnRef, onCached, onNeedSettings }: { page: SavedPageEntry; prefs: Prefs; eink: boolean; margin: number; turnRef: React.MutableRefObject<((dir: 1 | -1) => void) | undefined>; onCached: (id: string) => void; onNeedSettings: () => void }) {
   const [file, setFile] = useState<Blob>()
   const [err, setErr] = useState<string>()
+  // Reopened after the tab was reloaded during 「Anki」's share sheet: the exact page, not just the rough fraction.
+  const [sharedCfi] = useState(() => takeShared(page.id)?.cfi)
+  useEffect(() => {
+    const start = () => { const cfi = view.current?.location(); if (cfi) sessionStorage.setItem(SHARE_POS, JSON.stringify({ id: page.id, cfi })) }
+    const end = () => sessionStorage.removeItem(SHARE_POS)
+    addEventListener('mr-share-start', start); addEventListener('mr-share-end', end)
+    return () => { removeEventListener('mr-share-start', start); removeEventListener('mr-share-end', end) }
+  }, [page.id])
   const [box, setBox] = useState<{ top: number; bottom: number }>()
   useEffect(() => {
     let alive = true
@@ -878,7 +919,7 @@ function BookPane({ page, prefs, eink, margin, turnRef, onCached, onNeedSettings
   if (!file || !box) return <p className="muted py-16 text-center text-sm">正在从 Google Drive 下载…</p>
   return (
     <div className="fixed inset-x-0 z-0" style={{ top: box.top, bottom: box.bottom, paddingLeft: margin, paddingRight: margin, background: colors.bg }}>
-      <BookView ref={view} file={file} format={page.format ?? 'epub'} start={getPos(page.id)} colors={colors} fontSize={prefs.size} font={prefs.font} eink={eink} maxWidth={WIDTHS[prefs.width]?.max ?? 800}
+      <BookView ref={view} file={file} format={page.format ?? 'epub'} start={getPos(page.id)} startCfi={sharedCfi} colors={colors} fontSize={prefs.size} font={prefs.font} eink={eink} maxWidth={WIDTHS[prefs.width]?.max ?? 800}
         onProgress={(f) => setPos(page.id, f)} touchSelect={touchSelect} onSelect={setSel} marks={marks}
         onMark={(cfi) => { const m = saved[cfi]; if (m) setSheet({ target: { id: cfi, mark: m, exists: true, context: '', covering: [cfi] } }) }} />
       {sel && !sheet && (() => {

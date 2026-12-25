@@ -10,6 +10,7 @@ interface FoliateView extends HTMLElement {
   open(book: Blob | File): Promise<void>
   close(): void
   goToFraction(f: number): Promise<void>
+  goTo(target: string): Promise<unknown>
   goLeft(): Promise<void>
   goRight(): Promise<void>
   prev(): Promise<void>
@@ -28,6 +29,8 @@ export interface BookMark { cfi: string; note?: boolean }
 export interface BookViewHandle {
   /** Drop the pending selection (after the bottom bar acted on it). */
   clearSelection(): void
+  /** CFI of the page on screen (exact, unlike the fraction). */
+  location(): string | undefined
   /** Grow the pending selection to its whole paragraph(s); reports it through onSelect. */
   expandToParagraph(): boolean
   /** Previous / next page (reading order). */
@@ -49,6 +52,8 @@ interface Props {
   format: string
   /** Where to open (0–1, e.g. the saved reading position). */
   start?: number
+  /** Exact place to open at (a CFI from location()); wins over start. */
+  startCfi?: string
   colors: BookColors
   fontSize: number
   font: 'sans' | 'serif'
@@ -91,7 +96,7 @@ const bookCss = ({ colors, fontSize, font, touchSelect }: Pick<Props, 'colors' |
  * An e-book, paginated (foliate-js). Tap the left third / ← / PageUp: previous page; tap elsewhere / → / PageDown / space: next.
  * Swiping turns pages too (foliate's own gesture).
  */
-export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ file, format, start, colors, fontSize, font, eink, maxWidth = 720, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
+export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ file, format, start, startCfi, colors, fontSize, font, eink, maxWidth = 720, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
   const box = useRef<HTMLDivElement>(null)
   const viewRef = useRef<FoliateView>()
   const [error, setError] = useState<string>()
@@ -112,8 +117,9 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
   const syncMarks = useRef<() => void>(() => {})
   const widthAttr = useRef('720px')
   widthAttr.current = maxWidth === 'none' ? '4000px' : `${maxWidth}px`
-  const api = useRef<BookViewHandle>({ clearSelection: () => {}, expandToParagraph: () => false, turn: () => {} })
-  useImperativeHandle(ref, () => ({ clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph(), turn: (d) => api.current.turn(d) }), [])
+  const api = useRef<Omit<BookViewHandle, 'location'>>({ clearSelection: () => {}, expandToParagraph: () => false, turn: () => {} })
+  const cfiNow = useRef<string>()
+  useImperativeHandle(ref, () => ({ location: () => cfiNow.current, clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph(), turn: (d) => api.current.turn(d) }), [])
 
   useEffect(() => {
     const host = box.current
@@ -356,7 +362,8 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
     let t: ReturnType<typeof setTimeout> | undefined
     const onRelocate = (e: Event) => {
       if (pending.current) { clear(); cb.current.onSelect?.(undefined) } // the page moved under the selection
-      const f = (e as CustomEvent<{ fraction?: number }>).detail.fraction
+      const { fraction: f, cfi } = (e as CustomEvent<{ fraction?: number; cfi?: string }>).detail
+      if (cfi) cfiNow.current = cfi
       if (typeof f !== 'number') return
       clearTimeout(t)
       t = setTimeout(() => progress.current?.(Math.min(1, Math.max(0, f))), 400)
@@ -388,8 +395,12 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
         r.setAttribute('max-inline-size', widthAttr.current)
         if (!eink) r.setAttribute('animated', '')
         r.setStyles?.(bookCss(style.current))
-        if (start && start > 0.001) await view.goToFraction(start)
-        else await r.next()
+        let placed = false
+        if (startCfi) placed = await view.goTo(startCfi).then(() => true, () => false)
+        if (!placed) {
+          if (start && start > 0.001) await view.goToFraction(start)
+          else await r.next()
+        }
         if (alive) setLoading(false)
       } catch (e) {
         if (alive) { setError(e instanceof Error ? e.message : String(e)); setLoading(false) }

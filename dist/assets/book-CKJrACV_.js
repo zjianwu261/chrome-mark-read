@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-BZwF-Qa2.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-BV2YIVsH.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -755,7 +755,7 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-BZwF-Qa2.js");
+      const { EPUB: EPUB2 } = await import("./epub-BV2YIVsH.js");
       return { EPUB: EPUB2 };
     }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
@@ -779,7 +779,7 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-BZwF-Qa2.js");
+        const { EPUB: EPUB2 } = await import("./epub-BV2YIVsH.js");
         return { EPUB: EPUB2 };
       }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();
@@ -1375,7 +1375,7 @@ const bookCss = ({ colors, fontSize, font, touchSelect }) => `
   pre { white-space: pre-wrap !important; }
   img, svg, video { max-width: 100%; height: auto; }
 `;
-const BookView = reactExports.forwardRef(function BookView2({ file, format, start, colors, fontSize, font, eink, maxWidth = 720, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
+const BookView = reactExports.forwardRef(function BookView2({ file, format, start, startCfi, colors, fontSize, font, eink, maxWidth = 720, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
   const box = reactExports.useRef(null);
   const viewRef = reactExports.useRef();
   const [error, setError] = reactExports.useState();
@@ -1399,7 +1399,8 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
   const api = reactExports.useRef({ clearSelection: () => {
   }, expandToParagraph: () => false, turn: () => {
   } });
-  reactExports.useImperativeHandle(ref, () => ({ clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph(), turn: (d) => api.current.turn(d) }), []);
+  const cfiNow = reactExports.useRef();
+  reactExports.useImperativeHandle(ref, () => ({ location: () => cfiNow.current, clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph(), turn: (d) => api.current.turn(d) }), []);
   reactExports.useEffect(() => {
     const host = box.current;
     if (!host) return;
@@ -1731,7 +1732,8 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
         clear();
         (_b = (_a = cb.current).onSelect) == null ? void 0 : _b.call(_a, void 0);
       }
-      const f = e.detail.fraction;
+      const { fraction: f, cfi } = e.detail;
+      if (cfi) cfiNow.current = cfi;
       if (typeof f !== "number") return;
       clearTimeout(t);
       t = setTimeout(() => {
@@ -1772,8 +1774,12 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
         r.setAttribute("max-inline-size", widthAttr.current);
         if (!eink) r.setAttribute("animated", "");
         (_a = r.setStyles) == null ? void 0 : _a.call(r, bookCss(style.current));
-        if (start && start > 1e-3) await view.goToFraction(start);
-        else await r.next();
+        let placed = false;
+        if (startCfi) placed = await view.goTo(startCfi).then(() => true, () => false);
+        if (!placed) {
+          if (start && start > 1e-3) await view.goToFraction(start);
+          else await r.next();
+        }
         if (alive) setLoading(false);
       } catch (e) {
         if (alive) {

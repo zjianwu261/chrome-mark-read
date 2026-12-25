@@ -41,7 +41,10 @@ export const canShareToAnki = () => typeof navigator !== 'undefined' && typeof n
 export async function shareToAnki(text: string, title?: string) {
   // Android Chrome drops out of fullscreen when the share sheet opens; come back afterwards.
   const wasFull = !!document.fullscreenElement
+  // The reader keeps its place across the trip (leaving fullscreen / a tab reload can reset the scroll).
+  dispatchEvent(new Event('mr-share-start'))
   try { await navigator.share(title ? { title: text, text: title } : { text }) } catch { /* cancelled */ }
+  dispatchEvent(new Event('mr-share-end'))
   if (wasFull) restoreFullscreen()
 }
 
