@@ -294,6 +294,7 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
           <h1 className="flex-1 text-lg font-semibold">稍后阅读 <span onClick={(e) => { const now = Date.now(); const el = e.currentTarget; if (now - Number(el.dataset.t || 0) < 400) { el.textContent = '正在更新…'; void forceUpdate() } el.dataset.t = String(now) }} title="双击：强制更新到最新版" className="select-none align-middle text-xs font-normal text-gray-400">v{APP_VERSION}</span></h1>
           <button onClick={onAdd} className="rounded-lg px-2 py-1 text-sm text-[#2563EB]">＋ 链接</button>
           <button onClick={onSync} disabled={syncing} className="rounded-lg px-2 py-1 text-sm text-[#2563EB] disabled:opacity-50">{syncing ? '同步中…' : '刷新'}</button>
+          <FullscreenButton className="rounded-lg px-1.5 py-1 text-gray-500" />
           <button onClick={onSettings} className="rounded-lg px-2 py-1 text-sm text-gray-500" aria-label="设置">⚙</button>
           <button onClick={() => { if (confirm('退出 Google 登录？这台设备上缓存的文章会保留。')) onSignOut() }} className="rounded-lg px-2 py-1 text-sm text-gray-400">退出</button>
         </div>
@@ -519,12 +520,6 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
   const bookTurn = useRef<(dir: 1 | -1) => void>()
   const [arrows, setArrowsState] = useState(loadArrows)
   const setArrows = (on: boolean) => { setArrowsState(on); saveArrows(on) }
-  const [fullscreen, setFullscreen] = useState(() => !!document.fullscreenElement)
-  useEffect(() => {
-    const on = () => setFullscreen(!!document.fullscreenElement)
-    document.addEventListener('fullscreenchange', on)
-    return () => document.removeEventListener('fullscreenchange', on)
-  }, [])
   const [touchLog, setTouchLogState] = useState(touchLogOn)
   const [pageMask, setPageMask] = useState<number>()
   useEffect(() => {
@@ -669,16 +664,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
       <header className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <button onClick={onBack} className="px-2 py-1 text-[15px] text-[var(--link)]">‹ 列表</button>
         <div className="muted min-w-0 flex-1 truncate text-center text-sm">{article?.siteName || page?.siteName}{pageInfo && <span className="ml-2 tabular-nums">{pageInfo}</span>}</div>
-        {document.fullscreenEnabled && (
-          <button className="px-2 py-1" aria-label={fullscreen ? '退出全屏' : '全屏'} title={fullscreen ? '退出全屏' : '全屏（隐藏浏览器地址栏和状态栏）'} aria-pressed={fullscreen}
-            onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}) }}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              {fullscreen
-                ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
-                : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
-            </svg>
-          </button>
-        )}
+        <FullscreenButton />
         <button ref={prefsButton} onClick={() => setShowPrefs((v) => !v)} className="px-3 py-1 text-[15px]" aria-pressed={showPrefs}>Aa</button>
       </header>
 
@@ -944,5 +930,24 @@ function PdfNotice({ page }: { page: SavedPageEntry }) {
       <a className="mt-3 block text-sm" href={`https://drive.google.com/file/d/${page.driveFileId}/view`} target="_blank" rel="noreferrer noopener">在 Google Drive 中打开</a>
       {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
     </div>
+  )
+}
+
+/** Fullscreen on / off (hides the browser's address bar and status bar). Not shown where unsupported (iPhone). */
+function FullscreenButton({ className = 'px-2 py-1' }: { className?: string }) {
+  const [on, setOn] = useState(() => !!document.fullscreenElement)
+  useEffect(() => {
+    const f = () => setOn(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', f)
+    return () => document.removeEventListener('fullscreenchange', f)
+  }, [])
+  if (!document.fullscreenEnabled) return null
+  return (
+    <button className={className} aria-label={on ? '退出全屏' : '全屏'} title={on ? '退出全屏' : '全屏（隐藏浏览器地址栏和状态栏）'} aria-pressed={on}
+      onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}) }}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {on ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+      </svg>
+    </button>
   )
 }
