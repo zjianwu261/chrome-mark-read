@@ -5,7 +5,7 @@ import type { SavedPageEntry } from '../shared/messages'
 import { parsePageHtml } from '../background/pageHtml'
 import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
 import { SIZE, THEMES, WIDTHS, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
-import { editInbox, syncReading, updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
+import { clearFolder, editInbox, syncReading, updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
 import { cachedArticleIds, getCachedArticle, getCachedPages, pruneArticles, putCachedArticle, setCachedPages, type CachedArticle } from './cache'
 import { loadArrows, saveArrows, loadEink, saveEink, loadMargin, MARGIN, saveMargin, getPos, getReadAt, localReading, applyReading, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
 import { SwipeRow, Toast } from './Swipe'
@@ -211,7 +211,21 @@ export function App() {
     inbox={<InboxSection items={inbox} onChange={setInbox} />} pages={pages ?? []} loading={!pages} syncing={syncing} syncedAt={syncedAt} status={status ?? signError}
     needLogin={needLogin} offline={offline} onSync={() => void sync()} onOpen={openArticle}
     onSignOut={() => { signOut(); setNeedLogin(true); setPages(undefined) }}
-    onArchive={(p) => void changePage(p, p.archived ? 'unarchive' : 'archive')} onDelete={(p) => void changePage(p, 'delete')} />{toastView}</>
+    onArchive={(p) => void changePage(p, p.archived ? 'unarchive' : 'archive')} onDelete={(p) => void changePage(p, 'delete')}
+    onDeleteFolder={async (name) => {
+      let before: SavedPageEntry[] | undefined
+      setPages((ps) => { before = ps; return ps?.map((p) => p.folder === name ? { ...p, folder: undefined } : p) })
+      try {
+        const list = await clearFolder(name)
+        setPages(list); await setCachedPages(list)
+        showToast(`已删除文件夹「${name}」，里面的文章移到了「未分类」`)
+        return true
+      } catch (e) {
+        setPages(before)
+        showToast(e instanceof NeedAuth ? '登录已过期：点「刷新」重新登录后再试。' : !navigator.onLine ? '没有网络，没能删除文件夹。' : `没能删除文件夹：${e instanceof Error ? e.message : String(e)}`)
+        return false
+      }
+    }} />{toastView}</>
 }
 
 /** 划词解释 needs a model: provider, key and model live only on this phone. */
@@ -267,11 +281,12 @@ function Setup() {
 
 interface ListProps {
   onArchive: (p: SavedPageEntry) => void; onDelete: (p: SavedPageEntry) => void
+  onDeleteFolder: (name: string) => Promise<boolean>
   onSettings: () => void; onAdd: () => void; inbox: React.ReactNode; pages: SavedPageEntry[]; loading: boolean; syncing: boolean; syncedAt?: string; status?: string; needLogin: boolean
   offline: Set<string>; onSync: () => void; onOpen: (id: string) => void; onSignOut: () => void
 }
 
-function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
+function List({ onArchive, onDelete, onDeleteFolder, onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
   const [q, setQ] = useState('')
   const [folder, setFolder] = useState(() => localStorage.getItem('mr-folder') ?? ALL)
   const pick = (f: string) => { setFolder(f); localStorage.setItem('mr-folder', f) }
@@ -324,6 +339,15 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
           {fiveCount > 0 && chip(FIVE, `★ 五星 ${fiveCount}`)}
           {archivedCount > 0 && chip(ARCHIVE, `🗄 归档 ${archivedCount}`)}
         </div>
+        {folders.includes(folder) && (
+          <div className="mt-1 flex justify-end">
+            <button className="px-1 text-[12px] text-gray-400 active:text-red-600" onClick={() => {
+              const n = pages.filter((p) => p.folder === folder).length
+              if (!confirm(`删除文件夹「${folder}」？${n ? `里面的 ${n} 篇会移到「未分类」，不会被删除。` : ''}`)) return
+              void onDeleteFolder(folder).then((ok) => { if (ok) pick(ALL) })
+            }}>删除文件夹「{folder}」</button>
+          </div>
+        )}
       </header>
 
       {needLogin && <button onClick={() => signIn(false)} className="m-4 block w-[calc(100%-2rem)] rounded-xl bg-[#2563EB] px-4 py-3 text-white">用 Google 登录，同步最新列表</button>}

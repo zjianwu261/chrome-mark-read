@@ -138,6 +138,18 @@ export async function updatePage(id: string, patch: Pick<SavedPageEntry, 'archiv
   return visible(records)
 }
 
+/** 删除文件夹 (phone): its articles go back to 未分类 — nothing is deleted. The computer picks it up on its next sync. */
+export async function clearFolder(name: string): Promise<SavedPageEntry[]> {
+  const file = await fileIn('pages.json')
+  if (!file) throw new Error('Drive 上没有文章列表。')
+  const data = await (await api(`/drive/v3/files/${file.id}?alt=media`)).json() as { version?: number; records?: SavedPageEntry[] }
+  const records = data.records ?? []
+  const now = Date.now()
+  for (const rec of records) if (rec.folder === name) { delete rec.folder; rec.updatedAt = Math.max(now, (rec.updatedAt ?? 0) + 1) }
+  await putJson('pages.json', file.id, { ...data, version: 1, records })
+  return visible(records)
+}
+
 export const emptyHighlights = (): HighlightsFile => ({ version: 1, marks: {}, tombstones: {} })
 
 async function remoteHighlights(): Promise<{ id?: string; data: HighlightsFile }> {

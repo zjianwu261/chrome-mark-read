@@ -1994,6 +1994,10 @@
     background-color: var(--color-gray-50);
   }
 
+  .active\:text-red-600:active {
+    color: var(--color-red-600);
+  }
+
   .disabled\:opacity-30:disabled {
     opacity: .3;
   }
@@ -2015,11 +2019,6 @@
       background-color: #0000;
     }
   }
-}
-
-html, body, #root {
-  height: 100%;
-  margin: 0;
 }
 
 @property --tw-translate-x {
