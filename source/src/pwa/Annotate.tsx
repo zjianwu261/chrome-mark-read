@@ -15,7 +15,7 @@ import { aiReady, ask, explain, EXPLAIN_LABEL } from './ai'
 import { editMarks, loadMarks, marksFor, onMarks } from './marks'
 
 /** What a sheet / bar acts on: an existing mark, or a new one for the selected text. */
-interface Target { id: string; mark: HighlightMark; exists: boolean; context: string; covering: string[] }
+export interface Target { id: string; mark: HighlightMark; exists: boolean; context: string; covering: string[] }
 
 const flat = (s?: string) => (s ?? '').replace(/\s+/g, ' ').trim()
 
@@ -434,7 +434,7 @@ interface SheetProps {
   onClose: () => void; onNeedSettings: () => void; onRerun: () => void
 }
 
-function Sheet({ url, target, run, note: startNote, saved, onClose, onNeedSettings, onRerun }: SheetProps) {
+export function Sheet({ url, target, run, note: startNote, saved, onClose, onNeedSettings, onRerun }: SheetProps) {
   const mark = saved[target.id]
   const [answer, setAnswer] = useState('')
   const [busy, setBusy] = useState(false)

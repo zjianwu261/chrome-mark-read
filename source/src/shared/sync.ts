@@ -14,6 +14,8 @@ export interface HighlightMark {
   text: string
   /** Text-anchored marks (path [-1]): text just before the passage, to pick the right occurrence. */
   prefix?: string
+  /** E-book marks (key book:<page id>): EPUB CFI of the passage, also the mark's id. */
+  cfi?: string
   /** The reader's own note on this passage (UI caps it at NOTE_MAX chars). */
   note?: string
   /** Saved explanations; the synced copy may have them shortened (see `trunc`). */

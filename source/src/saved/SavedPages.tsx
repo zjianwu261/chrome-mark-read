@@ -117,6 +117,7 @@ export function SavedPages() {
   const gotoMark = (url: string, id: string) => {
     setFocusMark({ url, id, n: Date.now() })
     if (sameUrl(url, readingUrl) && frame.current?.contentWindow) frame.current.contentWindow.postMessage({ source: 'markread-page', type: 'goto', id }, location.origin)
+    else if (url.startsWith('book:')) openReader('', '', url.slice(5))
     else openReader(url, url, undefined, id)
   }
   const [importing, setImporting] = useState(false)
@@ -302,7 +303,8 @@ export function SavedPages() {
   const readingNow = readingUrl || (pages ?? []).find((p) => p.id === currentForHl?.key)?.url || currentForHl?.key || ''
   const pageHighlights = highlights.filter((h) => sameUrl(h.url, readingNow))
   const pageMarkCount = pageHighlights.reduce((n, h) => n + h.marks.length, 0)
-  const titleOf = (url: string) => (pages ?? []).find((p) => sameUrl(p.url, url))?.title || url
+  // E-book highlights are keyed book:<page id> (made in the phone app).
+  const titleOf = (url: string) => (url.startsWith('book:') ? (pages ?? []).find((p) => p.id === url.slice(5)) : (pages ?? []).find((p) => sameUrl(p.url, url)))?.title || url
   // On screen: only the marks the reader reports as visible, in reading order (until it reports, the whole article).
   const screenHighlights = visibleMarks ? pageHighlights.map((h) => ({ ...h, marks: visibleMarks.map((id) => h.marks.find((m) => m.id === id)).filter((m): m is NonNullable<typeof m> => !!m) })).filter((h) => h.marks.length) : pageHighlights
   const shownHighlights = (hlScope === 'all' ? highlights : hlScope === 'screen' ? screenHighlights : pageHighlights).filter((h) =>
@@ -406,7 +408,7 @@ export function SavedPages() {
                   <li key={h.url} data-current-page={sameUrl(h.url, readingUrl) || undefined}
                     className={`scroll-mt-2 rounded-xl border bg-white p-3 ${sameUrl(h.url, readingUrl) || current?.key === h.url ? 'border-[#2563EB]' : 'border-gray-200'}`}>
                     <div className="mb-2 flex items-center gap-1.5">
-                      <button onClick={() => openReader(h.url, h.url)} title={h.url}
+                      <button onClick={() => h.url.startsWith('book:') ? openReader('', '', h.url.slice(5)) : openReader(h.url, h.url)} title={h.url}
                         className="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[#2563EB] hover:underline">{titleOf(h.url)}</button>
                       <button onClick={() => clearHighlights(h.url)} className={delBtn}>删除</button>
                     </div>

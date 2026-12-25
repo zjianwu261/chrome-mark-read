@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import '../vendor/foliate/view.js'
+import { Overlayer } from '../vendor/foliate/overlayer.js'
 import { BOOK_MIME } from './books'
 
 /** Minimal shape of foliate-js's <foliate-view> that we use. */
@@ -13,6 +14,20 @@ interface FoliateView extends HTMLElement {
   next(): Promise<void>
   book?: { metadata?: { title?: unknown } }
   renderer: HTMLElement & { next(): Promise<void>; setStyles?(css: string): void }
+  getCFI(index: number, range: Range): string
+  addAnnotation(a: { value: string }): Promise<unknown>
+  deleteAnnotation(a: { value: string }): Promise<unknown>
+}
+
+/** A passage picked in the book: CFI (position that survives re-pagination), the text and its paragraph. */
+export interface BookSelection { cfi: string; text: string; context: string }
+/** A saved highlight to draw (value = its CFI). */
+export interface BookMark { cfi: string; note?: boolean }
+export interface BookViewHandle {
+  /** Drop the pending selection (after the bottom bar acted on it). */
+  clearSelection(): void
+  /** Grow the pending selection to its whole paragraph(s); reports it through onSelect. */
+  expandToParagraph(): boolean
 }
 
 export interface BookColors { bg: string; fg: string; link: string }
@@ -36,7 +51,18 @@ interface Props {
   /** 水墨屏: no page-turn animation. */
   eink?: boolean
   onProgress?: (fraction: number) => void
+  /** Touch devices: our own long-press word selection (no system selection / menu); reports through onSelect. */
+  touchSelect?: boolean
+  onSelect?: (s: BookSelection | undefined) => void
+  marks?: BookMark[]
+  /** A tap on a drawn highlight. */
+  onMark?: (cfi: string) => void
 }
+
+const BLOCKS = 'p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6, pre, figcaption, dd, dt, div'
+interface Seg { segment(t: string): { containing(i: number): { index: number; segment: string } | undefined } }
+const Segmenter = (Intl as unknown as { Segmenter?: new (l: string, o: { granularity: 'word' }) => Seg }).Segmenter
+const seg = Segmenter ? new Segmenter('zh', { granularity: 'word' }) : undefined
 
 const msg = { position: 'absolute', left: 0, right: 0, top: '33%', padding: '0 24px', textAlign: 'center', fontSize: 14, opacity: 0.6, margin: 0 } as const
 
@@ -45,7 +71,8 @@ const FONTS = {
   serif: '"Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, Georgia, serif',
 }
 
-const bookCss = ({ colors, fontSize, font }: Pick<Props, 'colors' | 'fontSize' | 'font'>) => `
+const bookCss = ({ colors, fontSize, font, touchSelect }: Pick<Props, 'colors' | 'fontSize' | 'font' | 'touchSelect'>) => `
+  ${touchSelect ? 'html, body { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; }' : ''}
   html { color-scheme: normal; background: ${colors.bg} !important; color: ${colors.fg} !important; }
   body { background: transparent !important; color: inherit !important; font-size: ${fontSize}px !important; font-family: ${FONTS[font]} !important; }
   p, li, blockquote, dd { line-height: 1.75; }
@@ -58,15 +85,27 @@ const bookCss = ({ colors, fontSize, font }: Pick<Props, 'colors' | 'fontSize' |
  * An e-book, paginated (foliate-js). Tap the left third / ← / PageUp: previous page; tap elsewhere / → / PageDown / space: next.
  * Swiping turns pages too (foliate's own gesture).
  */
-export function BookView({ file, format, start, colors, fontSize, font, eink, onProgress }: Props) {
+export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ file, format, start, colors, fontSize, font, eink, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
   const box = useRef<HTMLDivElement>(null)
   const viewRef = useRef<FoliateView>()
   const [error, setError] = useState<string>()
   const [loading, setLoading] = useState(true)
   const progress = useRef(onProgress)
   progress.current = onProgress
-  const style = useRef({ colors, fontSize, font })
-  style.current = { colors, fontSize, font }
+  const style = useRef({ colors, fontSize, font, touchSelect })
+  style.current = { colors, fontSize, font, touchSelect }
+  const cb = useRef({ onSelect, onMark })
+  cb.current = { onSelect, onMark }
+  const marksRef = useRef(marks)
+  marksRef.current = marks
+  const markColor = useRef(eink ? '#000000' : '#facc15')
+  markColor.current = eink ? '#000000' : '#facc15'
+  const selLayer = useRef<HTMLDivElement>(null)
+  /** The pending selection: its range, the section it's in, and that section's document. */
+  const pending = useRef<{ range: Range; index: number; doc: Document }>()
+  const syncMarks = useRef<() => void>(() => {})
+  const api = useRef<BookViewHandle>({ clearSelection: () => {}, expandToParagraph: () => false })
+  useImperativeHandle(ref, () => ({ clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph() }), [])
 
   useEffect(() => {
     const host = box.current
@@ -96,28 +135,212 @@ export function BookView({ file, format, start, colors, fontSize, font, eink, on
       if ((e as PointerEvent).pointerType === 'mouse') turn(dir)
       else setTimeout(() => turn(dir), 150)
     }
+    // ---- Selection (touch): long-press a word, drag to extend; drawn on top of the book, reported as a CFI.
+    const draw = () => {
+      const layer = selLayer.current
+      if (!layer) return
+      const p = pending.current
+      if (!p) { layer.replaceChildren(); return }
+      const frame = p.doc.defaultView?.frameElement?.getBoundingClientRect()
+      const base = layer.getBoundingClientRect()
+      const dx = (frame?.left ?? 0) - base.left, dy = (frame?.top ?? 0) - base.top
+      layer.replaceChildren(...Array.from(p.range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => {
+        const b = document.createElement('div')
+        b.style.cssText = `position:absolute;left:${r.left + dx}px;top:${r.top + dy}px;width:${r.width}px;height:${r.height}px;background:${markColor.current === '#000000' ? 'rgba(0,0,0,.3)' : 'rgba(37,99,235,.3)'};border-radius:2px`
+        return b
+      }))
+    }
+    const report = () => {
+      const p = pending.current
+      if (!p) { cb.current.onSelect?.(undefined); return }
+      const block = (p.range.commonAncestorContainer.nodeType === 1 ? p.range.commonAncestorContainer as Element : p.range.commonAncestorContainer.parentElement)?.closest(BLOCKS)
+      try {
+        cb.current.onSelect?.({ cfi: view.getCFI(p.index, p.range), text: p.range.toString().trim(), context: (block?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 1500) })
+      } catch { cb.current.onSelect?.(undefined) }
+    }
+    const clear = () => { pending.current = undefined; draw() }
+    let selectedAt = 0
+    api.current = {
+      clearSelection: clear,
+      expandToParagraph: () => {
+        const p = pending.current
+        if (!p) return false
+        const blockOf = (n: Node) => (n.nodeType === 1 ? n as Element : n.parentElement)?.closest(BLOCKS)
+        const a = blockOf(p.range.startContainer), b = blockOf(p.range.endContainer)
+        if (!a || !b) return false
+        const texts = (el: Element) => { const w = p.doc.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n as Text).data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP }); const out: Text[] = []; while (w.nextNode()) out.push(w.currentNode as Text); return out }
+        const first = texts(a)[0], bt = texts(b), last = bt[bt.length - 1]
+        if (!first || !last) return false
+        const r = p.doc.createRange()
+        r.setStart(first, first.data.length - first.data.trimStart().length)
+        r.setEnd(last, last.data.trimEnd().length)
+        if (r.toString().trim() === p.range.toString().trim()) return false
+        pending.current = { ...p, range: r }
+        draw()
+        report()
+        return true
+      },
+    }
+    const installTouchSelect = (doc: Document, index: number) => {
+      const win = doc.defaultView
+      if (!win) return
+      const caret = (x: number, y: number) => {
+        // Caret lookup finds nothing in text that can't be selected: allow it for the lookup only.
+        const el = doc.documentElement
+        el.style.setProperty('-webkit-user-select', 'text', 'important'); el.style.setProperty('user-select', 'text', 'important')
+        doc.body?.style.setProperty('-webkit-user-select', 'text', 'important'); doc.body?.style.setProperty('user-select', 'text', 'important')
+        try { return doc.caretRangeFromPoint?.(x, y) ?? null } finally {
+          el.style.removeProperty('-webkit-user-select'); el.style.removeProperty('user-select')
+          doc.body?.style.removeProperty('-webkit-user-select'); doc.body?.style.removeProperty('user-select')
+        }
+      }
+      const wordAt = (x: number, y: number): Range | undefined => {
+        const c = caret(x, y)
+        const node = c?.startContainer
+        if (!node || node.nodeType !== Node.TEXT_NODE) return
+        const text = (node as Text).data
+        let off = c!.startOffset
+        if (off > 0) {
+          const r = doc.createRange(); r.setStart(node, off - 1); r.setEnd(node, off)
+          const b = r.getBoundingClientRect()
+          if (x >= b.left - 1 && x <= b.right + 1 && y >= b.top - 1 && y <= b.bottom + 1) off -= 1
+        }
+        if (off >= text.length) off = text.length - 1
+        if (off < 0) return
+        let s0 = off, e0 = off + 1
+        const part = seg?.segment(text).containing(off)
+        if (part) { s0 = part.index; e0 = part.index + part.segment.length }
+        if (!text.slice(s0, e0).trim()) return
+        const r = doc.createRange(); r.setStart(node, s0); r.setEnd(node, e0)
+        return r
+      }
+      // While dragging the finger is often past a line end or between paragraphs: nearest word on that line, else just above.
+      const nearWord = (x: number, y: number) => {
+        const onLine = (w: Range | undefined, yy: number) => { if (!w) return; const r = w.getBoundingClientRect(); return yy >= r.top - 3 && yy <= r.bottom + 3 ? w : undefined }
+        const loose = wordAt(x, y)
+        const hit = onLine(loose, y)
+        if (hit) return hit
+        for (const d of [0, -8, -16, -26]) for (let xx = x; xx > x - 400 && xx > 0; xx -= 14) { const w = onLine(wordAt(xx, y + d), y + d); if (w) return w }
+        return loose
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let from: { x: number; y: number } | undefined
+      let anchor: Range | undefined
+      let active = false
+      let last: { x: number; y: number } | undefined
+      let raf = 0
+      const cancel = () => { clearTimeout(timer); from = undefined; active = false }
+      const extend = () => {
+        raf = 0
+        if (!active || !last || !anchor) return
+        const w = nearWord(last.x, last.y)
+        if (!w) return
+        const r = doc.createRange()
+        if (w.compareBoundaryPoints(Range.START_TO_START, anchor) < 0) { r.setStart(w.startContainer, w.startOffset); r.setEnd(anchor.endContainer, anchor.endOffset) }
+        else { r.setStart(anchor.startContainer, anchor.startOffset); r.setEnd(w.endContainer, w.endOffset) }
+        pending.current = { range: r, index, doc }
+        draw()
+      }
+      win.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return cancel()
+        const t = e.touches[0]
+        const p0 = { x: t.clientX, y: t.clientY }
+        from = p0
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          const w = nearWord(p0.x, p0.y)
+          if (!w) return
+          anchor = w
+          active = true
+          pending.current = { range: w, index, doc }
+          draw()
+          cb.current.onSelect?.(undefined)
+          navigator.vibrate?.(10)
+        }, 400)
+      }, { capture: true, passive: true })
+      win.addEventListener('touchmove', (e) => {
+        const t = e.touches[0]
+        if (!t || e.touches.length !== 1) return cancel()
+        if (!active) {
+          if (from && Math.hypot(t.clientX - from.x, t.clientY - from.y) > 14) cancel() // a swipe: foliate turns the page
+          return
+        }
+        // Selecting: keep the move from foliate's swipe-to-turn and from scrolling.
+        e.preventDefault()
+        e.stopPropagation()
+        last = { x: t.clientX, y: t.clientY }
+        if (!raf) raf = requestAnimationFrame(extend)
+      }, { capture: true, passive: false })
+      const end = (e: TouchEvent) => {
+        if (raf) { cancelAnimationFrame(raf); extend() }
+        const was = active
+        cancel()
+        if (!was) return
+        e.stopPropagation()
+        selectedAt = Date.now()
+        report()
+      }
+      win.addEventListener('touchend', end, true)
+      win.addEventListener('touchcancel', end, true)
+      doc.addEventListener('contextmenu', (e) => e.preventDefault())
+    }
+    let markShownAt = 0
     const onLoad = (e: Event) => {
-      const doc = (e as CustomEvent<{ doc: Document }>).detail.doc
+      const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail
       doc.addEventListener('keydown', onKey)
+      if (style.current.touchSelect) installTouchSelect(doc, index)
       doc.addEventListener('click', (ev) => {
         if (ev.defaultPrevented || (ev.target as Element)?.closest?.('a') || doc.getSelection()?.toString()) return
+        if (Date.now() - selectedAt < 700) return // the click that ends a long-press selection
+        // A tap with a selection pending only drops it.
+        if (pending.current) { clear(); cb.current.onSelect?.(undefined); return }
         const frame = doc.defaultView?.frameElement?.getBoundingClientRect()
-        tapAt((frame?.left ?? 0) + ev.clientX, ev)
+        const x = (frame?.left ?? 0) + ev.clientX
+        // A tap on a highlight opens it (foliate reports it from the same click): don't also turn the page.
+        setTimeout(() => { if (Date.now() - markShownAt > 300) tapAt(x, ev) }, 0)
       })
+    }
+    // Highlights: foliate draws them per section (create-overlay), we say how (draw-annotation).
+    const drawn = new Set<string>()
+    const addMarks = () => { for (const m of marksRef.current ?? []) { drawn.add(m.cfi); void view.addAnnotation({ value: m.cfi }).catch(() => {}) } }
+    const onCreateOverlay = () => addMarks()
+    const onDrawAnnotation = (e: Event) => {
+      const { draw: paint, annotation } = (e as CustomEvent<{ draw: (f: unknown, o: unknown) => void; annotation: { value: string } }>).detail
+      const m = marksRef.current?.find((x) => x.cfi === annotation.value)
+      if (m?.note) paint(Overlayer.underline, { color: markColor.current, width: 2 })
+      else paint(Overlayer.highlight, { color: markColor.current })
+    }
+    const onShowAnnotation = (e: Event) => {
+      markShownAt = Date.now()
+      if (pending.current) { clear(); cb.current.onSelect?.(undefined) }
+      cb.current.onMark?.((e as CustomEvent<{ value: string }>).detail.value)
+    }
+    syncMarks.current = () => {
+      const want = new Set((marksRef.current ?? []).map((m) => m.cfi))
+      for (const v of drawn) if (!want.has(v)) { drawn.delete(v); void view.deleteAnnotation({ value: v }).catch(() => {}) }
+      addMarks()
     }
     let t: ReturnType<typeof setTimeout> | undefined
     const onRelocate = (e: Event) => {
+      if (pending.current) { clear(); cb.current.onSelect?.(undefined) } // the page moved under the selection
       const f = (e as CustomEvent<{ fraction?: number }>).detail.fraction
       if (typeof f !== 'number') return
       clearTimeout(t)
       t = setTimeout(() => progress.current?.(Math.min(1, Math.max(0, f))), 400)
     }
     // Taps on the page margins (outside the book's frame).
-    const onHostClick = (e: MouseEvent) => { if (!getSelection()?.toString()) tapAt(e.clientX, e) }
+    const onHostClick = (e: MouseEvent) => {
+      if (getSelection()?.toString() || Date.now() - selectedAt < 700) return
+      if (pending.current) { clear(); cb.current.onSelect?.(undefined); return }
+      tapAt(e.clientX, e)
+    }
     host.addEventListener('click', onHostClick)
     document.addEventListener('keydown', onKey)
     view.addEventListener('load', onLoad)
     view.addEventListener('relocate', onRelocate)
+    view.addEventListener('create-overlay', onCreateOverlay)
+    view.addEventListener('draw-annotation', onDrawAnnotation)
+    view.addEventListener('show-annotation', onShowAnnotation)
 
     void (async () => {
       try {
@@ -146,20 +369,26 @@ export function BookView({ file, format, start, colors, fontSize, font, eink, on
       try { view.close() } catch { /* not opened */ }
       view.remove()
       viewRef.current = undefined
+      syncMarks.current = () => {}
+      pending.current = undefined
     }
     // Opening is per file; style changes are applied below without reopening.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file, format])
 
-  useEffect(() => { viewRef.current?.renderer?.setStyles?.(bookCss({ colors, fontSize, font })) }, [colors.bg, colors.fg, colors.link, fontSize, font]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { viewRef.current?.renderer?.setStyles?.(bookCss({ colors, fontSize, font, touchSelect })) }, [colors.bg, colors.fg, colors.link, fontSize, font, touchSelect]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Saved highlights changed: draw new / changed ones, remove deleted ones.
+  const marksKey = (marks ?? []).map((m) => m.cfi + (m.note ? '*' : '')).join('|')
+  useEffect(() => { syncMarks.current() }, [marksKey, eink])
   useEffect(() => { const r = viewRef.current?.renderer; if (r) r.toggleAttribute('animated', !eink) }, [eink])
 
   return (
     // Inline styles: this component is also used by the phone app, whose Tailwind build doesn't scan shared/.
     <div style={{ position: 'relative', width: '100%', height: '100%', background: colors.bg, color: colors.fg }}>
       <div ref={box} style={{ width: '100%', height: '100%' }} />
+      <div ref={selLayer} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }} />
       {loading && <p style={msg}>正在打开电子书…</p>}
       {error && <p style={{ ...msg, color: '#dc2626', opacity: 1 }}>打不开这本书：{error}</p>}
     </div>
   )
-}
+})

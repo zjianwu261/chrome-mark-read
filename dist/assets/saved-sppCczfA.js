@@ -599,6 +599,7 @@ function SavedPages() {
     var _a2;
     setFocusMark({ url, id, n: Date.now() });
     if (sameUrl(url, readingUrl) && ((_a2 = frame.current) == null ? void 0 : _a2.contentWindow)) frame.current.contentWindow.postMessage({ source: "markread-page", type: "goto", id }, location.origin);
+    else if (url.startsWith("book:")) openReader("", "", url.slice(5));
     else openReader(url, url, void 0, id);
   };
   const [importing, setImporting] = reactExports.useState(false);
@@ -788,7 +789,7 @@ function SavedPages() {
   const pageMarkCount = pageHighlights.reduce((n, h) => n + h.marks.length, 0);
   const titleOf = (url) => {
     var _a2;
-    return ((_a2 = (pages ?? []).find((p) => sameUrl(p.url, url))) == null ? void 0 : _a2.title) || url;
+    return ((_a2 = url.startsWith("book:") ? (pages ?? []).find((p) => p.id === url.slice(5)) : (pages ?? []).find((p) => sameUrl(p.url, url))) == null ? void 0 : _a2.title) || url;
   };
   const screenHighlights = visibleMarks ? pageHighlights.map((h) => ({ ...h, marks: visibleMarks.map((id) => h.marks.find((m) => m.id === id)).filter((m) => !!m) })).filter((h) => h.marks.length) : pageHighlights;
   const shownHighlights = (hlScope === "all" ? highlights : hlScope === "screen" ? screenHighlights : pageHighlights).filter((h) => !q || (h.url ?? "").toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? "", m.note ?? ""].some((t) => t.toLowerCase().includes(q))));
@@ -947,7 +948,7 @@ function SavedPages() {
                       /* @__PURE__ */ jsxRuntimeExports.jsx(
                         "button",
                         {
-                          onClick: () => openReader(h.url, h.url),
+                          onClick: () => h.url.startsWith("book:") ? openReader("", "", h.url.slice(5)) : openReader(h.url, h.url),
                           title: h.url,
                           className: "min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[#2563EB] hover:underline",
                           children: titleOf(h.url)

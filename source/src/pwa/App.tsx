@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fileBadge, isFileEntry } from '../shared/books'
-import { BOOK_COLORS, BookView } from '../shared/BookView'
+import { BOOK_COLORS, BookView, type BookSelection, type BookViewHandle } from '../shared/BookView'
 import type { SavedPageEntry } from '../shared/messages'
 import { parsePageHtml } from '../background/pageHtml'
 import { sanitize } from '../shared/sanitize'
@@ -13,9 +13,10 @@ import { AddLink, InboxSection, pendingAdd, takeAddParam } from './Inbox'
 import type { InboxItem } from '../shared/inbox'
 import { normalizeUrl } from '../shared/pages'
 import { getKv, setKv } from './cache'
-import { Annotator, MarksList } from './Annotate'
-import { loadMarks, markUrl, marksFor, onMarks, syncMarks } from './marks'
-import { DEFAULT_AI, loadAi, saveAi, type AiPrefs } from './ai'
+import { Annotator, MarksList, Sheet, type Target } from './Annotate'
+import { editMarks, loadMarks, markUrl, marksFor, onMarks, syncMarks } from './marks'
+import type { HighlightRecord } from '../shared/sync'
+import { aiReady, DEFAULT_AI, loadAi, saveAi, type AiPrefs } from './ai'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { Stars } from '../shared/Stars'
 import { DEEPSEEK_MODELS } from '../ai/deepseek'
@@ -692,7 +693,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
         {page?.kind === 'pdf' ? (
           <PdfNotice page={page} />
         ) : page?.kind === 'ebook' ? (
-          <BookPane page={page} prefs={prefs} eink={eink} onCached={onCached} />
+          <BookPane page={page} prefs={prefs} eink={eink} onCached={onCached} onNeedSettings={onSettings} />
         ) : error ? (
           <p className="py-16 text-center text-sm text-red-600">{error}</p>
         ) : !article ? (
@@ -779,7 +780,7 @@ function Dock({ eink, archived, marks, onMarks, shareUrl, title, onArchive, onDe
 }
 
 /** An e-book from Drive, paginated in the page (cached on the device after the first download). */
-function BookPane({ page, prefs, eink, onCached }: { page: SavedPageEntry; prefs: Prefs; eink: boolean; onCached: (id: string) => void }) {
+function BookPane({ page, prefs, eink, onCached, onNeedSettings }: { page: SavedPageEntry; prefs: Prefs; eink: boolean; onCached: (id: string) => void; onNeedSettings: () => void }) {
   const [file, setFile] = useState<Blob>()
   const [err, setErr] = useState<string>()
   const [box, setBox] = useState<{ top: number; bottom: number }>()
@@ -812,12 +813,46 @@ function BookPane({ page, prefs, eink, onCached }: { page: SavedPageEntry; prefs
     return () => removeEventListener('resize', measure)
   }, [])
   const colors = BOOK_COLORS[eink ? 'eink' : prefs.theme]
+
+  // 划词 in the book (Android / e-ink; iPhone later): same bottom bar and explanation sheet as articles,
+  // marks stored under book:<page id> in highlights.json, positioned by CFI.
+  const bookUrl = 'book:' + page.id
+  const view = useRef<BookViewHandle>(null)
+  const [saved, setSaved] = useState<HighlightRecord>(() => marksFor(bookUrl))
+  useEffect(() => { void loadMarks().then(() => setSaved(marksFor(bookUrl))); return onMarks(() => setSaved(marksFor(bookUrl))) }, [bookUrl])
+  const [sel, setSel] = useState<BookSelection>()
+  const [sheet, setSheet] = useState<{ target: Target; run?: boolean; note?: boolean }>()
+  const touchSelect = useMemo(() => matchMedia('(pointer: coarse)').matches && !/iPhone|iPad|iPod/.test(navigator.userAgent), [])
+  const marks = useMemo(() => Object.entries(saved).map(([id, m]) => ({ cfi: m.cfi ?? id, note: !!(m.note || m.explain?.length) })), [saved])
+  const targetOf = (s: BookSelection): Target => {
+    const mark = saved[s.cfi] ?? { start: { path: [-1], offset: 0 }, end: { path: [-1], offset: 0 }, text: s.text, cfi: s.cfi }
+    return { id: s.cfi, mark, exists: !!saved[s.cfi], context: s.context, covering: saved[s.cfi] ? [s.cfi] : [] }
+  }
+  const done = () => { view.current?.clearSelection(); setSel(undefined) }
+  const barBtn = (label: string, fn: () => void) => <button onPointerDown={(e) => e.preventDefault()} onClick={fn}>{label}</button>
+
   if (err) return <p className="py-16 text-center text-sm text-red-600">{err}</p>
   if (!file || !box) return <p className="muted py-16 text-center text-sm">正在从 Google Drive 下载…</p>
   return (
     <div className="fixed inset-x-0 z-0" style={{ top: box.top, bottom: box.bottom }}>
-      <BookView file={file} format={page.format ?? 'epub'} start={getPos(page.id)} colors={colors} fontSize={prefs.size} font={prefs.font} eink={eink}
-        onProgress={(f) => setPos(page.id, f)} />
+      <BookView ref={view} file={file} format={page.format ?? 'epub'} start={getPos(page.id)} colors={colors} fontSize={prefs.size} font={prefs.font} eink={eink}
+        onProgress={(f) => setPos(page.id, f)} touchSelect={touchSelect} onSelect={setSel} marks={marks}
+        onMark={(cfi) => { const m = saved[cfi]; if (m) setSheet({ target: { id: cfi, mark: m, exists: true, context: '', covering: [cfi] } }) }} />
+      {sel && !sheet && (() => {
+        const t = targetOf(sel)
+        return (
+          <div className="sel-bar fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+12px)] z-30 mx-auto flex max-w-md overflow-hidden rounded-2xl shadow-lg">
+            {barBtn('解释', () => { done(); if (!aiReady()) { onNeedSettings(); return } setSheet({ target: t, run: true }) })}
+            {barBtn(t.exists ? '取消高亮' : '高亮', () => { done(); void editMarks(bookUrl, (s) => { if (t.exists) delete s[t.id]; else s[t.id] ??= t.mark }) })}
+            {barBtn('整段', () => { view.current?.expandToParagraph() })}
+            {t.exists && barBtn('笔记', () => { done(); setSheet({ target: t, note: true }) })}
+            {barBtn('复制', () => { done(); void navigator.clipboard?.writeText(sel.text) })}
+          </div>
+        )
+      })()}
+      {sheet && <Sheet key={sheet.target.id + (sheet.run ? ':run' : '')} url={bookUrl} {...sheet} saved={saved}
+        onClose={() => setSheet(undefined)} onNeedSettings={() => { setSheet(undefined); onNeedSettings() }}
+        onRerun={() => setSheet({ target: sheet.target, run: true })} />}
     </div>
   )
 }

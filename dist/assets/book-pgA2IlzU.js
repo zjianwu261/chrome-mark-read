@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-DLG2SDEA.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-ClAYULnK.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -755,7 +755,7 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-DLG2SDEA.js");
+      const { EPUB: EPUB2 } = await import("./epub-ClAYULnK.js");
       return { EPUB: EPUB2 };
     }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
@@ -779,7 +779,7 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-DLG2SDEA.js");
+        const { EPUB: EPUB2 } = await import("./epub-ClAYULnK.js");
         return { EPUB: EPUB2 };
       }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();
@@ -1292,12 +1292,16 @@ const BOOK_COLORS = {
   dark: { bg: "#1e1f22", fg: "#e3e3e6", link: "#7ab4ff", line: "#34353a", muted: "#9a9aa2" },
   eink: { bg: "#ffffff", fg: "#000000", link: "#000000", line: "#888888", muted: "#333333" }
 };
+const BLOCKS = "p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6, pre, figcaption, dd, dt, div";
+const Segmenter = Intl.Segmenter;
+const seg = Segmenter ? new Segmenter("zh", { granularity: "word" }) : void 0;
 const msg = { position: "absolute", left: 0, right: 0, top: "33%", padding: "0 24px", textAlign: "center", fontSize: 14, opacity: 0.6, margin: 0 };
 const FONTS = {
   sans: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
   serif: '"Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, Georgia, serif'
 };
-const bookCss = ({ colors, fontSize, font }) => `
+const bookCss = ({ colors, fontSize, font, touchSelect }) => `
+  ${touchSelect ? "html, body { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; }" : ""}
   html { color-scheme: normal; background: ${colors.bg} !important; color: ${colors.fg} !important; }
   body { background: transparent !important; color: inherit !important; font-size: ${fontSize}px !important; font-family: ${FONTS[font]} !important; }
   p, li, blockquote, dd { line-height: 1.75; }
@@ -1305,15 +1309,28 @@ const bookCss = ({ colors, fontSize, font }) => `
   pre { white-space: pre-wrap !important; }
   img, svg, video { max-width: 100%; height: auto; }
 `;
-function BookView({ file, format, start, colors, fontSize, font, eink, onProgress }) {
+const BookView = reactExports.forwardRef(function BookView2({ file, format, start, colors, fontSize, font, eink, onProgress, touchSelect, onSelect, marks, onMark }, ref) {
   const box = reactExports.useRef(null);
   const viewRef = reactExports.useRef();
   const [error, setError] = reactExports.useState();
   const [loading, setLoading] = reactExports.useState(true);
   const progress = reactExports.useRef(onProgress);
   progress.current = onProgress;
-  const style = reactExports.useRef({ colors, fontSize, font });
-  style.current = { colors, fontSize, font };
+  const style = reactExports.useRef({ colors, fontSize, font, touchSelect });
+  style.current = { colors, fontSize, font, touchSelect };
+  const cb = reactExports.useRef({ onSelect, onMark });
+  cb.current = { onSelect, onMark };
+  const marksRef = reactExports.useRef(marks);
+  marksRef.current = marks;
+  const markColor = reactExports.useRef(eink ? "#000000" : "#facc15");
+  markColor.current = eink ? "#000000" : "#facc15";
+  const selLayer = reactExports.useRef(null);
+  const pending = reactExports.useRef();
+  const syncMarks = reactExports.useRef(() => {
+  });
+  const api = reactExports.useRef({ clearSelection: () => {
+  }, expandToParagraph: () => false });
+  reactExports.useImperativeHandle(ref, () => ({ clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph() }), []);
   reactExports.useEffect(() => {
     const host = box.current;
     if (!host) return;
@@ -1339,34 +1356,293 @@ function BookView({ file, format, start, colors, fontSize, font, eink, onProgres
       if (e.pointerType === "mouse") turn(dir);
       else setTimeout(() => turn(dir), 150);
     };
-    const onLoad = (e) => {
-      const doc = e.detail.doc;
-      doc.addEventListener("keydown", onKey);
-      doc.addEventListener("click", (ev) => {
+    const draw = () => {
+      var _a, _b;
+      const layer = selLayer.current;
+      if (!layer) return;
+      const p = pending.current;
+      if (!p) {
+        layer.replaceChildren();
+        return;
+      }
+      const frame = (_b = (_a = p.doc.defaultView) == null ? void 0 : _a.frameElement) == null ? void 0 : _b.getBoundingClientRect();
+      const base = layer.getBoundingClientRect();
+      const dx = ((frame == null ? void 0 : frame.left) ?? 0) - base.left, dy = ((frame == null ? void 0 : frame.top) ?? 0) - base.top;
+      layer.replaceChildren(...Array.from(p.range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => {
+        const b = document.createElement("div");
+        b.style.cssText = `position:absolute;left:${r.left + dx}px;top:${r.top + dy}px;width:${r.width}px;height:${r.height}px;background:${markColor.current === "#000000" ? "rgba(0,0,0,.3)" : "rgba(37,99,235,.3)"};border-radius:2px`;
+        return b;
+      }));
+    };
+    const report = () => {
+      var _a, _b, _c, _d, _e, _f, _g;
+      const p = pending.current;
+      if (!p) {
+        (_b = (_a = cb.current).onSelect) == null ? void 0 : _b.call(_a, void 0);
+        return;
+      }
+      const block = (_c = p.range.commonAncestorContainer.nodeType === 1 ? p.range.commonAncestorContainer : p.range.commonAncestorContainer.parentElement) == null ? void 0 : _c.closest(BLOCKS);
+      try {
+        (_e = (_d = cb.current).onSelect) == null ? void 0 : _e.call(_d, { cfi: view.getCFI(p.index, p.range), text: p.range.toString().trim(), context: ((block == null ? void 0 : block.textContent) ?? "").replace(/\s+/g, " ").trim().slice(0, 1500) });
+      } catch {
+        (_g = (_f = cb.current).onSelect) == null ? void 0 : _g.call(_f, void 0);
+      }
+    };
+    const clear = () => {
+      pending.current = void 0;
+      draw();
+    };
+    let selectedAt = 0;
+    api.current = {
+      clearSelection: clear,
+      expandToParagraph: () => {
+        const p = pending.current;
+        if (!p) return false;
+        const blockOf = (n) => {
+          var _a;
+          return (_a = n.nodeType === 1 ? n : n.parentElement) == null ? void 0 : _a.closest(BLOCKS);
+        };
+        const a = blockOf(p.range.startContainer), b = blockOf(p.range.endContainer);
+        if (!a || !b) return false;
+        const texts = (el) => {
+          const w = p.doc.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP });
+          const out = [];
+          while (w.nextNode()) out.push(w.currentNode);
+          return out;
+        };
+        const first = texts(a)[0], bt = texts(b), last = bt[bt.length - 1];
+        if (!first || !last) return false;
+        const r = p.doc.createRange();
+        r.setStart(first, first.data.length - first.data.trimStart().length);
+        r.setEnd(last, last.data.trimEnd().length);
+        if (r.toString().trim() === p.range.toString().trim()) return false;
+        pending.current = { ...p, range: r };
+        draw();
+        report();
+        return true;
+      }
+    };
+    const installTouchSelect = (doc, index) => {
+      const win = doc.defaultView;
+      if (!win) return;
+      const caret = (x, y) => {
         var _a, _b, _c, _d, _e;
+        const el = doc.documentElement;
+        el.style.setProperty("-webkit-user-select", "text", "important");
+        el.style.setProperty("user-select", "text", "important");
+        (_a = doc.body) == null ? void 0 : _a.style.setProperty("-webkit-user-select", "text", "important");
+        (_b = doc.body) == null ? void 0 : _b.style.setProperty("user-select", "text", "important");
+        try {
+          return ((_c = doc.caretRangeFromPoint) == null ? void 0 : _c.call(doc, x, y)) ?? null;
+        } finally {
+          el.style.removeProperty("-webkit-user-select");
+          el.style.removeProperty("user-select");
+          (_d = doc.body) == null ? void 0 : _d.style.removeProperty("-webkit-user-select");
+          (_e = doc.body) == null ? void 0 : _e.style.removeProperty("user-select");
+        }
+      };
+      const wordAt = (x, y) => {
+        const c = caret(x, y);
+        const node = c == null ? void 0 : c.startContainer;
+        if (!node || node.nodeType !== Node.TEXT_NODE) return;
+        const text = node.data;
+        let off = c.startOffset;
+        if (off > 0) {
+          const r2 = doc.createRange();
+          r2.setStart(node, off - 1);
+          r2.setEnd(node, off);
+          const b = r2.getBoundingClientRect();
+          if (x >= b.left - 1 && x <= b.right + 1 && y >= b.top - 1 && y <= b.bottom + 1) off -= 1;
+        }
+        if (off >= text.length) off = text.length - 1;
+        if (off < 0) return;
+        let s0 = off, e0 = off + 1;
+        const part = seg == null ? void 0 : seg.segment(text).containing(off);
+        if (part) {
+          s0 = part.index;
+          e0 = part.index + part.segment.length;
+        }
+        if (!text.slice(s0, e0).trim()) return;
+        const r = doc.createRange();
+        r.setStart(node, s0);
+        r.setEnd(node, e0);
+        return r;
+      };
+      const nearWord = (x, y) => {
+        const onLine = (w, yy) => {
+          if (!w) return;
+          const r = w.getBoundingClientRect();
+          return yy >= r.top - 3 && yy <= r.bottom + 3 ? w : void 0;
+        };
+        const loose = wordAt(x, y);
+        const hit = onLine(loose, y);
+        if (hit) return hit;
+        for (const d of [0, -8, -16, -26]) for (let xx = x; xx > x - 400 && xx > 0; xx -= 14) {
+          const w = onLine(wordAt(xx, y + d), y + d);
+          if (w) return w;
+        }
+        return loose;
+      };
+      let timer;
+      let from;
+      let anchor;
+      let active = false;
+      let last;
+      let raf = 0;
+      const cancel = () => {
+        clearTimeout(timer);
+        from = void 0;
+        active = false;
+      };
+      const extend = () => {
+        raf = 0;
+        if (!active || !last || !anchor) return;
+        const w = nearWord(last.x, last.y);
+        if (!w) return;
+        const r = doc.createRange();
+        if (w.compareBoundaryPoints(Range.START_TO_START, anchor) < 0) {
+          r.setStart(w.startContainer, w.startOffset);
+          r.setEnd(anchor.endContainer, anchor.endOffset);
+        } else {
+          r.setStart(anchor.startContainer, anchor.startOffset);
+          r.setEnd(w.endContainer, w.endOffset);
+        }
+        pending.current = { range: r, index, doc };
+        draw();
+      };
+      win.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return cancel();
+        const t2 = e.touches[0];
+        const p0 = { x: t2.clientX, y: t2.clientY };
+        from = p0;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          var _a, _b, _c;
+          const w = nearWord(p0.x, p0.y);
+          if (!w) return;
+          anchor = w;
+          active = true;
+          pending.current = { range: w, index, doc };
+          draw();
+          (_b = (_a = cb.current).onSelect) == null ? void 0 : _b.call(_a, void 0);
+          (_c = navigator.vibrate) == null ? void 0 : _c.call(navigator, 10);
+        }, 400);
+      }, { capture: true, passive: true });
+      win.addEventListener("touchmove", (e) => {
+        const t2 = e.touches[0];
+        if (!t2 || e.touches.length !== 1) return cancel();
+        if (!active) {
+          if (from && Math.hypot(t2.clientX - from.x, t2.clientY - from.y) > 14) cancel();
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        last = { x: t2.clientX, y: t2.clientY };
+        if (!raf) raf = requestAnimationFrame(extend);
+      }, { capture: true, passive: false });
+      const end = (e) => {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          extend();
+        }
+        const was = active;
+        cancel();
+        if (!was) return;
+        e.stopPropagation();
+        selectedAt = Date.now();
+        report();
+      };
+      win.addEventListener("touchend", end, true);
+      win.addEventListener("touchcancel", end, true);
+      doc.addEventListener("contextmenu", (e) => e.preventDefault());
+    };
+    let markShownAt = 0;
+    const onLoad = (e) => {
+      const { doc, index } = e.detail;
+      doc.addEventListener("keydown", onKey);
+      if (style.current.touchSelect) installTouchSelect(doc, index);
+      doc.addEventListener("click", (ev) => {
+        var _a, _b, _c, _d, _e, _f, _g;
         if (ev.defaultPrevented || ((_b = (_a = ev.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, "a")) || ((_c = doc.getSelection()) == null ? void 0 : _c.toString())) return;
-        const frame = (_e = (_d = doc.defaultView) == null ? void 0 : _d.frameElement) == null ? void 0 : _e.getBoundingClientRect();
-        tapAt(((frame == null ? void 0 : frame.left) ?? 0) + ev.clientX, ev);
+        if (Date.now() - selectedAt < 700) return;
+        if (pending.current) {
+          clear();
+          (_e = (_d = cb.current).onSelect) == null ? void 0 : _e.call(_d, void 0);
+          return;
+        }
+        const frame = (_g = (_f = doc.defaultView) == null ? void 0 : _f.frameElement) == null ? void 0 : _g.getBoundingClientRect();
+        const x = ((frame == null ? void 0 : frame.left) ?? 0) + ev.clientX;
+        setTimeout(() => {
+          if (Date.now() - markShownAt > 300) tapAt(x, ev);
+        }, 0);
       });
+    };
+    const drawn = /* @__PURE__ */ new Set();
+    const addMarks = () => {
+      for (const m of marksRef.current ?? []) {
+        drawn.add(m.cfi);
+        void view.addAnnotation({ value: m.cfi }).catch(() => {
+        });
+      }
+    };
+    const onCreateOverlay = () => addMarks();
+    const onDrawAnnotation = (e) => {
+      var _a;
+      const { draw: paint, annotation } = e.detail;
+      const m = (_a = marksRef.current) == null ? void 0 : _a.find((x) => x.cfi === annotation.value);
+      if (m == null ? void 0 : m.note) paint(Overlayer.underline, { color: markColor.current, width: 2 });
+      else paint(Overlayer.highlight, { color: markColor.current });
+    };
+    const onShowAnnotation = (e) => {
+      var _a, _b, _c, _d;
+      markShownAt = Date.now();
+      if (pending.current) {
+        clear();
+        (_b = (_a = cb.current).onSelect) == null ? void 0 : _b.call(_a, void 0);
+      }
+      (_d = (_c = cb.current).onMark) == null ? void 0 : _d.call(_c, e.detail.value);
+    };
+    syncMarks.current = () => {
+      const want = new Set((marksRef.current ?? []).map((m) => m.cfi));
+      for (const v of drawn) if (!want.has(v)) {
+        drawn.delete(v);
+        void view.deleteAnnotation({ value: v }).catch(() => {
+        });
+      }
+      addMarks();
     };
     let t;
     const onRelocate = (e) => {
+      var _a, _b;
+      if (pending.current) {
+        clear();
+        (_b = (_a = cb.current).onSelect) == null ? void 0 : _b.call(_a, void 0);
+      }
       const f = e.detail.fraction;
       if (typeof f !== "number") return;
       clearTimeout(t);
       t = setTimeout(() => {
-        var _a;
-        return (_a = progress.current) == null ? void 0 : _a.call(progress, Math.min(1, Math.max(0, f)));
+        var _a2;
+        return (_a2 = progress.current) == null ? void 0 : _a2.call(progress, Math.min(1, Math.max(0, f)));
       }, 400);
     };
     const onHostClick = (e) => {
-      var _a;
-      if (!((_a = getSelection()) == null ? void 0 : _a.toString())) tapAt(e.clientX, e);
+      var _a, _b, _c;
+      if (((_a = getSelection()) == null ? void 0 : _a.toString()) || Date.now() - selectedAt < 700) return;
+      if (pending.current) {
+        clear();
+        (_c = (_b = cb.current).onSelect) == null ? void 0 : _c.call(_b, void 0);
+        return;
+      }
+      tapAt(e.clientX, e);
     };
     host.addEventListener("click", onHostClick);
     document.addEventListener("keydown", onKey);
     view.addEventListener("load", onLoad);
     view.addEventListener("relocate", onRelocate);
+    view.addEventListener("create-overlay", onCreateOverlay);
+    view.addEventListener("draw-annotation", onDrawAnnotation);
+    view.addEventListener("show-annotation", onShowAnnotation);
     void (async () => {
       var _a;
       try {
@@ -1400,12 +1676,19 @@ function BookView({ file, format, start, colors, fontSize, font, eink, onProgres
       }
       view.remove();
       viewRef.current = void 0;
+      syncMarks.current = () => {
+      };
+      pending.current = void 0;
     };
   }, [file, format]);
   reactExports.useEffect(() => {
     var _a, _b, _c;
-    (_c = (_b = (_a = viewRef.current) == null ? void 0 : _a.renderer) == null ? void 0 : _b.setStyles) == null ? void 0 : _c.call(_b, bookCss({ colors, fontSize, font }));
-  }, [colors.bg, colors.fg, colors.link, fontSize, font]);
+    (_c = (_b = (_a = viewRef.current) == null ? void 0 : _a.renderer) == null ? void 0 : _b.setStyles) == null ? void 0 : _c.call(_b, bookCss({ colors, fontSize, font, touchSelect }));
+  }, [colors.bg, colors.fg, colors.link, fontSize, font, touchSelect]);
+  const marksKey = (marks ?? []).map((m) => m.cfi + (m.note ? "*" : "")).join("|");
+  reactExports.useEffect(() => {
+    syncMarks.current();
+  }, [marksKey, eink]);
   reactExports.useEffect(() => {
     var _a;
     const r = (_a = viewRef.current) == null ? void 0 : _a.renderer;
@@ -1415,6 +1698,7 @@ function BookView({ file, format, start, colors, fontSize, font, eink, onProgres
     // Inline styles: this component is also used by the phone app, whose Tailwind build doesn't scan shared/.
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { position: "relative", width: "100%", height: "100%", background: colors.bg, color: colors.fg }, children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: box, style: { width: "100%", height: "100%" } }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: selLayer, style: { position: "absolute", inset: 0, pointerEvents: "none", overflow: "hidden" } }),
       loading && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { style: msg, children: "正在打开电子书…" }),
       error && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { style: { ...msg, color: "#dc2626", opacity: 1 }, children: [
         "打不开这本书：",
@@ -1422,7 +1706,7 @@ function BookView({ file, format, start, colors, fontSize, font, eink, onProgres
       ] })
     ] })
   );
-}
+});
 function BookPage() {
   const id = new URLSearchParams(location.hash.slice(1)).get("saved") ?? "";
   const [rec, setRec] = reactExports.useState();
