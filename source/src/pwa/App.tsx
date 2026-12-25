@@ -186,7 +186,7 @@ export function App() {
       try {
         const list = await clearFolder(name)
         setPages(list); await setCachedPages(list)
-        showToast(`已删除文件夹「${name}」，里面的文章移到了「Inbox」`)
+        showToast(`已删除文件夹「${name}」，里面的文章回到「Inbox」或「PDF·书」`)
         return true
       } catch (e) {
         setPages(before)

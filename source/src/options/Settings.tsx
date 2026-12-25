@@ -3,6 +3,7 @@ import { getSettings, saveSettings } from '../shared/storage'
 import type { ProviderId, PromptAction, Settings as SettingsType } from '../shared/types'
 import { defaultActions } from '../prompts'
 import { AnkiSettings } from './AnkiSettings'
+import { HistorySection } from './HistorySection'
 import { ImportSection } from './ImportSection'
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODELS } from '../ai/deepseek'
 import { OPENAI_BASE_URL, OPENAI_MODELS } from '../ai/openai'
@@ -251,6 +252,7 @@ export function Settings() {
               onChange={(e) => update({ autoSaveHistory: e.target.checked })} />
             自动保存查询记录（词典结果和 AI 解释，不会高亮网页）
           </label>
+          <HistorySection />
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="rounded-lg bg-gray-100 px-3 py-1.5">Google Drive：{drive.status}</span>
             {drive.connected ? (

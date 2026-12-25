@@ -1,8 +1,9 @@
-import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-f1tFJXqq.js";
-import { I as IMPORT_ACCEPT, i as importFiles } from "./importFiles-qdg61c-3.js";
-import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-DVMC2nf4.js";
+import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-DmL6rQjH.js";
+import { I as IMPORT_ACCEPT, i as importFiles } from "./importFiles-na6en-P7.js";
+import { M as MARKDOWN_CSS, a as Markdown, g as getSettings, d as defaultActions, s as saveSettings } from "./Markdown-DCr6_0o3.js";
+import { s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY } from "./history-l74fBt1z.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
-import "./pages-Cu8qQTzC.js";
+import "./pages-DFFcLPKW.js";
 const DEFAULT_DECK = "A1 每时每刻";
 const DEFAULT_TAGS = "MarkRead";
 const DEFAULT_FRONT = "{{Content}}";
@@ -195,6 +196,139 @@ function AnkiSettings({ settings, update }) {
     /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-2 text-xs text-gray-400", children: "同一牌组里已经有相同正面的卡片时不会重复添加。改完记得点页面底部的「保存设置」。" })
   ] });
 }
+const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
+const dayOf = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
+const timeOf = (iso) => new Date(iso).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+const firstLine = (s) => (s ?? "").replace(/[#*`>_]/g, "").split("\n").find((l) => l.trim())?.trim().slice(0, 80) ?? "";
+function toMarkdown(rows) {
+  const out = ["# MarkRead 查询记录", "", `导出于 ${(/* @__PURE__ */ new Date()).toLocaleString("zh-CN")}，共 ${rows.length} 条`, ""];
+  let day = "";
+  for (const r of rows) {
+    const d = dayOf(r.at);
+    if (d !== day) {
+      day = d;
+      out.push(`## ${d}`, "");
+    }
+    out.push(
+      `### ${(r.text ?? "").replace(/\s+/g, " ").slice(0, 120)}`,
+      "",
+      `${r.action} · ${timeOf(r.at)}${r.title || r.url ? ` · [${r.title || r.url}](${r.url})` : ""}`,
+      "",
+      (r.answer ?? "").trim(),
+      ""
+    );
+  }
+  return out.join("\n");
+}
+function Row({ r, onOpen, onDelete }) {
+  const [open, setOpen] = reactExports.useState(true);
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { className: "rounded-xl border border-gray-200 bg-white p-3", "data-history": r.id, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-start gap-2", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-sm font-medium break-words", children: (r.text ?? "").length > 160 ? (r.text ?? "").slice(0, 160) + "…" : r.text }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-gray-500", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1.5 py-0.5", children: r.action }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: timeOf(r.at) }),
+          (r.title || r.url) && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "max-w-[320px] truncate text-[#2563EB] hover:underline", onClick: onOpen, title: "在阅读模式中打开", children: r.title || r.url })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: onDelete, className: "flex-none rounded-lg border border-gray-200 px-2 py-1 text-xs text-gray-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600", children: "删除" })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { open: true, className: "mt-1.5", onToggle: (e) => setOpen(e.currentTarget.open), children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("summary", { className: "cursor-pointer text-xs text-gray-500", children: [
+        open ? "" : `${firstLine(r.answer)}… `,
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[#2563EB]", children: open ? "收起" : "展开" })
+      ] }),
+      open && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-1 text-sm", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Markdown, { text: r.answer }) })
+    ] })
+  ] });
+}
+function HistoryList({ q, openReader }) {
+  const [rows, setRows] = reactExports.useState([]);
+  const [filter, setFilter] = reactExports.useState("all");
+  reactExports.useEffect(() => {
+    const load = () => void listHistory().then((all) => setRows(all.filter((r) => !r.deleted).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""))));
+    load();
+    const listener = (c, area) => {
+      if (area === "local" && c[HISTORY_REV_KEY]) load();
+    };
+    chrome.storage.onChanged.addListener(listener);
+    return () => chrome.storage.onChanged.removeListener(listener);
+  }, []);
+  const shown = reactExports.useMemo(() => rows.filter((r) => (filter === "all" || r.kind === filter) && (!q || [r.text, r.answer, r.title].some((s) => (s ?? "").toLowerCase().includes(q)))), [rows, filter, q]);
+  const days = reactExports.useMemo(() => {
+    const m = /* @__PURE__ */ new Map();
+    for (const r of shown) {
+      const d = dayOf(r.at);
+      m.set(d, [...m.get(d) ?? [], r]);
+    }
+    return [...m];
+  }, [shown]);
+  const exportMd = () => {
+    const url = URL.createObjectURL(new Blob([toMarkdown(shown)], { type: "text/markdown;charset=utf-8" }));
+    const name = `MarkRead-查询记录-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.md`;
+    void chrome.downloads.download({ url, filename: `MarkRead/${name}`, saveAs: false }).finally(() => setTimeout(() => URL.revokeObjectURL(url), 1e4));
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: MARKDOWN_CSS }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-3 flex items-center gap-2", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inline-flex gap-1 rounded-lg bg-gray-200/70 p-0.5", children: FILTERS.map(([id, label]) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          onClick: () => setFilter(id),
+          className: `rounded-md px-2.5 py-1 text-xs ${filter === id ? "bg-white font-medium shadow-sm" : "text-gray-500"}`,
+          children: label
+        },
+        id
+      )) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          onClick: exportMd,
+          disabled: !shown.length,
+          className: "rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs hover:bg-gray-50 disabled:opacity-50",
+          children: "导出 Markdown"
+        }
+      )
+    ] }),
+    days.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-20 text-center text-sm text-gray-400", children: q ? "没有匹配的记录" : "还没有查询记录。在网页上用「解释」或「词典」查询后会自动出现在这里。" }) : days.map(([day, list]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-4", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { className: "mb-1.5 text-xs font-semibold text-gray-500", children: [
+        day,
+        "（",
+        list.length,
+        "）"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-2", children: list.map((r) => /* @__PURE__ */ jsxRuntimeExports.jsx(Row, { r, onOpen: () => openReader(r.url, r.title), onDelete: () => void softDeleteHistory(r.id) }, r.id)) })
+    ] }, day))
+  ] });
+}
+function HistorySection() {
+  const [open, setOpen] = reactExports.useState(false);
+  const [q, setQ] = reactExports.useState("");
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { className: "mb-4 rounded-xl border border-gray-200", onToggle: (e) => setOpen(e.currentTarget.open), "data-history-section": true, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("summary", { className: "cursor-pointer px-3 py-2 text-sm text-[#2563EB]", children: "查看查询记录" }),
+    open && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "max-h-[480px] overflow-y-auto border-t border-gray-200 bg-[#F6F7F9] p-3", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "input",
+        {
+          type: "search",
+          value: q,
+          onChange: (e) => setQ(e.target.value),
+          placeholder: "搜索查询记录…",
+          className: "mb-3 w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[13px] outline-none focus:border-[#2563EB]"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        HistoryList,
+        {
+          q: q.trim().toLowerCase(),
+          openReader: (url, title) => void chrome.tabs.create({ url: chrome.runtime.getURL(`reader/index.html?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`) })
+        }
+      )
+    ] })
+  ] });
+}
 function ImportSection() {
   const input2 = reactExports.useRef(null);
   const [busy, setBusy] = reactExports.useState("");
@@ -258,7 +392,7 @@ function ImportSection() {
       result.message,
       result.lastId && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ml-2 text-[#2563EB] hover:underline", onClick: () => show(result.lastId), children: "去看看 →" })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ。导入后在稍后阅读的 Inbox 和「PDF / 电子书」里，并同步到 Google Drive。" })
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ。导入后在稍后阅读的「PDF·书」里，可以再放进文件夹；会同步到 Google Drive。" })
   ] });
 }
 const DEEPSEEK_MODELS = ["deepseek-v4-flash", "deepseek-chat", "deepseek-reasoner"];
@@ -491,6 +625,7 @@ function Settings() {
         ),
         "自动保存查询记录（词典结果和 AI 解释，不会高亮网页）"
       ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(HistorySection, {}),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2 text-sm", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "rounded-lg bg-gray-100 px-3 py-1.5", children: [
           "Google Drive：",

@@ -23,8 +23,15 @@ export const isFileEntry = (p: { kind?: string }) => p.kind === 'pdf' || p.kind 
 /** An e-book turned into an article by 「转成网页」 (reads as an article, listed with the books). */
 export const isConvertedBook = (p: { url?: string }) => !!p.url?.startsWith('markread://book/')
 
-/** Listed under 「📚 PDF / 电子书」: imported files, and books converted to articles. */
+/** Imported files, and books converted to articles. */
 export const isDocEntry = (p: { kind?: string; url?: string }) => isFileEntry(p) || isConvertedBook(p)
+
+/**
+ * Every page is in exactly one place: its folder; without one, 「PDF·书」 for files and converted books, else Inbox.
+ * (★ and 归档 cut across these.)
+ */
+export const inDocs = (p: { kind?: string; url?: string; folder?: string }) => !p.folder && isDocEntry(p)
+export const inInbox = (p: { kind?: string; url?: string; folder?: string }) => !p.folder && !isDocEntry(p)
 
 /** Badge text in the lists. */
 export const fileBadge = (p: { kind?: string; format?: string; url?: string }) => p.kind === 'pdf' ? 'PDF' : p.kind === 'ebook' ? (p.format ?? 'BOOK').toUpperCase() : isConvertedBook(p) ? '网页版' : ''

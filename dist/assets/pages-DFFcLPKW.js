@@ -1,4 +1,4 @@
-import { S as SAVED_PAGES_KEY, i as getSyncedLinks, g as getArticle, u as urlKey, k as deleteArticle } from "./idb-f1tFJXqq.js";
+import { S as SAVED_PAGES_KEY, i as getSyncedLinks, g as getArticle, u as urlKey, k as deleteArticle } from "./idb-DmL6rQjH.js";
 const BOOK_MIME = {
   epub: "application/epub+zip",
   mobi: "application/x-mobipocket-ebook",
@@ -17,6 +17,8 @@ function bookFormat(name) {
 const isFileEntry = (p) => p.kind === "pdf" || p.kind === "ebook";
 const isConvertedBook = (p) => !!p.url?.startsWith("markread://book/");
 const isDocEntry = (p) => isFileEntry(p) || isConvertedBook(p);
+const inDocs = (p) => !p.folder && isDocEntry(p);
+const inInbox = (p) => !p.folder && !isDocEntry(p);
 const fileBadge = (p) => p.kind === "pdf" ? "PDF" : p.kind === "ebook" ? (p.format ?? "BOOK").toUpperCase() : isConvertedBook(p) ? "网页版" : "";
 const PAGES_REV_KEY = "pagesRev";
 async function listPages() {
@@ -123,10 +125,12 @@ export {
   BOOK_MIME as B,
   fileBadge as a,
   isFileEntry as b,
-  BOOK_ACCEPT as c,
-  bookFormat as d,
+  inDocs as c,
+  inInbox as d,
   editPages as e,
   findSamePage as f,
+  BOOK_ACCEPT as g,
+  bookFormat as h,
   isDocEntry as i,
   listPages as l,
   migratePages as m,

@@ -36,3 +36,8 @@
   & .bg-red-50 { background: #3a2022; }
   & .text-red-600 { color: #ff8a8a; }
 }
+
+/* List entries: the actions show while the pointer is on the entry (or one of them has the focus). Plain :hover, because
+   Tailwind's group-hover needs (hover: hover), which touch-screen laptops don't report. */
+.card-actions { display: none; }
+[data-page]:hover > .card-actions, .card-actions:focus-within { display: flex; }

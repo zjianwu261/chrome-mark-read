@@ -47,7 +47,7 @@ function Row({ r, onOpen, onDelete }: { r: HistoryRecord; onOpen: () => void; on
   )
 }
 
-export function HistoryTab({ q, openReader }: { q: string; openReader: (url: string, title: string) => void }) {
+export function HistoryList({ q, openReader }: { q: string; openReader: (url: string, title: string) => void }) {
   const [rows, setRows] = useState<HistoryRecord[]>([])
   const [filter, setFilter] = useState<Filter>('all')
 

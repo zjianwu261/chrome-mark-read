@@ -1,8 +1,7 @@
-import { j as jsxRuntimeExports, r as reactExports, N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, c as clientExports } from "./idb-f1tFJXqq.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-mkQ8FUCB.js";
-import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./storage-DVMC2nf4.js";
-import { a as Markdown } from "./Markdown-BfmxLQqd.js";
-import { e as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-BugBAUAE.js";
+import { j as jsxRuntimeExports, r as reactExports, N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, c as clientExports } from "./idb-DmL6rQjH.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-CjrHOxEd.js";
+import { a as Markdown, d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./Markdown-DCr6_0o3.js";
+import { e as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-Cm_gId_l.js";
 function Toolbar(props) {
   const mark = (label) => !!props.savedLabels?.has(label);
   const dot = (label) => mark(label) ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "ie-saved-dot", "aria-label": "已保存" }) : null;

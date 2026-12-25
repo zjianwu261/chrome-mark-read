@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { IMPORT_ACCEPT, importFiles, type ImportResult } from '../shared/importFiles'
 import { openSavedPages } from '../shared/openSaved'
 
-/** 导入 PDF / 电子书: pick or drop files; they show up in 稍后阅读 (Inbox and 「PDF / 电子书」). */
+/** 导入 PDF / 电子书: pick or drop files; they show up in 稍后阅读 under 「PDF·书」. */
 export function ImportSection() {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState('')
@@ -45,7 +45,7 @@ export function ImportSection() {
           {result.lastId && <button className="ml-2 text-[#2563EB] hover:underline" onClick={() => show(result.lastId!)}>去看看 →</button>}
         </p>
       )}
-      <p className="mt-3 text-xs text-gray-400">支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ。导入后在稍后阅读的 Inbox 和「PDF / 电子书」里，并同步到 Google Drive。</p>
+      <p className="mt-3 text-xs text-gray-400">支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ。导入后在稍后阅读的「PDF·书」里，可以再放进文件夹；会同步到 Google Drive。</p>
     </section>
   )
 }

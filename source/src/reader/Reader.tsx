@@ -48,12 +48,11 @@ function squashedOffset(root: Node, range: Range): number {
   return squash(before.toString()).length
 }
 
-// Standalone tab mode: reader/index.html?saved=<entryId> or ?url=<url>&title=<title>[&hl=<markId>].
+// Standalone tab mode: reader/index.html?saved=<entryId> or ?url=<url>&title=<title>.
 const params = new URLSearchParams(location.search)
 const PARAM_SAVED = params.get('saved') ?? ''
 const PARAM_URL = params.get('url') ?? ''
 const PARAM_TITLE = params.get('title') ?? ''
-const PARAM_HL = params.get('hl') ?? ''
 const TAB_MODE = !!(PARAM_SAVED || PARAM_URL)
 // Embedded in the 稍后阅读 page: the bar shows the title; settings and the list are over there.
 const EMBED = params.get('embed') === '1'
@@ -70,7 +69,6 @@ export function Reader() {
   const savedRef = useRef<string>()
   const refreshRef = useRef<() => void>(() => {})
   const painted = useRef(new Map<string, Range>())
-  const flashed = useRef(false)
   const [paintRev, setPaintRev] = useState(0)
   const [vw, setVw] = useState(window.innerWidth)
   const [bars, setBars] = useState({ top: 45, bottom: 0 })
@@ -304,20 +302,17 @@ export function Reader() {
     const onUser = () => { userMoved = true; restoring = false }
     const apply = (ratio: number) => window.scrollTo({ top: ratio * Math.max(0, maxScroll()) })
     const timers: number[] = []
-    if (PARAM_HL) restoring = false // jumping to a highlight wins
-    else {
-      void chrome.storage.local.get(readKey).then((d) => {
-        const p = d[readKey] as ReadPos | undefined
-        if (p && p.ratio > 0.01 && p.ratio < READ_DONE) {
-          apply(p.ratio)
-          setResumed(p.ratio)
-          // Images load late and push the text down: re-apply while the user has not moved yet.
-          for (const ms of [400, 1200, 2500]) timers.push(window.setTimeout(() => { if (!userMoved) apply(p.ratio) }, ms))
-          timers.push(window.setTimeout(() => { restoring = false }, 2600))
-          timers.push(window.setTimeout(() => setResumed(undefined), 6000))
-        } else restoring = false
-      })
-    }
+    void chrome.storage.local.get(readKey).then((d) => {
+      const p = d[readKey] as ReadPos | undefined
+      if (p && p.ratio > 0.01 && p.ratio < READ_DONE) {
+        apply(p.ratio)
+        setResumed(p.ratio)
+        // Images load late and push the text down: re-apply while the user has not moved yet.
+        for (const ms of [400, 1200, 2500]) timers.push(window.setTimeout(() => { if (!userMoved) apply(p.ratio) }, ms))
+        timers.push(window.setTimeout(() => { restoring = false }, 2600))
+        timers.push(window.setTimeout(() => setResumed(undefined), 6000))
+      } else restoring = false
+    })
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('pagehide', save)
     const userEvents = ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const
@@ -347,18 +342,8 @@ export function Reader() {
     for (const m of marks) { const r = painted.current.get(m.id); if (r && (m.note || m.explain?.length)) noteInk.add(r) }
     CSS.highlights.set('reader-mark', ink)
     CSS.highlights.set('reader-mark-note', noteInk)
-    // Opened from the manager's 高亮 tab: scroll to the mark and flash it.
-    let timer: number | undefined
-    const target = PARAM_HL ? painted.current.get(PARAM_HL) : undefined
-    if (target && !flashed.current) {
-      flashed.current = true
-      ;(target.startContainer.parentElement ?? content.current)?.scrollIntoView({ block: 'center' })
-      const flash = new Highlight(target)
-      CSS.highlights.set('reader-mark-flash', flash)
-      timer = window.setTimeout(() => CSS.highlights.delete('reader-mark-flash'), 2500)
-    }
     setPaintRev((n) => n + 1)
-    return () => { CSS.highlights.delete('reader-mark'); CSS.highlights.delete('reader-mark-note'); if (timer) clearTimeout(timer) }
+    return () => { CSS.highlights.delete('reader-mark'); CSS.highlights.delete('reader-mark-note') }
   }, [marks, html])
 
   /** Write a mark into storage under the page's URL (same record the page itself uses). */
@@ -500,52 +485,6 @@ export function Reader() {
     CSS.highlights.set('reader-mark-flash', new Highlight(r))
     window.setTimeout(() => CSS.highlights.delete('reader-mark-flash'), 2500)
   }
-  // Embedded in the 稍后阅读 page: its 高亮 tab follows the article. Clicking a mark here points the
-  // list at it; clicking one in the list scrolls here (no reload).
-  const flashRef = useRef(flashMark)
-  flashRef.current = flashMark
-  useEffect(() => {
-    if (!EMBED || !pageUrl) return
-    const post = (msg: Record<string, unknown>) => window.parent.postMessage({ source: 'markread-reader', url: pageUrl, ...msg }, location.origin)
-    post({ type: 'open' })
-    const onClick = (e: MouseEvent) => {
-      const hit = rangeAtPoint(painted.current, e.clientX, e.clientY)
-      if (hit) post({ type: 'mark', id: hit[0] })
-    }
-    const onMessage = (e: MessageEvent) => {
-      if (e.origin !== location.origin || e.source !== window.parent) return
-      const d = e.data as { source?: string; type?: string; id?: string }
-      if (d?.source === 'markread-page' && d.type === 'goto' && d.id) flashRef.current(d.id)
-    }
-    document.addEventListener('click', onClick)
-    window.addEventListener('message', onMessage)
-    return () => { document.removeEventListener('click', onClick); window.removeEventListener('message', onMessage) }
-  }, [pageUrl])
-  // ...and tells it which marks are on screen now, so the list follows the reading (updates while scrolling).
-  useEffect(() => {
-    if (!EMBED || !pageUrl) return
-    let last: string | undefined
-    let frame = 0
-    const report = () => {
-      frame = 0
-      const seen: [string, number][] = []
-      for (const [id, r] of painted.current) {
-        const rects = Array.from(r.getClientRects())
-        if (rects.some((q) => q.bottom > 0 && q.top < window.innerHeight && q.height > 0)) seen.push([id, rects[0]?.top ?? 0])
-      }
-      const ids = seen.sort((a, b) => a[1] - b[1]).map(([id]) => id)
-      const key = ids.join()
-      if (key === last) return
-      last = key
-      window.parent.postMessage({ source: 'markread-reader', url: pageUrl, type: 'visible', ids }, location.origin)
-    }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(report) }
-    report()
-    const late = window.setTimeout(report, 800) // images load and move the text
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
-    return () => { cancelAnimationFrame(frame); clearTimeout(late); window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule) }
-  }, [pageUrl, paintRev])
   // Document order (marks the text search could not place go last).
   const orderedMarks = [...marks].sort((a, b) => {
     const ra = painted.current.get(a.id)

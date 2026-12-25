@@ -1,11 +1,11 @@
-import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-f1tFJXqq.js";
-import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls, s as squash } from "./ReadingControls-Dp45zthk.js";
+import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-DmL6rQjH.js";
+import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls, s as squash } from "./ReadingControls-CqXN5O4l.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
-import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-BfmxLQqd.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, d as READ_DONE, W as WIDTHS, b as setArchived, S as Stars, s as setRating, R as ResizeHandle, N as NOTES_WIDTH, c as savePrefs, a as askAndDelete } from "./ResizeHandle-BugBAUAE.js";
-import { l as listPages } from "./pages-Cu8qQTzC.js";
-import "./InlineExplanation-mkQ8FUCB.js";
-import "./storage-DVMC2nf4.js";
+import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DCr6_0o3.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, d as READ_DONE, W as WIDTHS, b as setArchived, S as Stars, s as setRating, R as ResizeHandle, N as NOTES_WIDTH, c as savePrefs, a as askAndDelete } from "./ResizeHandle-Cm_gId_l.js";
+import { l as listPages } from "./pages-DFFcLPKW.js";
+import "./InlineExplanation-CjrHOxEd.js";
+import "./history-l74fBt1z.js";
 const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
 function sanitize(html) {
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -347,7 +347,6 @@ const params = new URLSearchParams(location.search);
 const PARAM_SAVED = params.get("saved") ?? "";
 const PARAM_URL = params.get("url") ?? "";
 const PARAM_TITLE = params.get("title") ?? "";
-const PARAM_HL = params.get("hl") ?? "";
 const TAB_MODE = !!(PARAM_SAVED || PARAM_URL);
 const EMBED = params.get("embed") === "1";
 function Reader() {
@@ -363,7 +362,6 @@ function Reader() {
   const refreshRef = reactExports.useRef(() => {
   });
   const painted = reactExports.useRef(/* @__PURE__ */ new Map());
-  const flashed = reactExports.useRef(false);
   const [paintRev, setPaintRev] = reactExports.useState(0);
   const [vw, setVw] = reactExports.useState(window.innerWidth);
   const [bars, setBars] = reactExports.useState({ top: 45, bottom: 0 });
@@ -588,23 +586,20 @@ function Reader() {
     };
     const apply = (ratio) => window.scrollTo({ top: ratio * Math.max(0, maxScroll()) });
     const timers = [];
-    if (PARAM_HL) restoring = false;
-    else {
-      void chrome.storage.local.get(readKey).then((d) => {
-        const p = d[readKey];
-        if (p && p.ratio > 0.01 && p.ratio < READ_DONE) {
-          apply(p.ratio);
-          setResumed(p.ratio);
-          for (const ms of [400, 1200, 2500]) timers.push(window.setTimeout(() => {
-            if (!userMoved) apply(p.ratio);
-          }, ms));
-          timers.push(window.setTimeout(() => {
-            restoring = false;
-          }, 2600));
-          timers.push(window.setTimeout(() => setResumed(void 0), 6e3));
-        } else restoring = false;
-      });
-    }
+    void chrome.storage.local.get(readKey).then((d) => {
+      const p = d[readKey];
+      if (p && p.ratio > 0.01 && p.ratio < READ_DONE) {
+        apply(p.ratio);
+        setResumed(p.ratio);
+        for (const ms of [400, 1200, 2500]) timers.push(window.setTimeout(() => {
+          if (!userMoved) apply(p.ratio);
+        }, ms));
+        timers.push(window.setTimeout(() => {
+          restoring = false;
+        }, 2600));
+        timers.push(window.setTimeout(() => setResumed(void 0), 6e3));
+      } else restoring = false;
+    });
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("pagehide", save);
     const userEvents = ["wheel", "keydown", "pointerdown", "touchstart"];
@@ -640,20 +635,10 @@ function Reader() {
     }
     CSS.highlights.set("reader-mark", ink);
     CSS.highlights.set("reader-mark-note", noteInk);
-    let timer;
-    const target = PARAM_HL ? painted.current.get(PARAM_HL) : void 0;
-    if (target && !flashed.current) {
-      flashed.current = true;
-      (target.startContainer.parentElement ?? content.current)?.scrollIntoView({ block: "center" });
-      const flash = new Highlight(target);
-      CSS.highlights.set("reader-mark-flash", flash);
-      timer = window.setTimeout(() => CSS.highlights.delete("reader-mark-flash"), 2500);
-    }
     setPaintRev((n) => n + 1);
     return () => {
       CSS.highlights.delete("reader-mark");
       CSS.highlights.delete("reader-mark-note");
-      if (timer) clearTimeout(timer);
     };
   }, [marks, html]);
   const writeMarks = (edit) => editHighlights(pageUrl, edit);
@@ -797,59 +782,6 @@ function Reader() {
     CSS.highlights.set("reader-mark-flash", new Highlight(r));
     window.setTimeout(() => CSS.highlights.delete("reader-mark-flash"), 2500);
   };
-  const flashRef = reactExports.useRef(flashMark);
-  flashRef.current = flashMark;
-  reactExports.useEffect(() => {
-    if (!EMBED || !pageUrl) return;
-    const post = (msg) => window.parent.postMessage({ source: "markread-reader", url: pageUrl, ...msg }, location.origin);
-    post({ type: "open" });
-    const onClick = (e) => {
-      const hit = rangeAtPoint(painted.current, e.clientX, e.clientY);
-      if (hit) post({ type: "mark", id: hit[0] });
-    };
-    const onMessage = (e) => {
-      if (e.origin !== location.origin || e.source !== window.parent) return;
-      const d = e.data;
-      if (d?.source === "markread-page" && d.type === "goto" && d.id) flashRef.current(d.id);
-    };
-    document.addEventListener("click", onClick);
-    window.addEventListener("message", onMessage);
-    return () => {
-      document.removeEventListener("click", onClick);
-      window.removeEventListener("message", onMessage);
-    };
-  }, [pageUrl]);
-  reactExports.useEffect(() => {
-    if (!EMBED || !pageUrl) return;
-    let last;
-    let frame = 0;
-    const report = () => {
-      frame = 0;
-      const seen = [];
-      for (const [id, r] of painted.current) {
-        const rects = Array.from(r.getClientRects());
-        if (rects.some((q) => q.bottom > 0 && q.top < window.innerHeight && q.height > 0)) seen.push([id, rects[0]?.top ?? 0]);
-      }
-      const ids = seen.sort((a, b) => a[1] - b[1]).map(([id]) => id);
-      const key = ids.join();
-      if (key === last) return;
-      last = key;
-      window.parent.postMessage({ source: "markread-reader", url: pageUrl, type: "visible", ids }, location.origin);
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(report);
-    };
-    report();
-    const late = window.setTimeout(report, 800);
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(late);
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-    };
-  }, [pageUrl, paintRev]);
   const orderedMarks = [...marks].sort((a, b) => {
     const ra = painted.current.get(a.id);
     const rb = painted.current.get(b.id);

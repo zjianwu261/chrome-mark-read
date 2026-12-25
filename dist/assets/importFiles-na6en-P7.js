@@ -1,5 +1,5 @@
-import { c as BOOK_ACCEPT, d as bookFormat, l as listPages, b as isFileEntry, B as BOOK_MIME, e as editPages } from "./pages-Cu8qQTzC.js";
-import { a as putArticle } from "./idb-f1tFJXqq.js";
+import { g as BOOK_ACCEPT, h as bookFormat, l as listPages, b as isFileEntry, B as BOOK_MIME, e as editPages } from "./pages-DFFcLPKW.js";
+import { a as putArticle } from "./idb-DmL6rQjH.js";
 const IMPORT_ACCEPT = `application/pdf,.pdf,${BOOK_ACCEPT}`;
 const isPdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 async function importFiles(files, folder, onProgress) {

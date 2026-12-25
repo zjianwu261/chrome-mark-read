@@ -1,5 +1,5 @@
-import { n as normalizeUrl, e as editPages } from "./pages-Cu8qQTzC.js";
-import { j as jsxRuntimeExports } from "./idb-f1tFJXqq.js";
+import { n as normalizeUrl, e as editPages } from "./pages-DFFcLPKW.js";
+import { j as jsxRuntimeExports } from "./idb-DmL6rQjH.js";
 const READ_POS_PREFIX = "readPos:";
 const posKey = (savedId, url) => savedId ? `${READ_POS_PREFIX}saved:${savedId}` : url ? `${READ_POS_PREFIX}url:${normalizeUrl(url)}` : "";
 const READ_DONE = 0.98;
@@ -187,10 +187,10 @@ export {
   savePrefs as c,
   READ_DONE as d,
   SIZE as e,
-  createFolder as f,
-  getFolders as g,
-  READ_POS_PREFIX as h,
-  deleteFolder as i,
+  deleteFolder as f,
+  createFolder as g,
+  getFolders as h,
+  READ_POS_PREFIX as i,
   loadPrefs as l,
   moveToFolder as m,
   onPrefsChanged as o,

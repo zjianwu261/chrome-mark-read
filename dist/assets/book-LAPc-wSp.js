@@ -1,12 +1,12 @@
-import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-f1tFJXqq.js";
+import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-DmL6rQjH.js";
 import { O as Overlayer } from "./view-BDW4FABV.js";
-import { B as BOOK_MIME, l as listPages } from "./pages-Cu8qQTzC.js";
-import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-Dp45zthk.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as Stars, s as setRating, a as askAndDelete, W as WIDTHS, R as ResizeHandle, b as setArchived, c as savePrefs } from "./ResizeHandle-BugBAUAE.js";
+import { B as BOOK_MIME, l as listPages } from "./pages-DFFcLPKW.js";
+import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-CqXN5O4l.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as Stars, s as setRating, a as askAndDelete, W as WIDTHS, R as ResizeHandle, b as setArchived, c as savePrefs } from "./ResizeHandle-Cm_gId_l.js";
 import "./preload-helper-DChMlIcJ.js";
-import "./InlineExplanation-mkQ8FUCB.js";
-import "./Markdown-BfmxLQqd.js";
-import "./storage-DVMC2nf4.js";
+import "./InlineExplanation-CjrHOxEd.js";
+import "./Markdown-DCr6_0o3.js";
+import "./history-l74fBt1z.js";
 function fixedEnd(range, x, y) {
   const rects = Array.from(range.getClientRects()).filter((r2) => r2.width > 0.5);
   const a = rects[0], b = rects[rects.length - 1];

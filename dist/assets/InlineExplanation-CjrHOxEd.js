@@ -1,6 +1,6 @@
-import { M as MARKDOWN_CSS, r as recordHistory, a as Markdown } from "./Markdown-BfmxLQqd.js";
-import { r as reactExports, s as streamAiChat, l as lookupWord, j as jsxRuntimeExports, N as NOTE_MAX } from "./idb-f1tFJXqq.js";
-import { P as PLACEHOLDER_TEXT, a as PLACEHOLDER_CONTEXT, r as renderPrompt } from "./storage-DVMC2nf4.js";
+import { M as MARKDOWN_CSS, a as Markdown, P as PLACEHOLDER_TEXT, b as PLACEHOLDER_CONTEXT, r as renderPrompt } from "./Markdown-DCr6_0o3.js";
+import { r as reactExports, s as streamAiChat, l as lookupWord, j as jsxRuntimeExports, N as NOTE_MAX } from "./idb-DmL6rQjH.js";
+import { r as recordHistory } from "./history-l74fBt1z.js";
 const SHADOW_CSS = `
 /* Zero-size, absolutely-positioned host anchored at the document origin, so
    every absolutely-positioned child can use page coordinates directly. */
