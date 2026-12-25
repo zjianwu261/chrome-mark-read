@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-D_UvmvHQ.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-BZwF-Qa2.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -755,7 +755,7 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-D_UvmvHQ.js");
+      const { EPUB: EPUB2 } = await import("./epub-BZwF-Qa2.js");
       return { EPUB: EPUB2 };
     }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
@@ -779,7 +779,7 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-D_UvmvHQ.js");
+        const { EPUB: EPUB2 } = await import("./epub-BZwF-Qa2.js");
         return { EPUB: EPUB2 };
       }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();

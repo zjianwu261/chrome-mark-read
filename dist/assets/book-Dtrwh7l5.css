@@ -946,6 +946,10 @@
     align-items: flex-start;
   }
 
+  .items-stretch {
+    align-items: stretch;
+  }
+
   .justify-between {
     justify-content: space-between;
   }
@@ -1990,6 +1994,11 @@
       background-color: #0000;
     }
   }
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
 }
 
 @property --tw-translate-x {

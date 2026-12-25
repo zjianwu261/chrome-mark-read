@@ -19,7 +19,6 @@ import type { HighlightRecord } from '../shared/sync'
 import { aiReady, DEFAULT_AI, loadAi, saveAi, type AiPrefs } from './ai'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { Stars } from '../shared/Stars'
-import { PageArrows } from '../shared/PageArrows'
 import { APP_VERSION, forceUpdate } from './version'
 import { setTouchLog as setTouchLogOn, touchLogOn } from '../shared/touchLog'
 import { DEEPSEEK_MODELS } from '../ai/deepseek'
@@ -714,7 +713,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
             <span className="muted w-10 shrink-0 text-xs leading-tight">翻页箭头</span>
             <button className="chip rounded-lg px-3 py-1" aria-pressed={!arrows} onClick={() => setArrows(false)}>关</button>
             <button className="chip rounded-lg px-3 py-1" aria-pressed={arrows} onClick={() => setArrows(true)}>开</button>
-            <span className="muted text-xs">左右两侧的大号 ‹ › ，点一下翻页</span>
+            <span className="muted text-xs">底部按钮栏两头的大号 ‹ › ，点一下翻页</span>
           </div>}
           {eink && <div className="flex items-center gap-2">
             <span className="muted w-10 shrink-0 text-xs leading-tight">触摸日志</span>
@@ -767,8 +766,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
       {pinchSize != null && <div className="pointer-events-none fixed left-1/2 top-1/3 z-50 -translate-x-1/2 rounded-2xl bg-black/75 px-5 py-3 text-lg text-white">字号 {pinchSize}</div>}
       {article && url && <Annotator root={content} url={url} html={html} onNeedSettings={onSettings} />}
       {showMarks && url && <MarksList root={content} url={url} onClose={() => setShowMarks(false)} />}
-      {eink && arrows && (article || page?.kind === 'ebook') && <PageArrows onTurn={(d) => article ? turnRef.current?.(d) : bookTurn.current?.(d)} />}
-      <Dock eink={eink} archived={!!page?.archived} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)}
+      <Dock eink={eink} onTurn={eink && arrows && (article || page?.kind === 'ebook') ? (d) => article ? turnRef.current?.(d) : bookTurn.current?.(d) : undefined} archived={!!page?.archived} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)}
         shareUrl={article?.url || page?.url} title={article?.title || page?.title} onArchive={onArchive} onDelete={onDelete} onRefetch={onRefetch} />
       {toast && <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white">{toast}</div>}
     </div>
@@ -791,8 +789,8 @@ const ICONS = {
  * Bottom dock while reading (like X): 归档 / 高亮 / 分享 / 删除. Slides away while scrolling down
  * through the text, comes back on scrolling up or at the end.
  */
-function Dock({ eink, archived, marks, onMarks, shareUrl, title, onArchive, onDelete, onRefetch }: {
-  eink: boolean; archived: boolean; marks?: number; onMarks: () => void; shareUrl?: string; title?: string; onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void
+function Dock({ eink, onTurn, archived, marks, onMarks, shareUrl, title, onArchive, onDelete, onRefetch }: {
+  eink: boolean; onTurn?: (dir: 1 | -1) => void; archived: boolean; marks?: number; onMarks: () => void; shareUrl?: string; title?: string; onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void
 }) {
   const [hidden, setHidden] = useState(false)
   useEffect(() => {
@@ -816,12 +814,17 @@ function Dock({ eink, archived, marks, onMarks, shareUrl, title, onArchive, onDe
   return (
     <nav className="bar dock fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)]"
       style={eink ? undefined : { transform: hidden ? 'translateY(100%)' : undefined, transition: 'transform .25s ease' }}>
-      <div className="mx-auto flex max-w-md px-2">
+      <div className="flex items-stretch">
+      {/* 水墨屏: big ‹ › at the two ends of the bar turn pages. */}
+      {onTurn && <button aria-label="上一页" onClick={() => onTurn(-1)} className="w-16 shrink-0 border-r" style={{ borderColor: 'var(--line)' }}><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="mx-auto" aria-hidden><path d="M15 4 7 12l8 8" /></svg></button>}
+      <div className="mx-auto flex min-w-0 max-w-md flex-1 px-2">
         <button className={item} disabled={!onArchive} onClick={onArchive}>{icon(archived ? ICONS.unarchive : ICONS.archive)}{archived ? '取消归档' : '归档'}</button>
         <button className={item} disabled={marks == null} onClick={onMarks}>{icon(ICONS.marks)}{marks ? `高亮 ${marks}` : '高亮'}</button>
         <button className={item} disabled={!shareUrl} onClick={() => void share()}>{icon(ICONS.share)}分享</button>
         <button className={item} disabled={!onRefetch} onClick={onRefetch}>{icon(ICONS.refetch)}重新抓取</button>
         <button className={item + ' text-red-600'} disabled={!onDelete} onClick={onDelete}>{icon(ICONS.trash)}删除</button>
+      </div>
+      {onTurn && <button aria-label="下一页" onClick={() => onTurn(1)} className="w-16 shrink-0 border-l" style={{ borderColor: 'var(--line)' }}><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="mx-auto" aria-hidden><path d="m9 4 8 8-8 8" /></svg></button>}
       </div>
     </nav>
   )
