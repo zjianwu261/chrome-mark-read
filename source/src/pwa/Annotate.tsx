@@ -6,7 +6,7 @@
  * a bottom sheet with its note and saved explanations. On touch screens the system selection is off
  * (iOS's 拷贝 / 查询 / 翻译 menu can't be suppressed otherwise): long-press a word, drag to extend.
  */
-import { fixedEnd } from '../shared/selection'
+import { fixedEnd, selectionHandles } from '../shared/selection'
 import { tlog } from '../shared/touchLog'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { findTextRange, squash } from '../shared/findText'
@@ -35,13 +35,16 @@ function drawSelection(range: Range | undefined) {
     layer.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:5'
     document.body.appendChild(layer)
   }
-  const boxes = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => {
+  const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5)
+  const boxes = rects.map((r) => {
     const b = document.createElement('div')
     b.className = 'mr-sel-box'
     b.style.cssText = `position:absolute;left:${r.left + scrollX}px;top:${r.top + scrollY}px;width:${r.width}px;height:${r.height}px;background:rgba(37,99,235,.3);border-radius:2px`
     return b
   })
-  layer.replaceChildren(...boxes)
+  const eink = document.documentElement.hasAttribute('data-eink')
+  const handles = selectionHandles(rects.map((r) => ({ left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY })), eink ? '#000' : '#2563eb')
+  layer.replaceChildren(...boxes, ...handles)
 }
 
 /**

@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import '../vendor/foliate/view.js'
 import { Overlayer } from '../vendor/foliate/overlayer.js'
 import { BOOK_MIME } from './books'
-import { fixedEnd } from './selection'
+import { fixedEnd, selectionHandles } from './selection'
 import { tlog } from './touchLog'
 
 /** Minimal shape of foliate-js's <foliate-view> that we use. */
@@ -146,7 +146,9 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
       const frame = p.doc.defaultView?.frameElement?.getBoundingClientRect()
       const base = layer.getBoundingClientRect()
       const dx = (frame?.left ?? 0) - base.left, dy = (frame?.top ?? 0) - base.top
-      layer.replaceChildren(...Array.from(p.range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => {
+      const rects = Array.from(p.range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5)
+      const handles = selectionHandles(rects.map((r) => ({ left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy })), markColor.current === '#000000' ? '#000' : '#2563eb')
+      layer.replaceChildren(...handles, ...rects.map((r) => {
         const b = document.createElement('div')
         b.style.cssText = `position:absolute;left:${r.left + dx}px;top:${r.top + dy}px;width:${r.width}px;height:${r.height}px;background:${markColor.current === '#000000' ? 'rgba(0,0,0,.3)' : 'rgba(37,99,235,.3)'};border-radius:2px`
         return b

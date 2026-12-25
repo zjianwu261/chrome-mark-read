@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-SyoROAk-.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-CNrx_0pP.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -755,7 +755,7 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-SyoROAk-.js");
+      const { EPUB: EPUB2 } = await import("./epub-CNrx_0pP.js");
       return { EPUB: EPUB2 };
     }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
@@ -779,7 +779,7 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-SyoROAk-.js");
+        const { EPUB: EPUB2 } = await import("./epub-CNrx_0pP.js");
         return { EPUB: EPUB2 };
       }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();
@@ -1294,6 +1294,21 @@ function fixedEnd(range, x, y) {
   r.collapse(keepStart);
   return r;
 }
+function selectionHandles(rects, color) {
+  if (!rects.length) return [];
+  const a = rects[0], b = rects[rects.length - 1];
+  const knob = 14;
+  const make = (x, top, bottom, side) => {
+    const h = document.createElement("div");
+    h.className = "mr-sel-handle";
+    h.style.cssText = `position:absolute;left:${x - 1}px;top:${top}px;width:2px;height:${bottom - top}px;background:${color};pointer-events:none`;
+    const k = document.createElement("div");
+    k.style.cssText = `position:absolute;top:${bottom - top}px;${side === "start" ? `right:-1px;border-radius:50% 0 50% 50%` : `left:-1px;border-radius:0 50% 50% 50%`};width:${knob}px;height:${knob}px;background:${color}`;
+    h.appendChild(k);
+    return h;
+  };
+  return [make(a.left, a.top, a.bottom, "start"), make(b.right, b.top, b.bottom, "end")];
+}
 const KEY = "mr-touchlog";
 const touchLogOn = () => {
   try {
@@ -1419,7 +1434,9 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
       const frame = (_b = (_a = p.doc.defaultView) == null ? void 0 : _a.frameElement) == null ? void 0 : _b.getBoundingClientRect();
       const base = layer.getBoundingClientRect();
       const dx = ((frame == null ? void 0 : frame.left) ?? 0) - base.left, dy = ((frame == null ? void 0 : frame.top) ?? 0) - base.top;
-      layer.replaceChildren(...Array.from(p.range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => {
+      const rects = Array.from(p.range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5);
+      const handles = selectionHandles(rects.map((r) => ({ left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy })), markColor.current === "#000000" ? "#000" : "#2563eb");
+      layer.replaceChildren(...handles, ...rects.map((r) => {
         const b = document.createElement("div");
         b.style.cssText = `position:absolute;left:${r.left + dx}px;top:${r.top + dy}px;width:${r.width}px;height:${r.height}px;background:${markColor.current === "#000000" ? "rgba(0,0,0,.3)" : "rgba(37,99,235,.3)"};border-radius:2px`;
         return b;
