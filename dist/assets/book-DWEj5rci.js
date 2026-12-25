@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-flkLSjfO.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-SyoROAk-.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -755,7 +755,7 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-flkLSjfO.js");
+      const { EPUB: EPUB2 } = await import("./epub-SyoROAk-.js");
       return { EPUB: EPUB2 };
     }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
@@ -779,7 +779,7 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-flkLSjfO.js");
+        const { EPUB: EPUB2 } = await import("./epub-SyoROAk-.js");
         return { EPUB: EPUB2 };
       }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();
@@ -1294,6 +1294,49 @@ function fixedEnd(range, x, y) {
   r.collapse(keepStart);
   return r;
 }
+const KEY = "mr-touchlog";
+const touchLogOn = () => {
+  try {
+    return localStorage.getItem(KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const lines = [];
+let status = "";
+let moves = 0;
+function tlog(msg2) {
+  if (!touchLogOn()) return;
+  if (msg2.startsWith("move")) {
+    moves++;
+    status = `move ×${moves}${msg2.slice(4)}${status.includes("｜") ? "｜" + status.split("｜")[1] : ""}`;
+    render();
+    return;
+  }
+  if (msg2.includes("选区")) {
+    status = `${status.split("｜")[0]}｜${msg2}`;
+    render();
+    return;
+  }
+  if (moves || status) {
+    lines.push(status);
+    moves = 0;
+    status = "";
+  }
+  lines.push(`${(/* @__PURE__ */ new Date()).toISOString().slice(17, 22)} ${msg2}`);
+  while (lines.length > 12) lines.shift();
+  render();
+}
+function render() {
+  let el = document.getElementById("mr-touchlog");
+  if (!el) {
+    el = document.createElement("pre");
+    el.id = "mr-touchlog";
+    el.style.cssText = "position:fixed;left:4px;right:4px;top:calc(env(safe-area-inset-top) + 48px);z-index:99;margin:0;padding:6px 8px;background:#fff;color:#000;border:1px solid #000;font:11px/1.35 monospace;white-space:pre-wrap;pointer-events:none;max-height:40vh;overflow:hidden";
+    document.body.appendChild(el);
+  }
+  el.textContent = [...lines, status].filter(Boolean).join("\n");
+}
 const BOOK_COLORS = {
   light: { bg: "#ffffff", fg: "#1f2328", link: "#2563eb", line: "#e5e7eb", muted: "#6b7280" },
   sepia: { bg: "#f4ecd8", fg: "#433422", link: "#8a5a1c", line: "#e0d4b8", muted: "#7a6a55" },
@@ -1309,7 +1352,7 @@ const FONTS = {
   serif: '"Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, Georgia, serif'
 };
 const bookCss = ({ colors, fontSize, font, touchSelect }) => `
-  ${touchSelect ? "html, body { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; }" : ""}
+  ${touchSelect ? "html, body { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; touch-action: none !important; }" : ""}
   html { color-scheme: normal; background: ${colors.bg} !important; color: ${colors.fg} !important; }
   body { background: transparent !important; color: inherit !important; font-size: ${fontSize}px !important; font-family: ${FONTS[font]} !important; }
   p, li, blockquote, dd { line-height: 1.75; }
@@ -1518,12 +1561,14 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
         }
         pending.current = { range: r, index, doc };
         draw();
+        tlog(`书 选区 ${r.toString().length} 字`);
       };
       win.addEventListener("touchstart", (e) => {
         var _a;
         if (e.touches.length !== 1) return cancel();
         const t2 = e.touches[0];
         const p0 = { x: t2.clientX, y: t2.clientY };
+        tlog(`书 start ${Math.round(p0.x)},${Math.round(p0.y)}${pending.current ? " (有选区)" : ""}`);
         from = p0;
         swallowClick = false;
         resume = ((_a = pending.current) == null ? void 0 : _a.doc) === doc ? fixedEnd(pending.current.range, p0.x, p0.y) : void 0;
@@ -1538,12 +1583,14 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
           draw();
           (_b = (_a2 = cb.current).onSelect) == null ? void 0 : _b.call(_a2, void 0);
           (_c = navigator.vibrate) == null ? void 0 : _c.call(navigator, 10);
+          tlog(`书 长按选中「${w.toString()}」`);
         }, 400);
       }, { capture: true, passive: true });
       win.addEventListener("touchmove", (e) => {
         var _a, _b;
         const t2 = e.touches[0];
         if (!t2 || e.touches.length !== 1) return cancel();
+        tlog(`move ${Math.round(t2.clientX)},${Math.round(t2.clientY)} cancelable=${e.cancelable} active=${active}`);
         if (!active && resume && from && Math.hypot(t2.clientX - from.x, t2.clientY - from.y) > 8) {
           clearTimeout(timer);
           anchor = resume;
@@ -1566,6 +1613,7 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
         if (!raf) raf = requestAnimationFrame(extend);
       }, { capture: true, passive: false });
       const end = (e) => {
+        tlog(`书 ${e.type}${active ? "（选择中）" : ""}`);
         if (raf) {
           cancelAnimationFrame(raf);
           extend();
@@ -1585,7 +1633,10 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
       };
       win.addEventListener("touchend", end, true);
       win.addEventListener("touchcancel", end, true);
-      doc.addEventListener("contextmenu", (e) => e.preventDefault());
+      doc.addEventListener("contextmenu", (e) => {
+        tlog("书 contextmenu（已拦下）");
+        e.preventDefault();
+      });
     };
     let markShownAt = 0;
     const onLoad = (e) => {

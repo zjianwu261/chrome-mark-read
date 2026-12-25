@@ -7,6 +7,7 @@
  * (iOS's 拷贝 / 查询 / 翻译 menu can't be suppressed otherwise): long-press a word, drag to extend.
  */
 import { fixedEnd } from '../shared/selection'
+import { tlog } from '../shared/touchLog'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { findTextRange, squash } from '../shared/findText'
 import { caretAtPoint, rangeAtPoint } from '../shared/caret'
@@ -291,6 +292,7 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
       if (e.touches.length !== 1 || sheetOpen.current) return cancel()
       const t = e.touches[0]
       const from = { x: t.clientX, y: t.clientY }
+      tlog(`start ${Math.round(from.x)},${Math.round(from.y)}${pending.current ? ' (有选区)' : ''}`)
       start = from
       // A selection is showing: sliding the finger moves its nearer end (the other end stays).
       resume = pending.current ? fixedEnd(pending.current, from.x, from.y) : undefined
@@ -303,11 +305,13 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
         setBar(undefined)
         paint(w)
         haptic()
+        tlog(`长按选中「${w.toString()}」`)
       }, 400)
     }
     const onMove = (e: TouchEvent) => {
       const t = e.touches[0]
       if (!t || e.touches.length !== 1) return cancel()
+      tlog(`move ${Math.round(t.clientX)},${Math.round(t.clientY)} cancelable=${e.cancelable} active=${active}`)
       if (!active && resume && start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) {
         clearTimeout(timer)
         anchorWord = resume
@@ -337,6 +341,7 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
       if (w.compareBoundaryPoints(Range.START_TO_START, anchorWord) < 0) { r.setStart(w.startContainer, w.startOffset); r.setEnd(anchorWord.endContainer, anchorWord.endOffset) }
       else { r.setStart(anchorWord.startContainer, anchorWord.startOffset); r.setEnd(w.endContainer, w.endOffset) }
       paint(r)
+      tlog(`选区 ${r.toString().length} 字`)
     }
     const onEnd = () => {
       if (frame) { cancelAnimationFrame(frame); extend() } // the last move counts
@@ -354,16 +359,18 @@ export function Annotator({ root, url, html, onNeedSettings }: { root: RefObject
     const noMenu = (e: Event) => e.preventDefault()
     el.addEventListener('touchstart', onStart, { passive: true })
     el.addEventListener('touchmove', onMove, { passive: false })
-    el.addEventListener('touchend', onEnd)
-    el.addEventListener('touchcancel', onEnd) // iOS may cancel the touch when it decides it's a long-press: finish ours
-    el.addEventListener('contextmenu', noMenu)
+    const onEndLogged = (e: TouchEvent) => { tlog(`${e.type}${active ? '（选择中）' : ''}`); onEnd() }
+    el.addEventListener('touchend', onEndLogged)
+    el.addEventListener('touchcancel', onEndLogged) // iOS may cancel the touch when it decides it's a long-press: finish ours
+    const noMenuLogged = (e: Event) => { tlog('contextmenu（已拦下）'); noMenu(e) }
+    el.addEventListener('contextmenu', noMenuLogged)
     return () => {
       cancel()
       el.removeEventListener('touchstart', onStart)
       el.removeEventListener('touchmove', onMove)
-      el.removeEventListener('touchend', onEnd)
-      el.removeEventListener('touchcancel', onEnd)
-      el.removeEventListener('contextmenu', noMenu)
+      el.removeEventListener('touchend', onEndLogged)
+      el.removeEventListener('touchcancel', onEndLogged)
+      el.removeEventListener('contextmenu', noMenuLogged)
     }
   }, [root, url, html, paintRev])
 

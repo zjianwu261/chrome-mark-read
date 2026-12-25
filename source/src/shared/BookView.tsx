@@ -3,6 +3,7 @@ import '../vendor/foliate/view.js'
 import { Overlayer } from '../vendor/foliate/overlayer.js'
 import { BOOK_MIME } from './books'
 import { fixedEnd } from './selection'
+import { tlog } from './touchLog'
 
 /** Minimal shape of foliate-js's <foliate-view> that we use. */
 interface FoliateView extends HTMLElement {
@@ -73,7 +74,7 @@ const FONTS = {
 }
 
 const bookCss = ({ colors, fontSize, font, touchSelect }: Pick<Props, 'colors' | 'fontSize' | 'font' | 'touchSelect'>) => `
-  ${touchSelect ? 'html, body { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; }' : ''}
+  ${touchSelect ? 'html, body { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; touch-action: none !important; }' : ''}
   html { color-scheme: normal; background: ${colors.bg} !important; color: ${colors.fg} !important; }
   body { background: transparent !important; color: inherit !important; font-size: ${fontSize}px !important; font-family: ${FONTS[font]} !important; }
   p, li, blockquote, dd { line-height: 1.75; }
@@ -244,11 +245,13 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
         else { r.setStart(anchor.startContainer, anchor.startOffset); r.setEnd(w.endContainer, w.endOffset) }
         pending.current = { range: r, index, doc }
         draw()
+        tlog(`书 选区 ${r.toString().length} 字`)
       }
       win.addEventListener('touchstart', (e) => {
         if (e.touches.length !== 1) return cancel()
         const t = e.touches[0]
         const p0 = { x: t.clientX, y: t.clientY }
+        tlog(`书 start ${Math.round(p0.x)},${Math.round(p0.y)}${pending.current ? ' (有选区)' : ''}`)
         from = p0
         swallowClick = false // a new touch: its own click decides
         resume = pending.current?.doc === doc ? fixedEnd(pending.current.range, p0.x, p0.y) : undefined
@@ -262,11 +265,13 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
           draw()
           cb.current.onSelect?.(undefined)
           navigator.vibrate?.(10)
+          tlog(`书 长按选中「${w.toString()}」`)
         }, 400)
       }, { capture: true, passive: true })
       win.addEventListener('touchmove', (e) => {
         const t = e.touches[0]
         if (!t || e.touches.length !== 1) return cancel()
+        tlog(`move ${Math.round(t.clientX)},${Math.round(t.clientY)} cancelable=${e.cancelable} active=${active}`)
         // A selection is showing: sliding the finger moves its nearer end.
         if (!active && resume && from && Math.hypot(t.clientX - from.x, t.clientY - from.y) > 8) {
           clearTimeout(timer)
@@ -287,6 +292,7 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
         if (!raf) raf = requestAnimationFrame(extend)
       }, { capture: true, passive: false })
       const end = (e: TouchEvent) => {
+        tlog(`书 ${e.type}${active ? '（选择中）' : ''}`)
         if (raf) { cancelAnimationFrame(raf); extend() }
         const was = active
         const hadSelection = !!resume
@@ -300,7 +306,7 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
       }
       win.addEventListener('touchend', end, true)
       win.addEventListener('touchcancel', end, true)
-      doc.addEventListener('contextmenu', (e) => e.preventDefault())
+      doc.addEventListener('contextmenu', (e) => { tlog('书 contextmenu（已拦下）'); e.preventDefault() })
     }
     let markShownAt = 0
     const onLoad = (e: Event) => {

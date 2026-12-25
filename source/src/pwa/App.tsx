@@ -19,6 +19,7 @@ import type { HighlightRecord } from '../shared/sync'
 import { aiReady, DEFAULT_AI, loadAi, saveAi, type AiPrefs } from './ai'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { Stars } from '../shared/Stars'
+import { setTouchLog as setTouchLogOn, touchLogOn } from '../shared/touchLog'
 import { DEEPSEEK_MODELS } from '../ai/deepseek'
 import { OPENAI_MODELS } from '../ai/openai'
 
@@ -512,11 +513,17 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
   // 水墨屏模式: no drag-scrolling (it smears on e-ink); the text moves a whole screen at a time.
   // Tap the right two thirds / swipe left or up / PageDown, →, ↓, space, volume-down: next page; the left third / the opposite: previous.
   const [pageInfo, setPageInfo] = useState<string>()
+  const [touchLog, setTouchLogState] = useState(touchLogOn)
   const [pageMask, setPageMask] = useState<number>()
   useEffect(() => {
     if (!eink || !article) { setPageInfo(undefined); setPageMask(undefined); return }
     const root = document.documentElement
     root.style.overflow = 'hidden'
+    // No browser gestures at all (scroll, pull-to-refresh, its own long-press selection): they can cancel the touch
+    // mid-way, which ends a drag-selection after the first word. Pages turn by our taps / swipes / keys.
+    // (Only the text area: the explanation sheet and lists must still scroll.)
+    const textArea = document.querySelector<HTMLElement>('.reader > main')
+    if (textArea) textArea.style.touchAction = 'none'
     const view = () => ({
       top: document.querySelector('.reader > header')?.getBoundingClientRect().bottom ?? 0,
       bottom: document.querySelector('.reader .dock')?.getBoundingClientRect().top ?? innerHeight,
@@ -633,6 +640,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
     requestAnimationFrame(info)
     return () => {
       root.style.overflow = ''
+      if (textArea) textArea.style.touchAction = ''
       document.removeEventListener('touchstart', ts); document.removeEventListener('touchmove', tm); document.removeEventListener('touchend', te)
       removeEventListener('pointerdown', pd, true); document.removeEventListener('click', click)
       removeEventListener('keydown', key); removeEventListener('scroll', info); removeEventListener('resize', onResize)
@@ -676,6 +684,12 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
             <button className="chip rounded-lg px-3 py-1" aria-pressed={eink} onClick={() => setEink(true)}>开</button>
             <span className="muted text-xs">按页翻、黑白、无动画</span>
           </div>
+          {eink && <div className="flex items-center gap-2">
+            <span className="muted w-10 shrink-0 text-xs leading-tight">触摸日志</span>
+            <button className="chip rounded-lg px-3 py-1" aria-pressed={!touchLog} onClick={() => { setTouchLogOn(false); setTouchLogState(false) }}>关</button>
+            <button className="chip rounded-lg px-3 py-1" aria-pressed={touchLog} onClick={() => { setTouchLogOn(true); setTouchLogState(true) }}>开</button>
+            <span className="muted text-xs">排查选字问题时打开，屏幕上方显示触摸记录</span>
+          </div>}
           {!eink && <div className="flex items-center gap-2">
             <span className="muted w-10">配色</span>
             {(Object.keys(THEMES) as Theme[]).map((t) => (
