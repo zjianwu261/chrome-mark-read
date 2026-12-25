@@ -1,7 +1,7 @@
 /**
  * Links added on the phone (PWA) to be saved by the extension: Drive file MarkRead/inbox.json.
  * The phone can't fetch other sites (CORS), so it only queues the URL; the extension picks the
- * queue up on its next Drive sync, saves the page like a Reading List import, and reports back.
+ * queue up on its next Drive sync, saves the pages in the background, and reports back.
  * Both sides edit the file: merge per item, newest `updatedAt` wins (removals are kept as `removed`).
  */
 export interface InboxItem {

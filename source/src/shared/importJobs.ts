@@ -1,4 +1,4 @@
-/** Background Reading List import queue (see background/readingListImport.ts), shared with the pages that show it. */
+/** The background queue of links to save (see background/linkQueue.ts). The key dates from the former Reading List import. */
 export const RL_IMPORT_KEY = 'readingListImport'
 
 export interface ImportJob {

@@ -1,11 +1,10 @@
-import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
-import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, s as squash } from "./mountToolbar-BvmldLv9.js";
+import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-f1tFJXqq.js";
+import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls, s as squash } from "./ReadingControls-Dp45zthk.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
-import { g as getArticle, a as putArticle, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain } from "./idb-BmIo51Az.js";
-import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DkWm5UeE.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, d as setArchived, a as Stars, s as setRating, R as ResizeHandle, N as NOTES_WIDTH, c as savePrefs, b as askAndDelete } from "./ResizeHandle-Cs3s3RQ2.js";
-import { l as listPages } from "./pages-DDW6od03.js";
-import "./InlineExplanation-CqkusXNG.js";
+import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-BfmxLQqd.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, d as READ_DONE, W as WIDTHS, b as setArchived, S as Stars, s as setRating, R as ResizeHandle, N as NOTES_WIDTH, c as savePrefs, a as askAndDelete } from "./ResizeHandle-BugBAUAE.js";
+import { l as listPages } from "./pages-Cu8qQTzC.js";
+import "./InlineExplanation-mkQ8FUCB.js";
 import "./storage-DVMC2nf4.js";
 const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
 function sanitize(html) {
@@ -947,57 +946,16 @@ function Reader() {
   const openOptions = () => void chrome.runtime.sendMessage({ type: "OPEN_OPTIONS" });
   const openManager = () => openSavedPages();
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "reader flex min-h-screen flex-col", "data-theme": prefs.theme, children: [
-    !EMBED && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: topBar, className: "bar sticky top-0 z-20 flex flex-none items-center gap-1 border-b px-3 py-2 text-[13px]", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-1", "aria-pressed": prefs.font === "sans", onClick: () => updatePrefs({ font: "sans" }), children: "无衬线" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-1", "aria-pressed": prefs.font === "serif", onClick: () => updatePrefs({ font: "serif" }), style: { fontFamily: "serif" }, children: "衬线" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "mx-1" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip h-7 w-7 rounded-md", disabled: prefs.size <= SIZE.min, onClick: () => updatePrefs({ size: prefs.size - 1 }), title: "缩小", children: "A−" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip h-7 w-7 rounded-md", disabled: prefs.size >= SIZE.max, onClick: () => updatePrefs({ size: prefs.size + 1 }), title: "放大", children: "A+" }),
-      TAB_MODE && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "mx-1" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex", role: "group", "aria-label": "正文宽度", title: "正文宽度", children: Object.keys(WIDTHS).map((w, i, all) => /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            className: `chip px-2 py-1 ${i === 0 ? "rounded-l-md" : i === all.length - 1 ? "rounded-r-md" : ""}`,
-            style: i ? { marginLeft: -1 } : void 0,
-            "aria-pressed": prefs.width === w,
-            "data-width": w,
-            onClick: () => updatePrefs({ width: w }),
-            children: WIDTHS[w].label
-          },
-          w
-        )) }),
-        vw >= SIDEBAR_MIN_VIEWPORT && /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            className: "chip ml-1 rounded-md px-2 py-1",
-            "aria-pressed": prefs.sidebar,
-            "data-sidebar-toggle": true,
-            title: "显示/隐藏右侧批注栏",
-            onClick: () => updatePrefs({ sidebar: !prefs.sidebar }),
-            children: "批注栏 ⟷"
-          }
-        )
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: topBar, className: `bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? "gap-3 px-4" : "flex-wrap gap-2 px-3"}`, children: [
+      EMBED && view.kind === "ready" && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "flex min-w-0 flex-1 items-center gap-2", "data-reading-title": true, title: view.title, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "h-3.5 w-1 flex-none rounded-full", style: { background: "var(--link)" }, "aria-hidden": true }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 truncate font-medium", style: { color: "var(--link)" }, children: view.title })
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "mx-1" }),
-      ["light", "sepia", "dark"].map((t) => /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "button",
-        {
-          onClick: () => updatePrefs({ theme: t }),
-          "aria-pressed": prefs.theme === t,
-          title: THEMES[t].label,
-          "aria-label": THEMES[t].label,
-          className: "h-6 w-6 rounded-full border-2",
-          style: {
-            background: THEMES[t].swatch,
-            borderColor: prefs.theme === t ? "#2563eb" : "#c7c7cc"
-          }
-        },
-        t
-      )),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "mx-1" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openOptions, className: "chip rounded-lg px-2 py-1 text-[15px] leading-none", title: "设置", "aria-label": "设置", children: "⚙" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openManager, className: "chip rounded-lg px-2.5 py-1 text-[13px]", children: "管理" })
+      /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingControls, { prefs, onChange: updatePrefs, width: TAB_MODE && vw >= 560, sidebar: sidebarFits }),
+      !EMBED && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openOptions, className: "chip rounded-lg px-2 py-1 text-[15px] leading-none", title: "设置", "aria-label": "设置", children: "⚙" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openManager, className: "chip flex-none rounded-lg px-2.5 py-1 text-[13px]", children: "管理" })
+      ] })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-1 items-start", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1 px-5 py-6", children: [
@@ -1063,7 +1021,7 @@ function Reader() {
                 ] }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, false)) })
               ] }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingProgress, { content, offsetTop: EMBED ? 0 : bars.top })
+              /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingProgress, { content, offsetTop: bars.top })
             ]
           }
         )
@@ -1120,7 +1078,7 @@ function Reader() {
                   }
                 )
               ] }),
-              notesTab === "toc" ? /* @__PURE__ */ jsxRuntimeExports.jsx(ArticleTocList, { entries: toc.entries, offsetTop: EMBED ? 0 : bars.top }) : marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，点「高亮」或「解释」，高亮、解释和笔记会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
+              notesTab === "toc" ? /* @__PURE__ */ jsxRuntimeExports.jsx(ArticleTocList, { entries: toc.entries, offsetTop: bars.top }) : marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，点「高亮」或「解释」，高亮、解释和笔记会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
             ] })
           ]
         }
@@ -1156,7 +1114,7 @@ function Reader() {
                 /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "flex-1 text-[14px] font-semibold", children: "目录" }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "muted px-1.5 text-[15px] leading-none", "aria-label": "收起目录", title: "收起目录", onClick: () => setTocOpen(false), children: "»" })
               ] }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx(ArticleTocList, { entries: toc.entries, offsetTop: EMBED ? 0 : bars.top })
+              /* @__PURE__ */ jsxRuntimeExports.jsx(ArticleTocList, { entries: toc.entries, offsetTop: bars.top })
             ]
           }
         )

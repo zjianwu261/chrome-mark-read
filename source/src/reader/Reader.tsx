@@ -20,9 +20,10 @@ import { Stars } from '../shared/Stars'
 import { SAVED_PAGES_KEY } from '../shared/messages'
 import { askAndDelete } from '../shared/deletePage'
 import { ResizeHandle } from '../shared/ResizeHandle'
+import { ReadingControls } from '../shared/ReadingControls'
 import { ReadingProgress } from '../shared/ReadingProgress'
 import { ArticleTocList, useArticleToc } from '../shared/ArticleToc'
-import { DEFAULT_PREFS, NOTES_WIDTH, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
+import { DEFAULT_PREFS, NOTES_WIDTH, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs } from '../shared/readerPrefs'
 
 const OPEN_SAVED_KEY = 'readerOpenSaved'
 
@@ -54,7 +55,7 @@ const PARAM_URL = params.get('url') ?? ''
 const PARAM_TITLE = params.get('title') ?? ''
 const PARAM_HL = params.get('hl') ?? ''
 const TAB_MODE = !!(PARAM_SAVED || PARAM_URL)
-// Embedded in the 稍后阅读 page: that page owns the controls, so no top/bottom bars here.
+// Embedded in the 稍后阅读 page: the bar shows the title; settings and the list are over there.
 const EMBED = params.get('embed') === '1'
 
 export function Reader() {
@@ -604,43 +605,20 @@ export function Reader() {
 
   return (
     <div className="reader flex min-h-screen flex-col" data-theme={prefs.theme}>
-      {/* Typography toolbar, like Chrome's own reading mode */}
-      {!EMBED && <div ref={topBar} className="bar sticky top-0 z-20 flex flex-none items-center gap-1 border-b px-3 py-2 text-[13px]">
-        <button className="chip rounded-md px-2 py-1" aria-pressed={prefs.font === 'sans'} onClick={() => updatePrefs({ font: 'sans' })}>无衬线</button>
-        <button className="chip rounded-md px-2 py-1" aria-pressed={prefs.font === 'serif'} onClick={() => updatePrefs({ font: 'serif' })} style={{ fontFamily: 'serif' }}>衬线</button>
-        <span className="mx-1" />
-        <button className="chip h-7 w-7 rounded-md" disabled={prefs.size <= SIZE.min} onClick={() => updatePrefs({ size: prefs.size - 1 })} title="缩小">A−</button>
-        <button className="chip h-7 w-7 rounded-md" disabled={prefs.size >= SIZE.max} onClick={() => updatePrefs({ size: prefs.size + 1 })} title="放大">A+</button>
-        {TAB_MODE && (
-          <>
-            <span className="mx-1" />
-            <span className="flex" role="group" aria-label="正文宽度" title="正文宽度">
-              {(Object.keys(WIDTHS) as Width[]).map((w, i, all) => (
-                <button key={w} className={`chip px-2 py-1 ${i === 0 ? 'rounded-l-md' : i === all.length - 1 ? 'rounded-r-md' : ''}`}
-                  style={i ? { marginLeft: -1 } : undefined} aria-pressed={prefs.width === w} data-width={w}
-                  onClick={() => updatePrefs({ width: w })}>{WIDTHS[w].label}</button>
-              ))}
-            </span>
-            {vw >= SIDEBAR_MIN_VIEWPORT && (
-              <button className="chip ml-1 rounded-md px-2 py-1" aria-pressed={prefs.sidebar} data-sidebar-toggle
-                title="显示/隐藏右侧批注栏" onClick={() => updatePrefs({ sidebar: !prefs.sidebar })}>批注栏 ⟷</button>
-            )}
-          </>
+      {/* One row above the text: which article this is (the list on the left marks the same one), then the reading settings. */}
+      <div ref={topBar} className={`bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? 'gap-3 px-4' : 'flex-wrap gap-2 px-3'}`}>
+        {EMBED && view.kind === 'ready' && (
+          <span className="flex min-w-0 flex-1 items-center gap-2" data-reading-title title={view.title}>
+            <span className="h-3.5 w-1 flex-none rounded-full" style={{ background: 'var(--link)' }} aria-hidden />
+            <span className="min-w-0 truncate font-medium" style={{ color: 'var(--link)' }}>{view.title}</span>
+          </span>
         )}
-        <span className="mx-1" />
-        {(['light', 'sepia', 'dark'] as Theme[]).map((t) => (
-          <button key={t} onClick={() => updatePrefs({ theme: t })} aria-pressed={prefs.theme === t}
-            title={THEMES[t].label} aria-label={THEMES[t].label}
-            className="h-6 w-6 rounded-full border-2"
-            style={{
-              background: THEMES[t].swatch,
-              borderColor: prefs.theme === t ? '#2563eb' : '#c7c7cc',
-            }} />
-        ))}
-        <span className="mx-1" />
-        <button onClick={openOptions} className="chip rounded-lg px-2 py-1 text-[15px] leading-none" title="设置" aria-label="设置">⚙</button>
-        <button onClick={openManager} className="chip rounded-lg px-2.5 py-1 text-[13px]">管理</button>
-      </div>}
+        <ReadingControls prefs={prefs} onChange={updatePrefs} width={TAB_MODE && vw >= 560} sidebar={sidebarFits} />
+        {!EMBED && <>
+          <button onClick={openOptions} className="chip rounded-lg px-2 py-1 text-[15px] leading-none" title="设置" aria-label="设置">⚙</button>
+          <button onClick={openManager} className="chip flex-none rounded-lg px-2.5 py-1 text-[13px]">管理</button>
+        </>}
+      </div>
 
       <div className="flex flex-1 items-start">
       <div className="min-w-0 flex-1 px-5 py-6">
@@ -694,7 +672,7 @@ export function Reader() {
               </section>
             )}
             {/* Long articles (converted books…): where you are, the chapters, and drag / click to jump. */}
-            <ReadingProgress content={content} offsetTop={EMBED ? 0 : bars.top} />
+            <ReadingProgress content={content} offsetTop={bars.top} />
           </article>
         )}
       </div>
@@ -717,7 +695,7 @@ export function Reader() {
               <button className="muted flex-none rounded px-1.5 text-[15px] leading-none hover:text-[var(--link)]" title="隐藏批注栏" aria-label="隐藏批注栏"
                 onClick={() => updatePrefs({ sidebar: false })}>»</button>
             </div>
-            {notesTab === 'toc' ? <ArticleTocList entries={toc.entries} offsetTop={EMBED ? 0 : bars.top} />
+            {notesTab === 'toc' ? <ArticleTocList entries={toc.entries} offsetTop={bars.top} />
               : marks.length === 0
               ? <p className="muted text-[13px] leading-relaxed">在正文里选中文字，点「高亮」或「解释」，高亮、解释和笔记会列在这里。</p>
               : <ul>{orderedMarks.map((m) => markItem(m, true))}</ul>}
@@ -738,7 +716,7 @@ export function Reader() {
               <h2 className="flex-1 text-[14px] font-semibold">目录</h2>
               <button className="muted px-1.5 text-[15px] leading-none" aria-label="收起目录" title="收起目录" onClick={() => setTocOpen(false)}>»</button>
             </div>
-            <ArticleTocList entries={toc.entries} offsetTop={EMBED ? 0 : bars.top} />
+            <ArticleTocList entries={toc.entries} offsetTop={bars.top} />
           </nav>
         </>
       ) : (

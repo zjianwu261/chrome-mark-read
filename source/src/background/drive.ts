@@ -17,7 +17,7 @@ import type { SavedPageEntry } from '../shared/messages'
 import { editPages, listPages, migratePages, normalizeUrl, savedUrlSet } from '../shared/pages'
 import { INBOX_FILE, mergeInbox, type InboxFile, type InboxItem } from '../shared/inbox'
 import { RL_IMPORT_KEY, type ImportJob } from '../shared/importJobs'
-import { enqueueImport, enqueueRefetch } from './readingListImport'
+import { enqueueImport, enqueueRefetch } from './linkQueue'
 import { buildCleanHtml, parsePageHtml, sanitizeFilename } from './pageHtml'
 import { LOCAL_HL_PREFIX, TOMBSTONES_KEY, withMarksLock, type HighlightRecord, type Tombstones } from '../shared/sync'
 import { mergeHighlights, stable, type HighlightsFile } from '../shared/highlightsMerge'
@@ -292,7 +292,7 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
 }
 
 /**
- * Links queued on the phone (inbox.json): save them through the Reading List import queue and
+ * Links queued on the phone (inbox.json): save them through the link queue (linkQueue.ts) and
  * report each one's outcome back (the phone shows 等待中 / 已保存 / 失败).
  */
 async function syncInbox(root: string, file: DriveFile | undefined) {

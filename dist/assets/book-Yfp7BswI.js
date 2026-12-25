@@ -1,12 +1,11 @@
-import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
+import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-f1tFJXqq.js";
 import { O as Overlayer } from "./view-BDW4FABV.js";
-import { B as BOOK_MIME, l as listPages } from "./pages-DDW6od03.js";
-import { m as mountToolbar } from "./mountToolbar-BvmldLv9.js";
-import { g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX } from "./idb-BmIo51Az.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as SIZE, T as THEMES, a as Stars, s as setRating, b as askAndDelete, W as WIDTHS, R as ResizeHandle, c as savePrefs, d as setArchived } from "./ResizeHandle-Cs3s3RQ2.js";
+import { B as BOOK_MIME, l as listPages } from "./pages-Cu8qQTzC.js";
+import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-Dp45zthk.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as Stars, s as setRating, a as askAndDelete, W as WIDTHS, R as ResizeHandle, b as setArchived, c as savePrefs } from "./ResizeHandle-BugBAUAE.js";
 import "./preload-helper-DChMlIcJ.js";
-import "./InlineExplanation-CqkusXNG.js";
-import "./Markdown-DkWm5UeE.js";
+import "./InlineExplanation-mkQ8FUCB.js";
+import "./Markdown-BfmxLQqd.js";
 import "./storage-DVMC2nf4.js";
 function fixedEnd(range, x, y) {
   const rects = Array.from(range.getClientRects()).filter((r2) => r2.width > 0.5);
@@ -771,31 +770,32 @@ function BookPage() {
   const c = BOOK_COLORS[prefs.theme];
   const btn = "rounded px-2 py-0.5 hover:opacity-80 disabled:opacity-30";
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex h-full flex-col", style: { background: c.bg, color: c.fg }, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "relative flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[13px]", style: { borderColor: c.line }, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "flex shrink-0 items-center gap-2 px-3 pt-1.5 text-[13px]", style: { borderColor: c.line }, children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded px-1 text-[11px] font-medium", style: { border: `1px solid ${c.line}` }, children: (rec?.format ?? "BOOK").toUpperCase() }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 flex-1 truncate font-medium", children: rec?.title ?? "" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 flex-1 truncate font-medium", style: embed ? { color: c.link } : void 0, title: rec?.title, children: rec?.title ?? "" }),
       pct != null && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { style: { color: c.muted }, className: "tabular-nums", children: [
         pct,
         "%"
       ] }),
-      !embed && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, disabled: prefs.size <= SIZE.min, onClick: () => setPrefs({ ...prefs, size: prefs.size - 1 }), title: "字号减小", children: "A−" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, disabled: prefs.size >= SIZE.max, onClick: () => setPrefs({ ...prefs, size: prefs.size + 1 }), title: "字号增大", children: "A+" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setPrefs({ ...prefs, font: prefs.font === "sans" ? "serif" : "sans" }), title: "切换黑体 / 宋体", children: prefs.font === "sans" ? "黑体" : "宋体" }),
-        Object.keys(THEMES).map((t) => /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            onClick: () => setPrefs({ ...prefs, theme: t }),
-            title: THEMES[t].label,
-            "aria-pressed": prefs.theme === t,
-            className: "h-4 w-4 rounded-full",
-            style: { background: THEMES[t].swatch, border: `1px solid ${prefs.theme === t ? c.link : c.line}`, outline: prefs.theme === t ? `1px solid ${c.link}` : void 0 }
-          },
-          t
-        ))
-      ] }),
+      rec && /* @__PURE__ */ jsxRuntimeExports.jsx(Stars, { value: rec.rating, size: 14, onChange: (v) => void setRating(id, v) }),
+      rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: archive, children: rec.archived ? "取消归档" : "🗄 归档" }),
+      rec && /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          className: btn + " hover:text-red-600",
+          title: "从稍后阅读里删除（Google Drive 上的文件移到回收站）",
+          onClick: () => void askAndDelete(rec).then((ok) => {
+            if (ok && !embed) setError("已删除，可以关闭这个页面了。");
+          }),
+          children: "🗑 删除"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setShowToc(!showToc), "aria-pressed": showToc, title: showToc ? "收起目录" : "显示目录", children: "☰ 目录" })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "relative flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[12px]", style: { borderColor: c.line }, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingControls, { prefs, onChange: (patch) => setPrefs({ ...prefs, ...patch }) }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setPadOpen(!padOpen), "aria-pressed": padOpen, title: "调整正文上下的空白", children: "↕ 上下" }),
-      padOpen && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: padPanel, className: "absolute right-3 top-full z-20 mt-1 w-64 space-y-2 rounded-lg border p-3 shadow-lg", style: { background: c.bg, borderColor: c.line }, children: [
+      padOpen && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: padPanel, className: "absolute left-3 top-full z-20 mt-1 w-64 space-y-2 rounded-lg border p-3 shadow-lg", style: { background: c.bg, borderColor: c.line }, children: [
         ["top", "bottom"].map((k) => /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-8 shrink-0", children: k === "top" ? "上方" : "下方" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -816,21 +816,7 @@ function BookPage() {
           ] })
         ] }, k)),
         /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex justify-end", children: /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, style: { color: c.muted }, disabled: pad.top === PAD_DEF.top && pad.bottom === PAD_DEF.bottom, onClick: () => setPad(PAD_DEF), children: "恢复默认" }) })
-      ] }),
-      rec && /* @__PURE__ */ jsxRuntimeExports.jsx(Stars, { value: rec.rating, size: 14, onChange: (v) => void setRating(id, v) }),
-      rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: archive, children: rec.archived ? "取消归档" : "🗄 归档" }),
-      rec && /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "button",
-        {
-          className: btn + " hover:text-red-600",
-          title: "从稍后阅读里删除（Google Drive 上的文件移到回收站）",
-          onClick: () => void askAndDelete(rec).then((ok) => {
-            if (ok && !embed) setError("已删除，可以关闭这个页面了。");
-          }),
-          children: "🗑 删除"
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setShowToc(!showToc), "aria-pressed": showToc, title: showToc ? "收起目录" : "显示目录", children: "☰ 目录" })
+      ] })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex min-h-0 flex-1", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 min-w-0 flex-1", style: { paddingTop: pad.top, paddingBottom: pad.bottom }, children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm text-red-600", children: error }) : file && start != null ? /* @__PURE__ */ jsxRuntimeExports.jsx(

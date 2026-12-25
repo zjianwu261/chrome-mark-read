@@ -1,6 +1,8 @@
-import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
-/* empty css               */
+import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-f1tFJXqq.js";
+import { I as IMPORT_ACCEPT, i as importFiles } from "./importFiles-qdg61c-3.js";
 import { g as getSettings, d as defaultActions, s as saveSettings } from "./storage-DVMC2nf4.js";
+import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
+import "./pages-Cu8qQTzC.js";
 const DEFAULT_DECK = "A1 每时每刻";
 const DEFAULT_TAGS = "MarkRead";
 const DEFAULT_FRONT = "{{Content}}";
@@ -193,6 +195,72 @@ function AnkiSettings({ settings, update }) {
     /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-2 text-xs text-gray-400", children: "同一牌组里已经有相同正面的卡片时不会重复添加。改完记得点页面底部的「保存设置」。" })
   ] });
 }
+function ImportSection() {
+  const input2 = reactExports.useRef(null);
+  const [busy, setBusy] = reactExports.useState("");
+  const [over, setOver] = reactExports.useState(false);
+  const [result, setResult] = reactExports.useState();
+  const run = async (files) => {
+    if (busy || !files.length) return;
+    setResult(void 0);
+    setBusy("正在导入…");
+    try {
+      setResult(await importFiles(files, void 0, setBusy));
+    } catch (e) {
+      setResult({ message: `导入失败：${e instanceof Error ? e.message : String(e)}`, failed: true });
+    } finally {
+      setBusy("");
+    }
+  };
+  const show = (id) => {
+    if (window.parent !== window) window.parent.postMessage({ source: "markread-settings", type: "open-page", id }, location.origin);
+    else void openSavedPages();
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-4 rounded-2xl border border-gray-200 bg-white p-5", "data-import": true, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-3 text-sm font-semibold", children: "导入 PDF / 电子书" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(
+      "button",
+      {
+        disabled: !!busy,
+        onClick: () => input2.current?.click(),
+        onDragOver: (e) => {
+          if (e.dataTransfer.types.includes("Files")) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            setOver(true);
+          }
+        },
+        onDragLeave: () => setOver(false),
+        onDrop: (e) => {
+          e.preventDefault();
+          setOver(false);
+          void run(e.dataTransfer.files);
+        },
+        className: `w-full rounded-xl border border-dashed px-4 py-6 text-sm disabled:opacity-60 ${over ? "border-[#2563EB] bg-[#EFF4FE] text-[#2563EB]" : "border-gray-300 text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB]"}`,
+        children: busy || "点这里选择文件，或把文件拖进来（可多选）"
+      }
+    ),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(
+      "input",
+      {
+        ref: input2,
+        type: "file",
+        accept: IMPORT_ACCEPT,
+        multiple: true,
+        hidden: true,
+        onChange: (e) => {
+          void run([...e.target.files ?? []]);
+          e.target.value = "";
+        }
+      }
+    ),
+    result && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: `mt-3 text-sm ${result.failed ? "text-red-600" : "text-emerald-600"}`, children: [
+      result.message,
+      result.lastId && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ml-2 text-[#2563EB] hover:underline", onClick: () => show(result.lastId), children: "去看看 →" })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ。导入后在稍后阅读的 Inbox 和「PDF / 电子书」里，并同步到 Google Drive。" })
+  ] });
+}
 const DEEPSEEK_MODELS = ["deepseek-v4-flash", "deepseek-chat", "deepseek-reasoner"];
 const OPENAI_MODELS = ["gpt-4.1", "gpt-4.1-mini", "gpt-4o", "gpt-5"];
 const OLLAMA_BASE_URL = "http://localhost:11434";
@@ -290,9 +358,10 @@ function Settings() {
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563EB] text-lg font-bold text-white", children: "I" }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { className: "text-xl font-semibold", children: "MarkRead 设置" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[13px] text-gray-500", children: "选择你的 AI 模型服务，配置保存后即刻生效" })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[13px] text-gray-500", children: "导入文件、模型服务、同步和工具栏；改动后点最下面的「保存设置」生效" })
       ] })
     ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(ImportSection, {}),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-4 rounded-2xl border border-gray-200 bg-white p-5", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-3 text-sm font-semibold", children: "模型服务" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-3 gap-3", children: PROVIDERS.map((p) => /* @__PURE__ */ jsxRuntimeExports.jsxs(

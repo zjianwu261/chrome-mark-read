@@ -4,7 +4,7 @@ import type { ExplainSelectionRequest, AiChatRequest, AiChatResponse, AiStreamSt
 import { savePage, saveWithNotice } from './savePage'
 import { openSettingsWindow } from './settingsWindow'
 import { ankiAdd, ankiFields, ankiTest } from './anki'
-import { clearImport, enqueueImport, runImport } from './readingListImport'
+import { runImport } from './linkQueue'
 import { refetchPage } from './refetch'
 import type { AnkiAddRequest } from '../shared/messages'
 import { AI_STREAM_PORT } from '../shared/messages'
@@ -24,7 +24,7 @@ const READER_MENU_ID = 'open-reader'
 
 startHighlightSync()
 void clearInterruptedSync()
-// Resume a Reading List import that was cut off by a service-worker restart.
+// Resume saving links sent from the phone, if a service-worker restart cut it off.
 void runImport()
 // The toolbar icon shows the popup; never open the side panel on icon click
 // (this setting persists, so reset it explicitly for older installs).
@@ -125,8 +125,6 @@ interface Requests {
   ANKI_ADD: AnkiAddRequest
   ANKI_TEST: object
   ANKI_FIELDS: { model: string }
-  RL_IMPORT: { items: { url: string; title: string }[] }
-  RL_IMPORT_CLEAR: object
   HISTORY_ADD: { input: HistoryInput; force?: boolean }
   PAGE_DOWNLOAD: { id: string }
   PAGE_REFETCH: { id: string }
@@ -145,8 +143,6 @@ const handlers: { [K in keyof Requests]: Handler<Requests[K]> } = {
   ANKI_ADD: (m) => ankiAdd(m),
   ANKI_TEST: () => ankiTest(),
   ANKI_FIELDS: (m) => ankiFields(m.model),
-  RL_IMPORT: async (m) => ({ ok: true, ...await enqueueImport(m.items) }),
-  RL_IMPORT_CLEAR: async () => { await clearImport(); return { ok: true } },
   HISTORY_ADD: async (m) => {
     if (m.force || (await getSettings()).autoSaveHistory !== false) await addHistory(m.input)
     return { ok: true }

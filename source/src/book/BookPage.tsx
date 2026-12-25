@@ -7,17 +7,18 @@ import { getArticle } from '../shared/idb'
 import type { SavedPageEntry } from '../shared/messages'
 import { listPages } from '../shared/pages'
 import { posKey, type ReadPos } from '../shared/readPos'
-import { DEFAULT_PREFS, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme } from '../shared/readerPrefs'
+import { DEFAULT_PREFS, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs } from '../shared/readerPrefs'
 import { askAndDelete } from '../shared/deletePage'
 import { setArchived, setRating } from '../shared/folders'
 import { Stars } from '../shared/Stars'
+import { ReadingControls } from '../shared/ReadingControls'
 import { ResizeHandle } from '../shared/ResizeHandle'
 
 /** An e-book saved in 稍后阅读 (book/index.html#saved=<id>), shown in the list page's right pane or its own tab. */
 export function BookPage() {
   const hash = new URLSearchParams(location.hash.slice(1))
   const id = hash.get('saved') ?? ''
-  /** In the list page's right pane: its own 阅读设置 (font, size, width, theme) already drive the book, so not repeated here. */
+  /** In the list page's right pane. */
   const embed = hash.get('embed') === '1'
   const [rec, setRec] = useState<SavedPageEntry>()
   const [file, setFile] = useState<Blob>()
@@ -163,22 +164,21 @@ export function BookPage() {
   const btn = 'rounded px-2 py-0.5 hover:opacity-80 disabled:opacity-30'
   return (
     <div className="flex h-full flex-col" style={{ background: c.bg, color: c.fg }}>
-      <header className="relative flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[13px]" style={{ borderColor: c.line }}>
+      <header className="flex shrink-0 items-center gap-2 px-3 pt-1.5 text-[13px]" style={{ borderColor: c.line }}>
         <span className="rounded px-1 text-[11px] font-medium" style={{ border: `1px solid ${c.line}` }}>{(rec?.format ?? 'BOOK').toUpperCase()}</span>
-        <span className="min-w-0 flex-1 truncate font-medium">{rec?.title ?? ''}</span>
+        <span className="min-w-0 flex-1 truncate font-medium" style={embed ? { color: c.link } : undefined} title={rec?.title}>{rec?.title ?? ''}</span>
         {pct != null && <span style={{ color: c.muted }} className="tabular-nums">{pct}%</span>}
-        {!embed && (<>
-        <button className={btn} disabled={prefs.size <= SIZE.min} onClick={() => setPrefs({ ...prefs, size: prefs.size - 1 })} title="字号减小">A−</button>
-        <button className={btn} disabled={prefs.size >= SIZE.max} onClick={() => setPrefs({ ...prefs, size: prefs.size + 1 })} title="字号增大">A+</button>
-        <button className={btn} onClick={() => setPrefs({ ...prefs, font: prefs.font === 'sans' ? 'serif' : 'sans' })} title="切换黑体 / 宋体">{prefs.font === 'sans' ? '黑体' : '宋体'}</button>
-        {(Object.keys(THEMES) as Theme[]).map((t) => (
-          <button key={t} onClick={() => setPrefs({ ...prefs, theme: t })} title={THEMES[t].label} aria-pressed={prefs.theme === t}
-            className="h-4 w-4 rounded-full" style={{ background: THEMES[t].swatch, border: `1px solid ${prefs.theme === t ? c.link : c.line}`, outline: prefs.theme === t ? `1px solid ${c.link}` : undefined }} />
-        ))}
-        </>)}
+        {rec && <Stars value={rec.rating} size={14} onChange={(v) => void setRating(id, v)} />}
+        {rec && <button className={btn} onClick={archive}>{rec.archived ? '取消归档' : '🗄 归档'}</button>}
+        {rec && <button className={btn + ' hover:text-red-600'} title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
+          onClick={() => void askAndDelete(rec).then((ok) => { if (ok && !embed) setError('已删除，可以关闭这个页面了。') })}>🗑 删除</button>}
+        <button className={btn} onClick={() => setShowToc(!showToc)} aria-pressed={showToc} title={showToc ? '收起目录' : '显示目录'}>☰ 目录</button>
+      </header>
+      <div className="relative flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[12px]" style={{ borderColor: c.line }}>
+        <ReadingControls prefs={prefs} onChange={(patch) => setPrefs({ ...prefs, ...patch })} />
         <button className={btn} onClick={() => setPadOpen(!padOpen)} aria-pressed={padOpen} title="调整正文上下的空白">↕ 上下</button>
         {padOpen && (
-          <div ref={padPanel} className="absolute right-3 top-full z-20 mt-1 w-64 space-y-2 rounded-lg border p-3 shadow-lg" style={{ background: c.bg, borderColor: c.line }}>
+          <div ref={padPanel} className="absolute left-3 top-full z-20 mt-1 w-64 space-y-2 rounded-lg border p-3 shadow-lg" style={{ background: c.bg, borderColor: c.line }}>
             {(['top', 'bottom'] as const).map((k) => (
               <label key={k} className="flex items-center gap-2">
                 <span className="w-8 shrink-0">{k === 'top' ? '上方' : '下方'}</span>
@@ -192,12 +192,7 @@ export function BookPage() {
             </div>
           </div>
         )}
-        {rec && <Stars value={rec.rating} size={14} onChange={(v) => void setRating(id, v)} />}
-        {rec && <button className={btn} onClick={archive}>{rec.archived ? '取消归档' : '🗄 归档'}</button>}
-        {rec && <button className={btn + ' hover:text-red-600'} title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
-          onClick={() => void askAndDelete(rec).then((ok) => { if (ok && !embed) setError('已删除，可以关闭这个页面了。') })}>🗑 删除</button>}
-        <button className={btn} onClick={() => setShowToc(!showToc)} aria-pressed={showToc} title={showToc ? '收起目录' : '显示目录'}>☰ 目录</button>
-      </header>
+      </div>
       <div className="flex min-h-0 flex-1">
         {/* Pages turn rather than scroll: keep the last line well above the bottom edge, where it is comfortable to read. */}
         <div className="min-h-0 min-w-0 flex-1" style={{ paddingTop: pad.top, paddingBottom: pad.bottom }}>

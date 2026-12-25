@@ -1,6 +1,5 @@
-import { M as MARKDOWN_CSS, r as recordHistory, a as Markdown } from "./Markdown-DkWm5UeE.js";
-import { r as reactExports, j as jsxRuntimeExports } from "./client-C0CDresp.js";
-import { s as streamAiChat, l as lookupWord, N as NOTE_MAX } from "./idb-BmIo51Az.js";
+import { M as MARKDOWN_CSS, r as recordHistory, a as Markdown } from "./Markdown-BfmxLQqd.js";
+import { r as reactExports, s as streamAiChat, l as lookupWord, j as jsxRuntimeExports, N as NOTE_MAX } from "./idb-f1tFJXqq.js";
 import { P as PLACEHOLDER_TEXT, a as PLACEHOLDER_CONTEXT, r as renderPrompt } from "./storage-DVMC2nf4.js";
 const SHADOW_CSS = `
 /* Zero-size, absolutely-positioned host anchored at the document origin, so

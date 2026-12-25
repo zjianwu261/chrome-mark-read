@@ -3,6 +3,7 @@ import { getSettings, saveSettings } from '../shared/storage'
 import type { ProviderId, PromptAction, Settings as SettingsType } from '../shared/types'
 import { defaultActions } from '../prompts'
 import { AnkiSettings } from './AnkiSettings'
+import { ImportSection } from './ImportSection'
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODELS } from '../ai/deepseek'
 import { OPENAI_BASE_URL, OPENAI_MODELS } from '../ai/openai'
 import { OLLAMA_BASE_URL, OLLAMA_MODELS } from '../ai/ollama'
@@ -118,9 +119,11 @@ export function Settings() {
           </span>
           <div>
             <h1 className="text-xl font-semibold">MarkRead 设置</h1>
-            <p className="text-[13px] text-gray-500">选择你的 AI 模型服务，配置保存后即刻生效</p>
+            <p className="text-[13px] text-gray-500">导入文件、模型服务、同步和工具栏；改动后点最下面的「保存设置」生效</p>
           </div>
         </div>
+
+        <ImportSection />
 
         {/* Provider */}
         <section className="mb-4 rounded-2xl border border-gray-200 bg-white p-5">
