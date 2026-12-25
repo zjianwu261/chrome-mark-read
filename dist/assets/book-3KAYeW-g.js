@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-DyVxC4c-.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-D_UvmvHQ.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -755,7 +755,7 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-DyVxC4c-.js");
+      const { EPUB: EPUB2 } = await import("./epub-D_UvmvHQ.js");
       return { EPUB: EPUB2 };
     }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
@@ -779,7 +779,7 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-DyVxC4c-.js");
+        const { EPUB: EPUB2 } = await import("./epub-D_UvmvHQ.js");
         return { EPUB: EPUB2 };
       }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();
@@ -1397,8 +1397,9 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
   const widthAttr = reactExports.useRef("720px");
   widthAttr.current = maxWidth === "none" ? "4000px" : `${maxWidth}px`;
   const api = reactExports.useRef({ clearSelection: () => {
-  }, expandToParagraph: () => false });
-  reactExports.useImperativeHandle(ref, () => ({ clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph() }), []);
+  }, expandToParagraph: () => false, turn: () => {
+  } });
+  reactExports.useImperativeHandle(ref, () => ({ clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph(), turn: (d) => api.current.turn(d) }), []);
   reactExports.useEffect(() => {
     const host = box.current;
     if (!host) return;
@@ -1464,6 +1465,14 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
     };
     let swallowClick = false;
     api.current = {
+      turn: (dir) => {
+        var _a, _b;
+        if (pending.current) {
+          clear();
+          (_b = (_a = cb.current).onSelect) == null ? void 0 : _b.call(_a, void 0);
+        }
+        turn(dir, false);
+      },
       clearSelection: clear,
       expandToParagraph: () => {
         const p = pending.current;

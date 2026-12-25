@@ -7,7 +7,7 @@ import { sanitize } from '../shared/sanitize'
 import { SIZE, THEMES, WIDTHS, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 import { editInbox, syncReading, updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
 import { cachedArticleIds, getCachedArticle, getCachedPages, pruneArticles, putCachedArticle, setCachedPages, type CachedArticle } from './cache'
-import { loadEink, saveEink, loadMargin, MARGIN, saveMargin, getPos, getReadAt, localReading, applyReading, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
+import { loadArrows, saveArrows, loadEink, saveEink, loadMargin, MARGIN, saveMargin, getPos, getReadAt, localReading, applyReading, loadPrefs, loadSort, READ_DONE, savePrefs, saveSort, setPos, SORTS, touchRead, type SortKey } from './prefs'
 import { SwipeRow, Toast } from './Swipe'
 import { AddLink, InboxSection, pendingAdd, takeAddParam } from './Inbox'
 import type { InboxItem } from '../shared/inbox'
@@ -19,6 +19,7 @@ import type { HighlightRecord } from '../shared/sync'
 import { aiReady, DEFAULT_AI, loadAi, saveAi, type AiPrefs } from './ai'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { Stars } from '../shared/Stars'
+import { PageArrows } from '../shared/PageArrows'
 import { APP_VERSION, forceUpdate } from './version'
 import { setTouchLog as setTouchLogOn, touchLogOn } from '../shared/touchLog'
 import { DEEPSEEK_MODELS } from '../ai/deepseek'
@@ -514,6 +515,10 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
   // 水墨屏模式: no drag-scrolling (it smears on e-ink); the text moves a whole screen at a time.
   // Tap the right two thirds / swipe left or up / PageDown, →, ↓, space, volume-down: next page; the left third / the opposite: previous.
   const [pageInfo, setPageInfo] = useState<string>()
+  const turnRef = useRef<(dir: 1 | -1) => void>()
+  const bookTurn = useRef<(dir: 1 | -1) => void>()
+  const [arrows, setArrowsState] = useState(loadArrows)
+  const setArrows = (on: boolean) => { setArrowsState(on); saveArrows(on) }
   const [fullscreen, setFullscreen] = useState(() => !!document.fullscreenElement)
   useEffect(() => {
     const on = () => setFullscreen(!!document.fullscreenElement)
@@ -600,6 +605,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
       }
       info()
     }
+    turnRef.current = turn // the big ‹ › buttons
     const busy = () => !!document.querySelector('.reader .sel-bar, .reader .sheet, .reader [role="dialog"]')
     const skip = (t: EventTarget | null) => t instanceof Element && !!t.closest('a, button, input, textarea, select, label, mark, pre, table, [data-rate], header, nav, .sel-bar, .sheet, [role="dialog"]')
     let x0 = 0, y0 = 0, t0 = 0, blocked = false, moved = false
@@ -647,6 +653,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
     requestAnimationFrame(info)
     return () => {
       root.style.overflow = ''
+      turnRef.current = undefined
       if (textArea) textArea.style.touchAction = ''
       document.removeEventListener('touchstart', ts); document.removeEventListener('touchmove', tm); document.removeEventListener('touchend', te)
       removeEventListener('pointerdown', pd, true); document.removeEventListener('click', click)
@@ -704,6 +711,12 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
             <span className="muted text-xs">按页翻、黑白、无动画</span>
           </div>
           {eink && <div className="flex items-center gap-2">
+            <span className="muted w-10 shrink-0 text-xs leading-tight">翻页箭头</span>
+            <button className="chip rounded-lg px-3 py-1" aria-pressed={!arrows} onClick={() => setArrows(false)}>关</button>
+            <button className="chip rounded-lg px-3 py-1" aria-pressed={arrows} onClick={() => setArrows(true)}>开</button>
+            <span className="muted text-xs">左右两侧的大号 ‹ › ，点一下翻页</span>
+          </div>}
+          {eink && <div className="flex items-center gap-2">
             <span className="muted w-10 shrink-0 text-xs leading-tight">触摸日志</span>
             <button className="chip rounded-lg px-3 py-1" aria-pressed={!touchLog} onClick={() => { setTouchLogOn(false); setTouchLogState(false) }}>关</button>
             <button className="chip rounded-lg px-3 py-1" aria-pressed={touchLog} onClick={() => { setTouchLogOn(true); setTouchLogState(true) }}>开</button>
@@ -727,7 +740,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
         {page?.kind === 'pdf' ? (
           <PdfNotice page={page} />
         ) : page?.kind === 'ebook' ? (
-          <BookPane page={page} prefs={prefs} eink={eink} margin={margin} onCached={onCached} onNeedSettings={onSettings} />
+          <BookPane page={page} prefs={prefs} eink={eink} margin={margin} turnRef={bookTurn} onCached={onCached} onNeedSettings={onSettings} />
         ) : error ? (
           <p className="py-16 text-center text-sm text-red-600">{error}</p>
         ) : !article ? (
@@ -754,6 +767,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
       {pinchSize != null && <div className="pointer-events-none fixed left-1/2 top-1/3 z-50 -translate-x-1/2 rounded-2xl bg-black/75 px-5 py-3 text-lg text-white">字号 {pinchSize}</div>}
       {article && url && <Annotator root={content} url={url} html={html} onNeedSettings={onSettings} />}
       {showMarks && url && <MarksList root={content} url={url} onClose={() => setShowMarks(false)} />}
+      {eink && arrows && (article || page?.kind === 'ebook') && <PageArrows onTurn={(d) => article ? turnRef.current?.(d) : bookTurn.current?.(d)} />}
       <Dock eink={eink} archived={!!page?.archived} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)}
         shareUrl={article?.url || page?.url} title={article?.title || page?.title} onArchive={onArchive} onDelete={onDelete} onRefetch={onRefetch} />
       {toast && <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white">{toast}</div>}
@@ -814,7 +828,7 @@ function Dock({ eink, archived, marks, onMarks, shareUrl, title, onArchive, onDe
 }
 
 /** An e-book from Drive, paginated in the page (cached on the device after the first download). */
-function BookPane({ page, prefs, eink, margin, onCached, onNeedSettings }: { page: SavedPageEntry; prefs: Prefs; eink: boolean; margin: number; onCached: (id: string) => void; onNeedSettings: () => void }) {
+function BookPane({ page, prefs, eink, margin, turnRef, onCached, onNeedSettings }: { page: SavedPageEntry; prefs: Prefs; eink: boolean; margin: number; turnRef: React.MutableRefObject<((dir: 1 | -1) => void) | undefined>; onCached: (id: string) => void; onNeedSettings: () => void }) {
   const [file, setFile] = useState<Blob>()
   const [err, setErr] = useState<string>()
   const [box, setBox] = useState<{ top: number; bottom: number }>()
@@ -852,6 +866,7 @@ function BookPane({ page, prefs, eink, margin, onCached, onNeedSettings }: { pag
   // marks stored under book:<page id> in highlights.json, positioned by CFI.
   const bookUrl = 'book:' + page.id
   const view = useRef<BookViewHandle>(null)
+  turnRef.current = (d) => view.current?.turn(d)
   const [saved, setSaved] = useState<HighlightRecord>(() => marksFor(bookUrl))
   useEffect(() => { void loadMarks().then(() => setSaved(marksFor(bookUrl))); return onMarks(() => setSaved(marksFor(bookUrl))) }, [bookUrl])
   const [sel, setSel] = useState<BookSelection>()

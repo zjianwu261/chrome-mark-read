@@ -64,3 +64,6 @@ export const saveMargin = (v: number) => localStorage.setItem('mr-margin', Strin
 /** 水墨屏模式 (this device only): page-by-page turning, pure black on white, no animations. */
 export const loadEink = () => localStorage.getItem('mr-eink') === '1'
 export const saveEink = (on: boolean) => localStorage.setItem('mr-eink', on ? '1' : '0')
+/** 水墨屏: the big ‹ › page buttons on the sides (on unless switched off). */
+export const loadArrows = () => localStorage.getItem('mr-arrows') !== '0'
+export const saveArrows = (on: boolean) => localStorage.setItem('mr-arrows', on ? '1' : '0')

@@ -30,6 +30,8 @@ export interface BookViewHandle {
   clearSelection(): void
   /** Grow the pending selection to its whole paragraph(s); reports it through onSelect. */
   expandToParagraph(): boolean
+  /** Previous / next page (reading order). */
+  turn(dir: -1 | 1): void
 }
 
 export interface BookColors { bg: string; fg: string; link: string }
@@ -110,8 +112,8 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
   const syncMarks = useRef<() => void>(() => {})
   const widthAttr = useRef('720px')
   widthAttr.current = maxWidth === 'none' ? '4000px' : `${maxWidth}px`
-  const api = useRef<BookViewHandle>({ clearSelection: () => {}, expandToParagraph: () => false })
-  useImperativeHandle(ref, () => ({ clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph() }), [])
+  const api = useRef<BookViewHandle>({ clearSelection: () => {}, expandToParagraph: () => false, turn: () => {} })
+  useImperativeHandle(ref, () => ({ clearSelection: () => api.current.clearSelection(), expandToParagraph: () => api.current.expandToParagraph(), turn: (d) => api.current.turn(d) }), [])
 
   useEffect(() => {
     const host = box.current
@@ -170,6 +172,7 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
     /** The click that follows the end of a selection gesture must not drop it / turn the page. */
     let swallowClick = false
     api.current = {
+      turn: (dir) => { if (pending.current) { clear(); cb.current.onSelect?.(undefined) } turn(dir, false) },
       clearSelection: clear,
       expandToParagraph: () => {
         const p = pending.current
