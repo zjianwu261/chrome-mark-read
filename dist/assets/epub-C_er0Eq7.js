@@ -18,7 +18,7 @@ var __privateWrapper = (obj, member, setter, getter) => ({
   }
 });
 var _entries, _lastMediaOverlayItem, _sectionIndex, _audioIndex, _itemIndex, _audio, _volume, _rate, _state, _MediaOverlay_instances, loadSMIL_fn, activeAudio_get, activeItem_get, error_fn, highlight_fn, unhighlight_fn, play_fn, stop_fn, _uris, _decoders, _algorithms, _cache, _children, _refCount, _loader, _encryption, _EPUB_instances, loadXML_fn;
-import { f as fromElements, p as parse, t as toElement, a as toRange } from "./book-Djy1ZpeX.js";
+import { f as fromElements, p as parse, t as toElement, a as toRange } from "./book-Cj5f6xn7.js";
 import "./client-C0CDresp.js";
 import "./pages-BbGoonvV.js";
 import "./idb-DAQptKq1.js";
@@ -26,7 +26,7 @@ import "./InlineExplanation-C-cYfFsf.js";
 import "./Markdown-DjJw-V-8.js";
 import "./storage-DVMC2nf4.js";
 import "./Root-dxyFdslk.js";
-import "./Stars-CGB_yHFJ.js";
+import "./ResizeHandle-eXs2qOTs.js";
 const NS = {
   CONTAINER: "urn:oasis:names:tc:opendocument:xmlns:container",
   XHTML: "http://www.w3.org/1999/xhtml",

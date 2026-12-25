@@ -809,10 +809,6 @@
     width: calc(var(--spacing) * 28);
   }
 
-  .w-60 {
-    width: calc(var(--spacing) * 60);
-  }
-
   .w-\[240px\] {
     width: 240px;
   }

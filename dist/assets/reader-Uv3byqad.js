@@ -4,9 +4,8 @@ import { o as openSavedPages } from "./openSaved-Da-QRjnv.js";
 import { g as getArticle, a as putArticle, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain } from "./idb-DAQptKq1.js";
 import { S as SHADOW_CSS } from "./InlineExplanation-C-cYfFsf.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DjJw-V-8.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, R as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, c as setArchived, a as Stars, s as setRating, N as NOTES_WIDTH, b as savePrefs } from "./Stars-CGB_yHFJ.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, d as READ_DONE, S as SIZE, W as WIDTHS, T as THEMES, c as setArchived, a as Stars, s as setRating, R as ResizeHandle, N as NOTES_WIDTH, b as savePrefs } from "./ResizeHandle-eXs2qOTs.js";
 import { l as listPages } from "./pages-BbGoonvV.js";
-import { R as ResizeHandle } from "./ResizeHandle-CXU_jrkV.js";
 import "./storage-DVMC2nf4.js";
 const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
 function sanitize(html) {

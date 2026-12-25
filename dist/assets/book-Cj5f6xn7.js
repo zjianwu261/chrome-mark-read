@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-D0AZvt_F.js","./client-C0CDresp.js","./pages-BbGoonvV.js","./idb-DAQptKq1.js","./InlineExplanation-C-cYfFsf.js","./Markdown-DjJw-V-8.js","./storage-DVMC2nf4.js","./Root-dxyFdslk.js","./Stars-CGB_yHFJ.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-C_er0Eq7.js","./client-C0CDresp.js","./pages-BbGoonvV.js","./idb-DAQptKq1.js","./InlineExplanation-C-cYfFsf.js","./Markdown-DjJw-V-8.js","./storage-DVMC2nf4.js","./Root-dxyFdslk.js","./ResizeHandle-eXs2qOTs.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -24,7 +24,7 @@ import { B as BOOK_MIME, l as listPages } from "./pages-BbGoonvV.js";
 import { S as SHADOW_CSS } from "./InlineExplanation-C-cYfFsf.js";
 import { R as Root } from "./Root-dxyFdslk.js";
 import { g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX } from "./idb-DAQptKq1.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as SIZE, T as THEMES, a as Stars, s as setRating, W as WIDTHS, b as savePrefs, c as setArchived } from "./Stars-CGB_yHFJ.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as SIZE, T as THEMES, a as Stars, s as setRating, R as ResizeHandle, W as WIDTHS, b as savePrefs, c as setArchived } from "./ResizeHandle-eXs2qOTs.js";
 import "./Markdown-DjJw-V-8.js";
 import "./storage-DVMC2nf4.js";
 const scriptRel = "modulepreload";
@@ -759,7 +759,7 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-D0AZvt_F.js");
+      const { EPUB: EPUB2 } = await import("./epub-C_er0Eq7.js");
       return { EPUB: EPUB2 };
     }, true ? __vite__mapDeps([0,1,2,3,4,5,6,7,8]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
@@ -783,7 +783,7 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-D0AZvt_F.js");
+        const { EPUB: EPUB2 } = await import("./epub-C_er0Eq7.js");
         return { EPUB: EPUB2 };
       }, true ? __vite__mapDeps([0,1,2,3,4,5,6,7,8]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();
@@ -1913,6 +1913,8 @@ function BookPage() {
     setShowTocState(on);
     localStorage.setItem("mr-book-toc", on ? "1" : "0");
   };
+  const TOC_W = { min: 160, max: 520, def: 240 };
+  const [tocW, setTocW] = reactExports.useState(() => Math.min(TOC_W.max, Math.max(TOC_W.min, Number(localStorage.getItem("mr-book-toc-w")) || TOC_W.def)));
   const tocBox = reactExports.useRef(null);
   reactExports.useEffect(() => {
     var _a2, _b;
@@ -2095,10 +2097,24 @@ function BookPage() {
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: archive, children: rec.archived ? "取消归档" : "🗄 归档" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex min-h-0 flex-1", children: [
-      showToc && file && /* @__PURE__ */ jsxRuntimeExports.jsx("nav", { ref: tocBox, className: "w-60 shrink-0 overflow-y-auto border-r py-2 text-[13px] leading-snug", style: { borderColor: c.line }, "aria-label": "目录", children: toc == null ? null : toc.length ? /* @__PURE__ */ jsxRuntimeExports.jsx(TocList, { items: toc, depth: 0, current: chapter, colors: c, onPick: (href) => {
-        var _a2;
-        return (_a2 = view.current) == null ? void 0 : _a2.goTo(href);
-      } }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "px-4 py-2", style: { color: c.muted }, children: "这本书没有目录。" }) }),
+      showToc && file && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "relative shrink-0 border-r", style: { width: tocW, borderColor: c.line }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("nav", { ref: tocBox, className: "h-full overflow-y-auto py-2 text-[13px] leading-snug", "aria-label": "目录", children: toc == null ? null : toc.length ? /* @__PURE__ */ jsxRuntimeExports.jsx(TocList, { items: toc, depth: 0, current: chapter, colors: c, onPick: (href) => {
+          var _a2;
+          return (_a2 = view.current) == null ? void 0 : _a2.goTo(href);
+        } }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "px-4 py-2", style: { color: c.muted }, children: "这本书没有目录。" }) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          ResizeHandle,
+          {
+            edge: "right",
+            width: tocW,
+            min: TOC_W.min,
+            max: TOC_W.max,
+            defaultWidth: TOC_W.def,
+            onChange: setTocW,
+            onCommit: (w) => localStorage.setItem("mr-book-toc-w", String(w))
+          }
+        )
+      ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 min-w-0 flex-1", style: { paddingBottom: "clamp(48px, 12vh, 140px)" }, children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm text-red-600", children: error }) : file && start != null ? /* @__PURE__ */ jsxRuntimeExports.jsx(
         BookView,
         {

@@ -11,6 +11,7 @@ import { posKey, type ReadPos } from '../shared/readPos'
 import { DEFAULT_PREFS, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme } from '../shared/readerPrefs'
 import { setArchived, setRating } from '../shared/folders'
 import { Stars } from '../shared/Stars'
+import { ResizeHandle } from '../shared/ResizeHandle'
 
 /** An e-book saved in 稍后阅读 (book/index.html#saved=<id>), shown in the list page's right pane or its own tab. */
 export function BookPage() {
@@ -31,6 +32,8 @@ export function BookPage() {
   const [chapter, setChapter] = useState<string>()
   const [showToc, setShowTocState] = useState(() => (localStorage.getItem('mr-book-toc') ?? (innerWidth >= 900 ? '1' : '0')) === '1')
   const setShowToc = (on: boolean) => { setShowTocState(on); localStorage.setItem('mr-book-toc', on ? '1' : '0') }
+  const TOC_W = { min: 160, max: 520, def: 240 }
+  const [tocW, setTocW] = useState(() => Math.min(TOC_W.max, Math.max(TOC_W.min, Number(localStorage.getItem('mr-book-toc-w')) || TOC_W.def)))
   const tocBox = useRef<HTMLElement>(null)
   useEffect(() => { tocBox.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [chapter, showToc, toc])
 
@@ -169,10 +172,15 @@ export function BookPage() {
       </header>
       <div className="flex min-h-0 flex-1">
         {showToc && file && (
-          <nav ref={tocBox} className="w-60 shrink-0 overflow-y-auto border-r py-2 text-[13px] leading-snug" style={{ borderColor: c.line }} aria-label="目录">
+          <div className="relative shrink-0 border-r" style={{ width: tocW, borderColor: c.line }}>
+          <nav ref={tocBox} className="h-full overflow-y-auto py-2 text-[13px] leading-snug" aria-label="目录">
             {toc == null ? null : toc.length ? <TocList items={toc} depth={0} current={chapter} colors={c} onPick={(href) => view.current?.goTo(href)} />
               : <p className="px-4 py-2" style={{ color: c.muted }}>这本书没有目录。</p>}
           </nav>
+          {/* Drag the line between 目录 and the text to resize; double-click: back to the default width. */}
+          <ResizeHandle edge="right" width={tocW} min={TOC_W.min} max={TOC_W.max} defaultWidth={TOC_W.def}
+            onChange={setTocW} onCommit={(w) => localStorage.setItem('mr-book-toc-w', String(w))} />
+          </div>
         )}
         {/* Pages turn rather than scroll: keep the last line well above the bottom edge, where it is comfortable to read. */}
         <div className="min-h-0 min-w-0 flex-1" style={{ paddingBottom: "clamp(48px, 12vh, 140px)" }}>
