@@ -32,7 +32,9 @@ async function readHighlights(): Promise<PageHighlights[]> {
 /** Left column width / visibility of the 稍后阅读 page, remembered across visits. */
 const LAYOUT_KEY = 'savedLayout'
 const LEFT = { min: 260, max: 640, def: 360 }
-interface Layout { left: number; leftHidden: boolean; folder?: string; sort?: SortKey }
+interface Layout { left: number; leftHidden: boolean; sort?: SortKey }
+/** The category chosen in this tab (a reload keeps it; a newly opened page starts at 未分类). */
+const FOLDER_KEY = 'mr-folder'
 
 /** Order of the 正文 list. 最近阅读 uses the reading position's timestamp (this computer only). */
 type SortKey = 'added' | 'read' | 'rating' | 'title'
@@ -81,7 +83,7 @@ export function SavedPages() {
   /** Reading progress per saved page id (0–1). */
   const [progress, setProgress] = useState<Record<string, number>>({})
   const [readAt, setReadAt] = useState<Record<string, number>>({})
-  /** What the right-hand reader shows; undefined = the newest saved page. */
+  /** What the right-hand reader shows; undefined = the newest page of the default list. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
   // 高亮 tab <-> the reader on the right: the article being read (its URL as the reader reports it) and the mark in focus.
   const frame = useRef<HTMLIFrameElement>(null)
@@ -139,6 +141,9 @@ export function SavedPages() {
       setConnecting(false)
     }
   }
+  const [picked, setPicked] = useState(() => sessionStorage.getItem(FOLDER_KEY) ?? undefined)
+  const pickFolder = (f: string) => { setPicked(f); sessionStorage.setItem(FOLDER_KEY, f) }
+  const firstId = useRef<string>()
   const [layout, setLayout] = useState<Layout>({ left: LEFT.def, leftHidden: false })
   useEffect(() => {
     void chrome.storage.local.get(LAYOUT_KEY).then((d) => d[LAYOUT_KEY] && setLayout((l) => ({ ...l, ...d[LAYOUT_KEY] })))
@@ -284,7 +289,7 @@ export function SavedPages() {
     const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
     const list = [...files].filter((f) => isPdf(f) || bookFormat(f.name))
     if (!list.length) { setNotice('只能导入 PDF 和电子书（EPUB / MOBI / AZW3 / FB2 / CBZ）。'); return }
-    const folderNow = layout.folder && layout.folder !== ALL && layout.folder !== UNFILED && layout.folder !== ARCHIVE && layout.folder !== FIVE && layout.folder !== DOCS ? layout.folder : undefined
+    const folderNow = picked && ![ALL, UNFILED, ARCHIVE, FIVE, DOCS].includes(picked) ? picked : undefined
     let lastId = ''
     // Same file (name + size) already imported: don't add it twice, open the existing one.
     const existing = (await listPages()).filter((p) => isFileEntry(p) && !p.deleted)
@@ -337,7 +342,8 @@ export function SavedPages() {
   const fiveCount = (pages ?? []).filter((p) => p.rating === 5).length
   const docsCount = live.filter(isDocEntry).length
   for (const p of live) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1
-  const folder = layout.folder ?? ALL
+  // Nothing chosen yet: 未分类, what is still to be sorted. 全部 when there is nothing in it, and while searching.
+  const folder = picked ?? (!q && folders.length && folderCounts[UNFILED] ? UNFILED : ALL)
   const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folder === FIVE || folder === DOCS || folders.includes(folder) ? folder : ALL
   const shown = (pages ?? []).filter((p) =>
     (activeFolder === FIVE ? p.rating === 5 : activeFolder === DOCS ? !p.archived && isDocEntry(p) : activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder))
@@ -350,7 +356,10 @@ export function SavedPages() {
   else if (sort === 'read') shown.sort((a, b) => ((readAt[b.id] ?? 0) - (readAt[a.id] ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
   // 高亮 tab: the article open on the right only (「全部」 lists every page's marks).
-  const currentForHl = sel ?? (live[0] ? { key: live[0].id } : undefined)
+  // Opened on its own: the newest page of the default list. It stays that one when it is moved to a folder meanwhile.
+  const first = live.find((p) => p.id === firstId.current) ?? live.find((p) => !p.folder) ?? live[0]
+  firstId.current = first?.id
+  const currentForHl = sel ?? (first ? { key: first.id } : undefined)
   const readingNow = readingUrl || (pages ?? []).find((p) => p.id === currentForHl?.key)?.url || currentForHl?.key || ''
   const pageHighlights = highlights.filter((h) => sameUrl(h.url, readingNow))
   const pageMarkCount = pageHighlights.reduce((n, h) => n + h.marks.length, 0)
@@ -361,7 +370,6 @@ export function SavedPages() {
   const shownHighlights = (hlScope === 'all' ? highlights : hlScope === 'screen' ? screenHighlights : pageHighlights).filter((h) =>
     !q || (h.url ?? '').toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? '', m.note ?? ''].some((t) => t.toLowerCase().includes(q))))
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
-  const first = live[0]
   const pendingCount = (pages ?? []).filter((p) => p.pending).length
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : undefined)
   const tabClass = (on: boolean) =>
@@ -519,7 +527,7 @@ export function SavedPages() {
           })()}
           {pages !== null && pages.length > 0 && (
             <FolderBar folders={folders} counts={folderCounts} total={live.length} archivedCount={archivedCount} fiveCount={fiveCount} docsCount={docsCount} selected={activeFolder}
-              onSelect={(f) => saveLayout({ folder: f })} />
+              onSelect={pickFolder} />
           )}
           {pages === null ? (
             <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>

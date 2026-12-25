@@ -24,13 +24,16 @@ interface ListProps {
 
 export function List({ onArchive, onDelete, onDeleteFolder, onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
   const [q, setQ] = useState('')
-  const [folder, setFolder] = useState(() => localStorage.getItem('mr-folder') ?? ALL)
-  const pick = (f: string) => { setFolder(f); localStorage.setItem('mr-folder', f) }
+  // The chosen category is kept while the app is open (also when coming back from an article).
+  const [picked, setPicked] = useState(() => sessionStorage.getItem('mr-folder') ?? undefined)
+  const pick = (f: string) => { setPicked(f); sessionStorage.setItem('mr-folder', f) }
   const folders = useMemo(() => [...new Set(pages.filter((p) => !p.archived && p.folder).map((p) => p.folder!))].sort((a, b) => a.localeCompare(b, 'zh')), [pages])
   const archivedCount = pages.filter((p) => p.archived).length
   const fiveCount = pages.filter((p) => p.rating === 5).length
   const docsCount = pages.filter((p) => !p.archived && isDocEntry(p)).length
   const hasUnfiled = folders.length > 0 && pages.some((p) => !p.archived && !p.folder)
+  // Nothing chosen yet: 未分类, what is still to be sorted. 全部 when there is nothing in it, and while searching.
+  const folder = picked ?? (hasUnfiled && !q.trim() ? UNFILED : ALL)
   const [sort, setSort] = useState<SortKey>(loadSort)
   const shown = pages.filter((p) => {
     if (folder === FIVE ? p.rating !== 5 : folder === ARCHIVE ? !p.archived : p.archived) return false

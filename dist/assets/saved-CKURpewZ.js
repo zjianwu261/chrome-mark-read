@@ -502,6 +502,7 @@ async function readHighlights() {
 }
 const LAYOUT_KEY = "savedLayout";
 const LEFT = { min: 260, max: 640, def: 360 };
+const FOLDER_KEY = "mr-folder";
 const SORTS = { added: "最近添加", read: "最近阅读", rating: "评分", title: "标题" };
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -610,6 +611,12 @@ function SavedPages() {
       setConnecting(false);
     }
   };
+  const [picked, setPicked] = reactExports.useState(() => sessionStorage.getItem(FOLDER_KEY) ?? void 0);
+  const pickFolder = (f) => {
+    setPicked(f);
+    sessionStorage.setItem(FOLDER_KEY, f);
+  };
+  const firstId = reactExports.useRef();
   const [layout, setLayout] = reactExports.useState({ left: LEFT.def, leftHidden: false });
   reactExports.useEffect(() => {
     void chrome.storage.local.get(LAYOUT_KEY).then((d) => d[LAYOUT_KEY] && setLayout((l) => ({ ...l, ...d[LAYOUT_KEY] })));
@@ -766,7 +773,7 @@ function SavedPages() {
       setNotice("只能导入 PDF 和电子书（EPUB / MOBI / AZW3 / FB2 / CBZ）。");
       return;
     }
-    const folderNow = layout.folder && layout.folder !== ALL && layout.folder !== UNFILED && layout.folder !== ARCHIVE && layout.folder !== FIVE && layout.folder !== DOCS ? layout.folder : void 0;
+    const folderNow = picked && ![ALL, UNFILED, ARCHIVE, FIVE, DOCS].includes(picked) ? picked : void 0;
     let lastId = "";
     const existing = (await listPages()).filter((p) => isFileEntry(p) && !p.deleted);
     const skipped = [];
@@ -822,7 +829,7 @@ function SavedPages() {
   const fiveCount = (pages ?? []).filter((p) => p.rating === 5).length;
   const docsCount = live.filter(isDocEntry).length;
   for (const p of live) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1;
-  const folder = layout.folder ?? ALL;
+  const folder = picked ?? (!q && folders.length && folderCounts[UNFILED] ? UNFILED : ALL);
   const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folder === FIVE || folder === DOCS || folders.includes(folder) ? folder : ALL;
   const shown = (pages ?? []).filter((p) => (activeFolder === FIVE ? p.rating === 5 : activeFolder === DOCS ? !p.archived && isDocEntry(p) : activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder)) && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q))));
   const sort = layout.sort ?? "added";
@@ -830,7 +837,9 @@ function SavedPages() {
   else if (sort === "rating") shown.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
   else if (sort === "read") shown.sort((a, b) => (readAt[b.id] ?? 0) - (readAt[a.id] ?? 0) || (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0);
-  const currentForHl = sel ?? (live[0] ? { key: live[0].id } : void 0);
+  const first = live.find((p) => p.id === firstId.current) ?? live.find((p) => !p.folder) ?? live[0];
+  firstId.current = first?.id;
+  const currentForHl = sel ?? (first ? { key: first.id } : void 0);
   const readingNow = readingUrl || (pages ?? []).find((p) => p.id === currentForHl?.key)?.url || currentForHl?.key || "";
   const pageHighlights = highlights.filter((h) => sameUrl(h.url, readingNow));
   const pageMarkCount = pageHighlights.reduce((n, h) => n + h.marks.length, 0);
@@ -838,7 +847,6 @@ function SavedPages() {
   const screenHighlights = visibleMarks ? pageHighlights.map((h) => ({ ...h, marks: visibleMarks.map((id) => h.marks.find((m) => m.id === id)).filter((m) => !!m) })).filter((h) => h.marks.length) : pageHighlights;
   const shownHighlights = (hlScope === "all" ? highlights : hlScope === "screen" ? screenHighlights : pageHighlights).filter((h) => !q || (h.url ?? "").toLowerCase().includes(q) || h.marks.some((m) => [m.text ?? "", m.note ?? ""].some((t) => t.toLowerCase().includes(q))));
   const syncPercent = Math.round(syncUsed / chrome.storage.sync.QUOTA_BYTES * 100);
-  const first = live[0];
   const pendingCount = (pages ?? []).filter((p) => p.pending).length;
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : void 0);
   const tabClass = (on) => `flex-1 rounded-lg px-2 py-1 text-[13px] ${on ? "bg-white font-medium shadow-sm" : "text-gray-500 hover:text-gray-800"}`;
@@ -1115,7 +1123,7 @@ function SavedPages() {
                 fiveCount,
                 docsCount,
                 selected: activeFolder,
-                onSelect: (f) => saveLayout({ folder: f })
+                onSelect: pickFolder
               }
             ),
             pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : activeFolder === ARCHIVE ? "没有归档的文章。" : activeFolder === FIVE ? "还没有五星的文章。给文章打五星，或把文章拖到「★ 五星」上。" : activeFolder === DOCS ? "还没有 PDF 和电子书。点上面的「＋ PDF / 电子书」，或把文件拖到列表里。" : activeFolder !== ALL ? "这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: shown.map((p) => {
