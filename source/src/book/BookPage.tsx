@@ -174,7 +174,8 @@ export function BookPage() {
               : <p className="px-4 py-2" style={{ color: c.muted }}>这本书没有目录。</p>}
           </nav>
         )}
-        <div className="min-h-0 min-w-0 flex-1">
+        {/* Pages turn rather than scroll: keep the last line well above the bottom edge, where it is comfortable to read. */}
+        <div className="min-h-0 min-w-0 flex-1" style={{ paddingBottom: "clamp(48px, 12vh, 140px)" }}>
         {error ? <p className="py-16 text-center text-sm text-red-600">{error}</p>
           : file && start != null ? <BookView file={file} format={rec?.format ?? 'epub'} start={start} colors={c} fontSize={prefs.size} font={prefs.font} maxWidth={WIDTHS[prefs.width]?.max ?? 800} onProgress={onProgress}
               ref={view} onSelect={onSelect} marks={marks} onMark={onMark} onToc={setToc} onChapter={setChapter} />
