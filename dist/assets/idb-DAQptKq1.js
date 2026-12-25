@@ -1,56 +1,3 @@
-const DB_NAME = "instaexplain";
-const ARTICLES = "articles";
-const HANDLES = "handles";
-const HISTORY = "history";
-function open() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 3);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(ARTICLES)) db.createObjectStore(ARTICLES, { keyPath: "id" });
-      if (db.objectStoreNames.contains(HANDLES)) db.deleteObjectStore(HANDLES);
-      if (!db.objectStoreNames.contains(HISTORY)) db.createObjectStore(HISTORY, { keyPath: "id" });
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-async function run(store, mode, fn) {
-  const db = await open();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(store, mode);
-      const req = fn(tx.objectStore(store));
-      tx.oncomplete = () => resolve(req.result);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-const putArticle = (a) => run(ARTICLES, "readwrite", (s) => s.put(a)).then(() => void 0);
-const getArticle = (id) => run(ARTICLES, "readonly", (s) => s.get(id));
-const deleteArticle = (id) => run(ARTICLES, "readwrite", (s) => s.delete(id)).then(() => void 0);
-async function allRecords(store) {
-  return run(store, "readonly", (s) => s.getAll());
-}
-async function putRecords(store, items) {
-  if (!items.length) return;
-  const db = await open();
-  try {
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(store, "readwrite");
-      const os = tx.objectStore(store);
-      for (const item of items) os.put(item);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
 function lookupWord(word) {
   return chrome.runtime.sendMessage({ type: "DICT_LOOKUP", word });
 }
@@ -154,6 +101,59 @@ async function urlKey(url) {
 async function getSyncedLinks() {
   const all = await chrome.storage.sync.get(null);
   return Object.entries(all).filter(([k]) => k.startsWith(SYNC_LINK_PREFIX)).map(([, v]) => v);
+}
+const DB_NAME = "instaexplain";
+const ARTICLES = "articles";
+const HANDLES = "handles";
+const HISTORY = "history";
+function open() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 3);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(ARTICLES)) db.createObjectStore(ARTICLES, { keyPath: "id" });
+      if (db.objectStoreNames.contains(HANDLES)) db.deleteObjectStore(HANDLES);
+      if (!db.objectStoreNames.contains(HISTORY)) db.createObjectStore(HISTORY, { keyPath: "id" });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function run(store, mode, fn) {
+  const db = await open();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(store, mode);
+      const req = fn(tx.objectStore(store));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+const putArticle = (a) => run(ARTICLES, "readwrite", (s) => s.put(a)).then(() => void 0);
+const getArticle = (id) => run(ARTICLES, "readonly", (s) => s.get(id));
+const deleteArticle = (id) => run(ARTICLES, "readwrite", (s) => s.delete(id)).then(() => void 0);
+async function allRecords(store) {
+  return run(store, "readonly", (s) => s.getAll());
+}
+async function putRecords(store, items) {
+  if (!items.length) return;
+  const db = await open();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(store, "readwrite");
+      const os = tx.objectStore(store);
+      for (const item of items) os.put(item);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
 }
 export {
   HISTORY as H,

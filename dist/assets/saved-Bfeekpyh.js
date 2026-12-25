@@ -3,10 +3,10 @@ var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { en
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
 /* empty css               */
-import { n as normalizeUrl, i as isFileEntry, a as BOOK_ACCEPT, b as fileBadge, m as migratePages, l as listPages, c as bookFormat, B as BOOK_MIME, e as editPages } from "./pages-jZNJs9cK.js";
-import { a as MARKDOWN_CSS, s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, M as Markdown, p as putHistory } from "./markdownCss-nNZZb7vb.js";
-import { g as getArticle, e as editHighlights, a as putArticle, b as deleteArticle, L as LOCAL_HL_PREFIX } from "./sync-CWEAQQhx.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, b as savePrefs, s as setRating, c as setArchived, m as moveToFolder, F as FOLDER_MAX, d as deleteFolder, r as renameFolder, e as createFolder, R as READ_DONE, a as Stars, g as getFolders, f as READ_POS_PREFIX } from "./Stars-dbvAK3i4.js";
+import { n as normalizeUrl, i as isFileEntry, a as BOOK_ACCEPT, b as fileBadge, m as migratePages, l as listPages, c as bookFormat, B as BOOK_MIME, e as editPages } from "./pages-BbGoonvV.js";
+import { M as MARKDOWN_CSS, s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, a as Markdown, p as putHistory } from "./Markdown-DjJw-V-8.js";
+import { g as getArticle, e as editHighlights, a as putArticle, b as deleteArticle, L as LOCAL_HL_PREFIX } from "./idb-DAQptKq1.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, b as savePrefs, s as setRating, c as setArchived, m as moveToFolder, F as FOLDER_MAX, d as deleteFolder, r as renameFolder, e as createFolder, R as READ_DONE, a as Stars, g as getFolders, f as READ_POS_PREFIX } from "./Stars-CGB_yHFJ.js";
 import { R as ResizeHandle } from "./ResizeHandle-CXU_jrkV.js";
 const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
 const dayOf = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });

@@ -1,4 +1,4 @@
-import { S as SAVED_PAGES_KEY, h as getSyncedLinks, g as getArticle, u as urlKey, b as deleteArticle } from "./sync-CWEAQQhx.js";
+import { S as SAVED_PAGES_KEY, h as getSyncedLinks, g as getArticle, u as urlKey, b as deleteArticle } from "./idb-DAQptKq1.js";
 const BOOK_MIME = {
   epub: "application/epub+zip",
   mobi: "application/x-mobipocket-ebook",

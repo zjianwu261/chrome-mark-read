@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-BV2YIVsH.js","./client-C0CDresp.js","./pages-jZNJs9cK.js","./sync-CWEAQQhx.js","./Stars-dbvAK3i4.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-BR_dPfje.js","./client-C0CDresp.js","./pages-BbGoonvV.js","./idb-DAQptKq1.js","./InlineExplanation-C-cYfFsf.js","./Markdown-DjJw-V-8.js","./storage-DVMC2nf4.js","./Root-dxyFdslk.js","./Stars-CGB_yHFJ.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -20,9 +20,13 @@ var __privateWrapper = (obj, member, setter, getter) => ({
 });
 var _SectionProgress_instances, getSectionFractions_fn, _svg, _map, _timeout, _el, _check, _state, _arr, _index, _root, _sectionProgress, _tocProgress, _pageProgress, _searchResults, _searchDraw, _searchDrawOptions, _cursorAutohider, _View_instances, emit_fn, onRelocate_fn, onLoad_fn, handleLinks_fn, getOverlayer_fn, createOverlayer_fn, searchSection_fn, searchBook_fn;
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
-import { B as BOOK_MIME, l as listPages } from "./pages-jZNJs9cK.js";
-import { g as getArticle } from "./sync-CWEAQQhx.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as SIZE, T as THEMES, a as Stars, s as setRating, W as WIDTHS, b as savePrefs, c as setArchived } from "./Stars-dbvAK3i4.js";
+import { B as BOOK_MIME, l as listPages } from "./pages-BbGoonvV.js";
+import { S as SHADOW_CSS } from "./InlineExplanation-C-cYfFsf.js";
+import { R as Root } from "./Root-dxyFdslk.js";
+import { g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX } from "./idb-DAQptKq1.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as SIZE, T as THEMES, a as Stars, s as setRating, W as WIDTHS, b as savePrefs, c as setArchived } from "./Stars-CGB_yHFJ.js";
+import "./Markdown-DjJw-V-8.js";
+import "./storage-DVMC2nf4.js";
 const scriptRel = "modulepreload";
 const assetsURL = function(dep, importerUrl) {
   return new URL(dep, importerUrl).href;
@@ -755,9 +759,9 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-BV2YIVsH.js");
+      const { EPUB: EPUB2 } = await import("./epub-BR_dPfje.js");
       return { EPUB: EPUB2 };
-    }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
+    }, true ? __vite__mapDeps([0,1,2,3,4,5,6,7,8]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
   } else if (!file.size) throw new NotFoundError("File not found");
   else if (await isZip(file)) {
@@ -779,9 +783,9 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-BV2YIVsH.js");
+        const { EPUB: EPUB2 } = await import("./epub-BR_dPfje.js");
         return { EPUB: EPUB2 };
-      }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url);
+      }, true ? __vite__mapDeps([0,1,2,3,4,5,6,7,8]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();
     }
   } else if (await isPDF(file)) throw new UnsupportedTypeError("PDF is opened elsewhere");
@@ -1461,8 +1465,45 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
       }
     };
     const clear = () => {
+      var _a;
       pending.current = void 0;
       draw();
+      if (mouseSel) {
+        (_a = mouseSel.getSelection()) == null ? void 0 : _a.removeAllRanges();
+        mouseSel = void 0;
+      }
+    };
+    const rectsIn = (doc, range) => () => {
+      var _a, _b;
+      const f = (_b = (_a = doc.defaultView) == null ? void 0 : _a.frameElement) == null ? void 0 : _b.getBoundingClientRect();
+      const dx = (f == null ? void 0 : f.left) ?? 0, dy = (f == null ? void 0 : f.top) ?? 0;
+      return Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => new DOMRect(r.left + dx, r.top + dy, r.width, r.height));
+    };
+    let mouseSel;
+    let markOpen = false;
+    let mouseDrop = false;
+    const installMouseSelect = (doc, index) => {
+      doc.addEventListener("mouseup", (e) => {
+        var _a, _b, _c, _d, _e;
+        if (e.button !== 0) return;
+        const sel = doc.getSelection();
+        const text = (sel == null ? void 0 : sel.toString().trim()) ?? "";
+        if (sel && sel.rangeCount && text) {
+          const range = sel.getRangeAt(0).cloneRange();
+          const block = (_a = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement) == null ? void 0 : _a.closest(BLOCKS);
+          try {
+            const cfi = view.getCFI(index, range);
+            mouseSel = doc;
+            (_c = (_b = cb.current).onSelect) == null ? void 0 : _c.call(_b, { cfi, text, context: ((block == null ? void 0 : block.textContent) ?? "").replace(/\s+/g, " ").trim().slice(0, 1500), rects: rectsIn(doc, range) });
+          } catch {
+          }
+        } else if (mouseSel || markOpen) {
+          mouseSel = void 0;
+          markOpen = false;
+          mouseDrop = true;
+          (_e = (_d = cb.current).onSelect) == null ? void 0 : _e.call(_d, void 0);
+        }
+      });
     };
     let swallowClick = false;
     api.current = {
@@ -1672,8 +1713,13 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
       const { doc, index } = e.detail;
       doc.addEventListener("keydown", onKey);
       if (style.current.touchSelect) installTouchSelect(doc, index);
+      else installMouseSelect(doc, index);
       doc.addEventListener("click", (ev) => {
         var _a, _b, _c, _d, _e, _f, _g;
+        if (mouseDrop) {
+          mouseDrop = false;
+          return;
+        }
         if (ev.defaultPrevented || ((_b = (_a = ev.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, "a")) || ((_c = doc.getSelection()) == null ? void 0 : _c.toString())) return;
         if (swallowClick) {
           swallowClick = false;
@@ -1714,7 +1760,13 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
         clear();
         (_b = (_a = cb.current).onSelect) == null ? void 0 : _b.call(_a, void 0);
       }
-      (_d = (_c = cb.current).onMark) == null ? void 0 : _d.call(_c, e.detail.value);
+      if (!style.current.touchSelect) {
+        markOpen = true;
+        mouseDrop = false;
+      }
+      const { value, range } = e.detail;
+      const doc = range == null ? void 0 : range.startContainer.ownerDocument;
+      (_d = (_c = cb.current).onMark) == null ? void 0 : _d.call(_c, value, range && doc ? rectsIn(doc, range) : void 0);
     };
     syncMarks.current = () => {
       const want = new Set((marksRef.current ?? []).map((m) => m.cfi));
@@ -1728,7 +1780,8 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
     let t;
     const onRelocate = (e) => {
       var _a, _b;
-      if (pending.current) {
+      if (pending.current || mouseSel || markOpen) {
+        markOpen = false;
         clear();
         (_b = (_a = cb.current).onSelect) == null ? void 0 : _b.call(_a, void 0);
       }
@@ -1771,6 +1824,7 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
         r.setAttribute("flow", "paginated");
         r.setAttribute("margin", "40px");
         r.setAttribute("gap", "3%");
+        r.setAttribute("max-column-count", "1");
         r.setAttribute("max-inline-size", widthAttr.current);
         if (!eink) r.setAttribute("animated", "");
         (_a = r.setStyles) == null ? void 0 : _a.call(r, bookCss(style.current));
@@ -1843,6 +1897,107 @@ function BookPage() {
   const [error, setError] = reactExports.useState();
   const [prefs, setPrefsState] = reactExports.useState(DEFAULT_PREFS);
   const [pct, setPct] = reactExports.useState();
+  const view = reactExports.useRef(null);
+  const hlUrl = "book:" + id;
+  const hlKey = LOCAL_HL_PREFIX + hlUrl;
+  const [saved, setSaved] = reactExports.useState({});
+  const savedRef = reactExports.useRef(saved);
+  savedRef.current = saved;
+  reactExports.useEffect(() => {
+    void chrome.storage.local.get(hlKey).then((r) => setSaved(r[hlKey] ?? {}));
+    const onChange = (c2) => {
+      if (c2[hlKey]) setSaved(c2[hlKey].newValue ?? {});
+    };
+    chrome.storage.local.onChanged.addListener(onChange);
+    return () => chrome.storage.local.onChanged.removeListener(onChange);
+  }, [hlKey]);
+  const marks = reactExports.useMemo(() => Object.entries(saved).map(([k, m]) => {
+    var _a2;
+    return { cfi: m.cfi ?? k, note: !!(m.note || ((_a2 = m.explain) == null ? void 0 : _a2.length)) };
+  }), [saved]);
+  const actionFor = reactExports.useCallback((cfi, text) => {
+    const edit = (f) => editHighlights(hlUrl, f);
+    const fresh = () => ({ start: { path: [-1], offset: 0 }, end: { path: [-1], offset: 0 }, text, cfi });
+    const m = savedRef.current[cfi];
+    return {
+      label: m ? "取消高亮" : "高亮",
+      apply: async () => {
+        var _a2;
+        await edit((s) => {
+          if (s[cfi]) delete s[cfi];
+          else s[cfi] = fresh();
+        });
+        (_a2 = view.current) == null ? void 0 : _a2.clearSelection();
+      },
+      note: m == null ? void 0 : m.note,
+      setNote: (note) => edit((s) => {
+        const t = s[cfi] ?? (s[cfi] = fresh());
+        if (note) t.note = note.slice(0, NOTE_MAX);
+        else delete t.note;
+      }),
+      explains: m == null ? void 0 : m.explain,
+      addExplain: (entry) => edit((s) => {
+        const t = s[cfi] ?? (s[cfi] = fresh());
+        t.explain = pushExplain(t.explain, entry);
+      }),
+      removeExplain: (match) => edit((s) => {
+        const t = s[cfi];
+        if (!t) return;
+        const left = dropExplain(t.explain, match);
+        if (left) t.explain = left;
+        else delete t.explain;
+      })
+    };
+  }, [hlUrl]);
+  const show = reactExports.useRef(() => {
+  });
+  const sourceRef = reactExports.useRef({ url: "", title: "" });
+  sourceRef.current = { url: (rec == null ? void 0 : rec.url) ?? "", title: (rec == null ? void 0 : rec.title) ?? "" };
+  reactExports.useEffect(() => {
+    const host = document.createElement("div");
+    host.id = "instaexplain-host";
+    document.documentElement.appendChild(host);
+    const shadow = host.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.textContent = SHADOW_CSS;
+    const container = document.createElement("div");
+    shadow.append(style, container);
+    const root = clientExports.createRoot(container);
+    const subscribe = (f) => {
+      show.current = f;
+      return () => {
+        show.current = () => {
+        };
+      };
+    };
+    root.render(reactExports.createElement(Root, {
+      host,
+      isPdf: false,
+      checkContext: () => true,
+      getHighlightAction: () => void 0,
+      // only the book's own selections get marks
+      acceptRange: () => false,
+      // header text: no toolbar
+      getSource: () => sourceRef.current,
+      subscribe
+    }));
+    return () => {
+      queueMicrotask(() => root.unmount());
+      host.remove();
+    };
+  }, []);
+  const onSelect = (s) => {
+    if (!(s == null ? void 0 : s.rects)) {
+      show.current(null);
+      return;
+    }
+    show.current({ text: s.text, context: s.context, rects: s.rects, highlightAction: actionFor(s.cfi, s.text) });
+  };
+  const onMark = (cfi, rects) => {
+    const m = savedRef.current[cfi];
+    if (!m || !rects) return;
+    show.current({ text: m.text, context: "", rects, highlightAction: actionFor(cfi, m.text), opened: true });
+  };
   reactExports.useEffect(() => {
     void loadPrefs().then(setPrefsState);
     return onPrefsChanged(setPrefsState);
@@ -1916,7 +2071,23 @@ function BookPage() {
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx(Stars, { value: rec.rating, size: 14, onChange: (v) => void setRating(id, v) }),
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: archive, children: rec.archived ? "取消归档" : "🗄 归档" })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 flex-1", children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm text-red-600", children: error }) : file && start != null ? /* @__PURE__ */ jsxRuntimeExports.jsx(BookView, { file, format: (rec == null ? void 0 : rec.format) ?? "epub", start, colors: c, fontSize: prefs.size, font: prefs.font, maxWidth: ((_a = WIDTHS[prefs.width]) == null ? void 0 : _a.max) ?? 800, onProgress }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm", style: { color: c.muted }, children: "正在打开…" }) })
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 flex-1", children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm text-red-600", children: error }) : file && start != null ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+      BookView,
+      {
+        file,
+        format: (rec == null ? void 0 : rec.format) ?? "epub",
+        start,
+        colors: c,
+        fontSize: prefs.size,
+        font: prefs.font,
+        maxWidth: ((_a = WIDTHS[prefs.width]) == null ? void 0 : _a.max) ?? 800,
+        onProgress,
+        ref: view,
+        onSelect,
+        marks,
+        onMark
+      }
+    ) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm", style: { color: c.muted }, children: "正在打开…" }) })
   ] });
 }
 clientExports.createRoot(document.getElementById("root")).render(

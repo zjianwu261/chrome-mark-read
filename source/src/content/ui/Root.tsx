@@ -60,6 +60,36 @@ interface Props {
   getMarkAtPoint?: (x: number, y: number) => HighlightAction | undefined
   /** Page the selection belongs to, for the lookup history (the reader shows an article, not its own URL). */
   getSource?: () => { url: string; title: string }
+  /**
+   * Selections the page can't see through `window.getSelection()` (an e-book inside frames): the host reports them.
+   * `rects` gives where the passage is (viewport coordinates); `opened` = a click on an existing highlight.
+   */
+  subscribe?: (show: (s: ExternalSelection | null) => void) => () => void
+}
+
+export interface ExternalSelection {
+  text: string
+  context: string
+  rects: () => DOMRect[]
+  highlightAction?: HighlightAction
+  opened?: boolean
+}
+
+/** Stand-in Range for a selection living in another document: only what the toolbar / panel read. */
+function pseudoRange(text: string, rects: () => DOMRect[]): Range {
+  const fake = {
+    getClientRects: () => rects(),
+    getBoundingClientRect: () => {
+      const r = rects()
+      if (!r.length) return new DOMRect()
+      const left = Math.min(...r.map((x) => x.left)), top = Math.min(...r.map((x) => x.top))
+      return new DOMRect(left, top, Math.max(...r.map((x) => x.right)) - left, Math.max(...r.map((x) => x.bottom)) - top)
+    },
+    toString: () => text,
+    commonAncestorContainer: document.body,
+    cloneRange: () => fake,
+  }
+  return fake as unknown as Range
 }
 
 /** Don't hijack selections made inside inputs / editors. */
@@ -132,7 +162,7 @@ function rangeMenuPos(range: Range, place: 'below' | 'above' = 'below'): { x: nu
   return { x, y: last.bottom + window.scrollY + 8 }
 }
 
-export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getMarkAtPoint, getSource }: Props) {
+export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRange, getMarkAtPoint, getSource, subscribe }: Props) {
   const [selection, setSelection] = useState<ActiveSelection | null>(null)
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null)
   const [explanation, setExplanation] = useState<PromptAction | null>(null)
@@ -270,6 +300,23 @@ export function Root({ host, isPdf, checkContext, getHighlightAction, acceptRang
     document.addEventListener('mouseup', onMouseUp, true)
     return () => document.removeEventListener('mouseup', onMouseUp, true)
   }, [host, dismiss, isPdf, checkContext, getHighlightAction, acceptRange, getMarkAtPoint])
+
+  // ---- Selections reported by the host (e-book frames) ----
+  useEffect(() => {
+    if (!subscribe) return
+    return subscribe((s) => {
+      if (!s) { dismiss(); return }
+      const range = pseudoRange(s.text, s.rects)
+      if (!usableRects(range).length) return
+      dismiss()
+      setSelection({ id: ++idRef.current, range, text: s.text, context: s.context, highlightAction: s.highlightAction })
+      setStatus('')
+      // A click on a highlight looked up before: open the latest saved result at once, toolbar above it.
+      const latest = s.opened ? s.highlightAction?.explains?.[s.highlightAction.explains.length - 1] : undefined
+      setMenuPos(rangeMenuPos(range, latest ? 'above' : 'below'))
+      if (latest) setExplanation(actionForSavedRef.current(latest.action))
+    })
+  }, [subscribe, dismiss])
 
   // ---- Keyboard ----
   useEffect(() => {

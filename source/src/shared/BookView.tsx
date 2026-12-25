@@ -23,7 +23,11 @@ interface FoliateView extends HTMLElement {
 }
 
 /** A passage picked in the book: CFI (position that survives re-pagination), the text and its paragraph. */
-export interface BookSelection { cfi: string; text: string; context: string }
+export interface BookSelection {
+  cfi: string; text: string; context: string
+  /** Mouse selections: where the passage is on screen now (viewport coordinates), for a toolbar next to it. */
+  rects?: () => DOMRect[]
+}
 /** A saved highlight to draw (value = its CFI). */
 export interface BookMark { cfi: string; note?: boolean }
 export interface BookViewHandle {
@@ -66,8 +70,8 @@ interface Props {
   touchSelect?: boolean
   onSelect?: (s: BookSelection | undefined) => void
   marks?: BookMark[]
-  /** A tap on a drawn highlight. */
-  onMark?: (cfi: string) => void
+  /** A tap on a drawn highlight (with where it is on screen, viewport coordinates). */
+  onMark?: (cfi: string, rects?: () => DOMRect[]) => void
 }
 
 const BLOCKS = 'p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6, pre, figcaption, dd, dt, div'
@@ -174,7 +178,42 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
         cb.current.onSelect?.({ cfi: view.getCFI(p.index, p.range), text: p.range.toString().trim(), context: (block?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 1500) })
       } catch { cb.current.onSelect?.(undefined) }
     }
-    const clear = () => { pending.current = undefined; draw() }
+    const clear = () => {
+      pending.current = undefined; draw()
+      if (mouseSel) { mouseSel.getSelection()?.removeAllRanges(); mouseSel = undefined }
+    }
+    /** Viewport rects of a range inside a section's frame. */
+    const rectsIn = (doc: Document, range: Range) => () => {
+      const f = doc.defaultView?.frameElement?.getBoundingClientRect()
+      const dx = f?.left ?? 0, dy = f?.top ?? 0
+      return Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5)
+        .map((r) => new DOMRect(r.left + dx, r.top + dy, r.width, r.height))
+    }
+    // ---- Selection (mouse): the browser's own selection, reported on mouseup.
+    let mouseSel: Document | undefined // the section holding a reported mouse selection
+    let markOpen = false // a click on a highlight opened the host's toolbar for it
+    let mouseDrop = false // the click after a mouseup that dropped the selection: don't turn the page
+    const installMouseSelect = (doc: Document, index: number) => {
+      doc.addEventListener('mouseup', (e) => {
+        if (e.button !== 0) return
+        const sel = doc.getSelection()
+        const text = sel?.toString().trim() ?? ''
+        if (sel && sel.rangeCount && text) {
+          const range = sel.getRangeAt(0).cloneRange()
+          const block = (range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer as Element : range.commonAncestorContainer.parentElement)?.closest(BLOCKS)
+          try {
+            const cfi = view.getCFI(index, range)
+            mouseSel = doc
+            cb.current.onSelect?.({ cfi, text, context: (block?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 1500), rects: rectsIn(doc, range) })
+          } catch { /* not a place we can name */ }
+        } else if (mouseSel || markOpen) {
+          mouseSel = undefined
+          markOpen = false
+          mouseDrop = true
+          cb.current.onSelect?.(undefined)
+        }
+      })
+    }
     /** The click that follows the end of a selection gesture must not drop it / turn the page. */
     let swallowClick = false
     api.current = {
@@ -328,7 +367,9 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
       const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail
       doc.addEventListener('keydown', onKey)
       if (style.current.touchSelect) installTouchSelect(doc, index)
+      else installMouseSelect(doc, index)
       doc.addEventListener('click', (ev) => {
+        if (mouseDrop) { mouseDrop = false; return } // this click only put the selection (and its toolbar) away
         if (ev.defaultPrevented || (ev.target as Element)?.closest?.('a') || doc.getSelection()?.toString()) return
         if (swallowClick) { swallowClick = false; return } // the click that ends a selection gesture
         // A tap with a selection pending only drops it.
@@ -352,7 +393,10 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
     const onShowAnnotation = (e: Event) => {
       markShownAt = Date.now()
       if (pending.current) { clear(); cb.current.onSelect?.(undefined) }
-      cb.current.onMark?.((e as CustomEvent<{ value: string }>).detail.value)
+      if (!style.current.touchSelect) { markOpen = true; mouseDrop = false }
+      const { value, range } = (e as CustomEvent<{ value: string; range?: Range }>).detail
+      const doc = range?.startContainer.ownerDocument
+      cb.current.onMark?.(value, range && doc ? rectsIn(doc, range) : undefined)
     }
     syncMarks.current = () => {
       const want = new Set((marksRef.current ?? []).map((m) => m.cfi))
@@ -361,7 +405,7 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
     }
     let t: ReturnType<typeof setTimeout> | undefined
     const onRelocate = (e: Event) => {
-      if (pending.current) { clear(); cb.current.onSelect?.(undefined) } // the page moved under the selection
+      if (pending.current || mouseSel || markOpen) { markOpen = false; clear(); cb.current.onSelect?.(undefined) } // the page moved under the selection / toolbar
       const { fraction: f, cfi } = (e as CustomEvent<{ fraction?: number; cfi?: string }>).detail
       if (cfi) cfiNow.current = cfi
       if (typeof f !== 'number') return
@@ -392,6 +436,7 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
         r.setAttribute('margin', '40px')
         // Small gap: the side margins come from the page around the book (the reader's 边距 setting).
         r.setAttribute('gap', '3%')
+        r.setAttribute('max-column-count', '1') // one column even on a wide screen (foliate's default shows two pages side by side)
         r.setAttribute('max-inline-size', widthAttr.current)
         if (!eink) r.setAttribute('animated', '')
         r.setStyles?.(bookCss(style.current))

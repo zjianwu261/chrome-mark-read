@@ -1,5 +1,9 @@
-import { useEffect, useState } from 'react'
-import { BOOK_COLORS, BookView } from '../shared/BookView'
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BOOK_COLORS, BookView, type BookSelection, type BookViewHandle } from '../shared/BookView'
+import { SHADOW_CSS } from '../content/styles'
+import { Root, type ExternalSelection, type HighlightAction } from '../content/ui/Root'
+import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainEntry, type ExplainMatch, type HighlightMark, type HighlightRecord } from '../shared/sync'
 import { getArticle } from '../shared/idb'
 import type { SavedPageEntry } from '../shared/messages'
 import { listPages } from '../shared/pages'
@@ -17,6 +21,83 @@ export function BookPage() {
   const [error, setError] = useState<string>()
   const [prefs, setPrefsState] = useState<Prefs>(DEFAULT_PREFS)
   const [pct, setPct] = useState<number>()
+  const view = useRef<BookViewHandle>(null)
+
+  // ---- Highlights: stored like the phone's (key book:<id>, one mark per CFI), synced through Drive with the rest.
+  const hlUrl = 'book:' + id
+  const hlKey = LOCAL_HL_PREFIX + hlUrl
+  const [saved, setSaved] = useState<HighlightRecord>({})
+  const savedRef = useRef(saved)
+  savedRef.current = saved
+  useEffect(() => {
+    void chrome.storage.local.get(hlKey).then((r) => setSaved((r[hlKey] as HighlightRecord | undefined) ?? {}))
+    const onChange = (c: Record<string, chrome.storage.StorageChange>) => { if (c[hlKey]) setSaved((c[hlKey].newValue as HighlightRecord | undefined) ?? {}) }
+    chrome.storage.local.onChanged.addListener(onChange)
+    return () => chrome.storage.local.onChanged.removeListener(onChange)
+  }, [hlKey])
+  const marks = useMemo(() => Object.entries(saved).map(([k, m]) => ({ cfi: m.cfi ?? k, note: !!(m.note || m.explain?.length) })), [saved])
+
+  /** The toolbar's 高亮 / 取消高亮 / 笔记 / saved explanations for one passage — same behaviour as on web pages. */
+  const actionFor = useCallback((cfi: string, text: string): HighlightAction => {
+    const edit = (f: (s: HighlightRecord) => void) => editHighlights(hlUrl, f)
+    const fresh = (): HighlightMark => ({ start: { path: [-1], offset: 0 }, end: { path: [-1], offset: 0 }, text, cfi })
+    const m = savedRef.current[cfi]
+    return {
+      label: m ? '取消高亮' : '高亮',
+      apply: async () => {
+        await edit((s) => { if (s[cfi]) delete s[cfi]; else s[cfi] = fresh() })
+        view.current?.clearSelection()
+      },
+      note: m?.note,
+      setNote: (note: string) => edit((s) => {
+        const t = s[cfi] ??= fresh()
+        if (note) t.note = note.slice(0, NOTE_MAX)
+        else delete t.note
+      }),
+      explains: m?.explain,
+      addExplain: (entry: ExplainEntry) => edit((s) => { const t = s[cfi] ??= fresh(); t.explain = pushExplain(t.explain, entry) }),
+      removeExplain: (match: ExplainMatch) => edit((s) => {
+        const t = s[cfi]
+        if (!t) return
+        const left = dropExplain(t.explain, match)
+        if (left) t.explain = left
+        else delete t.explain
+      }),
+    }
+  }, [hlUrl])
+
+  // ---- The web pages' selection toolbar (解释 / 高亮 / 笔记 / 词典 / Anki / 复制 …), fed by the book's selections.
+  const show = useRef<(s: ExternalSelection | null) => void>(() => {})
+  const sourceRef = useRef({ url: '', title: '' })
+  sourceRef.current = { url: rec?.url ?? '', title: rec?.title ?? '' }
+  useEffect(() => {
+    const host = document.createElement('div')
+    host.id = 'instaexplain-host'
+    document.documentElement.appendChild(host)
+    const shadow = host.attachShadow({ mode: 'open' })
+    const style = document.createElement('style')
+    style.textContent = SHADOW_CSS
+    const container = document.createElement('div')
+    shadow.append(style, container)
+    const root = createRoot(container)
+    const subscribe = (f: (s: ExternalSelection | null) => void) => { show.current = f; return () => { show.current = () => {} } }
+    root.render(createElement(Root, {
+      host, isPdf: false, checkContext: () => true,
+      getHighlightAction: () => undefined, // only the book's own selections get marks
+      acceptRange: () => false, // header text: no toolbar
+      getSource: () => sourceRef.current, subscribe,
+    }))
+    return () => { queueMicrotask(() => root.unmount()); host.remove() }
+  }, [])
+  const onSelect = (s: BookSelection | undefined) => {
+    if (!s?.rects) { show.current(null); return }
+    show.current({ text: s.text, context: s.context, rects: s.rects, highlightAction: actionFor(s.cfi, s.text) })
+  }
+  const onMark = (cfi: string, rects?: () => DOMRect[]) => {
+    const m = savedRef.current[cfi]
+    if (!m || !rects) return
+    show.current({ text: m.text, context: '', rects, highlightAction: actionFor(cfi, m.text), opened: true })
+  }
 
   useEffect(() => { void loadPrefs().then(setPrefsState); return onPrefsChanged(setPrefsState) }, [])
   const setPrefs = (p: Prefs) => { setPrefsState(p); void savePrefs(p) }
@@ -74,7 +155,8 @@ export function BookPage() {
       </header>
       <div className="min-h-0 flex-1">
         {error ? <p className="py-16 text-center text-sm text-red-600">{error}</p>
-          : file && start != null ? <BookView file={file} format={rec?.format ?? 'epub'} start={start} colors={c} fontSize={prefs.size} font={prefs.font} maxWidth={WIDTHS[prefs.width]?.max ?? 800} onProgress={onProgress} />
+          : file && start != null ? <BookView file={file} format={rec?.format ?? 'epub'} start={start} colors={c} fontSize={prefs.size} font={prefs.font} maxWidth={WIDTHS[prefs.width]?.max ?? 800} onProgress={onProgress}
+              ref={view} onSelect={onSelect} marks={marks} onMark={onMark} />
           : <p className="py-16 text-center text-sm" style={{ color: c.muted }}>正在打开…</p>}
       </div>
     </div>
