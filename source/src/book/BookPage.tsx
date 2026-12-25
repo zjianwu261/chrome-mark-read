@@ -149,11 +149,32 @@ export function BookPage() {
   }
   const archive = () => void setArchived([id], !rec?.archived)
 
+  // ---- 上下空白: space above / below the text (pages turn, so the last line shouldn't sit at the screen's edge).
+  // Kept per computer, shared by the tab and the list page's right pane.
+  const [pad, setPadState] = useState(loadPad)
+  const setPad = (p: Pad) => { setPadState(p); localStorage.setItem(PAD_KEY, JSON.stringify(p)) }
+  useEffect(() => {
+    const f = (e: StorageEvent) => { if (e.key === PAD_KEY) setPadState(loadPad()) }
+    addEventListener('storage', f)
+    return () => removeEventListener('storage', f)
+  }, [])
+  const [padOpen, setPadOpen] = useState(false)
+  const padPanel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!padOpen) return
+    const close = (e: PointerEvent) => { if (!padPanel.current?.contains(e.target as Node)) setPadOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setPadOpen(false) }
+    const away = () => setPadOpen(false) // a click into the book (its frames) takes the focus away
+    setTimeout(() => addEventListener('pointerdown', close), 0)
+    addEventListener('keydown', esc); addEventListener('blur', away)
+    return () => { removeEventListener('pointerdown', close); removeEventListener('keydown', esc); removeEventListener('blur', away) }
+  }, [padOpen])
+
   const c = BOOK_COLORS[prefs.theme]
   const btn = 'rounded px-2 py-0.5 hover:opacity-80 disabled:opacity-30'
   return (
     <div className="flex h-full flex-col" style={{ background: c.bg, color: c.fg }}>
-      <header className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[13px]" style={{ borderColor: c.line }}>
+      <header className="relative flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[13px]" style={{ borderColor: c.line }}>
         <span className="rounded px-1 text-[11px] font-medium" style={{ border: `1px solid ${c.line}` }}>{(rec?.format ?? 'BOOK').toUpperCase()}</span>
         <span className="min-w-0 flex-1 truncate font-medium">{rec?.title ?? ''}</span>
         {pct != null && <span style={{ color: c.muted }} className="tabular-nums">{pct}%</span>}
@@ -166,13 +187,29 @@ export function BookPage() {
             className="h-4 w-4 rounded-full" style={{ background: THEMES[t].swatch, border: `1px solid ${prefs.theme === t ? c.link : c.line}`, outline: prefs.theme === t ? `1px solid ${c.link}` : undefined }} />
         ))}
         </>)}
+        <button className={btn} onClick={() => setPadOpen(!padOpen)} aria-pressed={padOpen} title="调整正文上下的空白">↕ 上下</button>
+        {padOpen && (
+          <div ref={padPanel} className="absolute right-3 top-full z-20 mt-1 w-64 space-y-2 rounded-lg border p-3 shadow-lg" style={{ background: c.bg, borderColor: c.line }}>
+            {(['top', 'bottom'] as const).map((k) => (
+              <label key={k} className="flex items-center gap-2">
+                <span className="w-8 shrink-0">{k === 'top' ? '上方' : '下方'}</span>
+                <input type="range" min={0} max={PAD_MAX} step={10} value={pad[k]} className="min-w-0 flex-1"
+                  onChange={(e) => setPad({ ...pad, [k]: Number(e.target.value) })} />
+                <span className="w-12 shrink-0 text-right tabular-nums" style={{ color: c.muted }}>{pad[k]}px</span>
+              </label>
+            ))}
+            <div className="flex justify-end">
+              <button className={btn} style={{ color: c.muted }} disabled={pad.top === PAD_DEF.top && pad.bottom === PAD_DEF.bottom} onClick={() => setPad(PAD_DEF)}>恢复默认</button>
+            </div>
+          </div>
+        )}
         {rec && <Stars value={rec.rating} size={14} onChange={(v) => void setRating(id, v)} />}
         {rec && <button className={btn} onClick={archive}>{rec.archived ? '取消归档' : '🗄 归档'}</button>}
         <button className={btn} onClick={() => setShowToc(!showToc)} aria-pressed={showToc} title={showToc ? '收起目录' : '显示目录'}>☰ 目录</button>
       </header>
       <div className="flex min-h-0 flex-1">
         {/* Pages turn rather than scroll: keep the last line well above the bottom edge, where it is comfortable to read. */}
-        <div className="min-h-0 min-w-0 flex-1" style={{ paddingBottom: "clamp(48px, 12vh, 140px)" }}>
+        <div className="min-h-0 min-w-0 flex-1" style={{ paddingTop: pad.top, paddingBottom: pad.bottom }}>
         {error ? <p className="py-16 text-center text-sm text-red-600">{error}</p>
           : file && start != null ? <BookView file={file} format={rec?.format ?? 'epub'} start={start} colors={c} fontSize={prefs.size} font={prefs.font} maxWidth={WIDTHS[prefs.width]?.max ?? 800} onProgress={onProgress}
               ref={view} onSelect={onSelect} marks={marks} onMark={onMark} onToc={setToc} onChapter={setChapter} />
@@ -192,6 +229,18 @@ export function BookPage() {
       </div>
     </div>
   )
+}
+
+interface Pad { top: number; bottom: number }
+const PAD_KEY = 'mr-book-pad'
+const PAD_MAX = 300
+const PAD_DEF: Pad = { top: 0, bottom: 100 }
+function loadPad(): Pad {
+  try {
+    const v = JSON.parse(localStorage.getItem(PAD_KEY) ?? 'null') as Partial<Pad> | null
+    const n = (x: unknown, d: number) => typeof x === 'number' && x >= 0 ? Math.min(PAD_MAX, x) : d
+    return { top: n(v?.top, PAD_DEF.top), bottom: n(v?.bottom, PAD_DEF.bottom) }
+  } catch { return PAD_DEF }
 }
 
 /** One level of the table of contents; the chapter on screen is marked (and its parents slightly). */

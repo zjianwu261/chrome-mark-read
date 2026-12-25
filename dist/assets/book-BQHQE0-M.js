@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-Bw6kY1zG.js","./client-C0CDresp.js","./pages-BbGoonvV.js","./idb-DAQptKq1.js","./InlineExplanation-C-cYfFsf.js","./Markdown-DjJw-V-8.js","./storage-DVMC2nf4.js","./Root-dxyFdslk.js","./ResizeHandle-eXs2qOTs.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./epub-BVgoju9y.js","./client-C0CDresp.js","./pages-BbGoonvV.js","./idb-DAQptKq1.js","./InlineExplanation-C-cYfFsf.js","./Markdown-DjJw-V-8.js","./storage-DVMC2nf4.js","./Root-dxyFdslk.js","./ResizeHandle-eXs2qOTs.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __typeError = (msg2) => {
   throw TypeError(msg2);
@@ -759,7 +759,7 @@ const makeBook = async (file) => {
   if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file);
     const { EPUB } = await __vitePreload(async () => {
-      const { EPUB: EPUB2 } = await import("./epub-Bw6kY1zG.js");
+      const { EPUB: EPUB2 } = await import("./epub-BVgoju9y.js");
       return { EPUB: EPUB2 };
     }, true ? __vite__mapDeps([0,1,2,3,4,5,6,7,8]) : void 0, import.meta.url);
     book = await new EPUB(loader).init();
@@ -783,7 +783,7 @@ const makeBook = async (file) => {
       book = await makeFB2(blob);
     } else {
       const { EPUB } = await __vitePreload(async () => {
-        const { EPUB: EPUB2 } = await import("./epub-Bw6kY1zG.js");
+        const { EPUB: EPUB2 } = await import("./epub-BVgoju9y.js");
         return { EPUB: EPUB2 };
       }, true ? __vite__mapDeps([0,1,2,3,4,5,6,7,8]) : void 0, import.meta.url);
       book = await new EPUB(loader).init();
@@ -2066,10 +2066,43 @@ function BookPage() {
     void chrome.storage.local.set({ [posKey(id)]: { ratio: f, at: Date.now() } });
   };
   const archive = () => void setArchived([id], !(rec == null ? void 0 : rec.archived));
+  const [pad, setPadState] = reactExports.useState(loadPad);
+  const setPad = (p) => {
+    setPadState(p);
+    localStorage.setItem(PAD_KEY, JSON.stringify(p));
+  };
+  reactExports.useEffect(() => {
+    const f = (e) => {
+      if (e.key === PAD_KEY) setPadState(loadPad());
+    };
+    addEventListener("storage", f);
+    return () => removeEventListener("storage", f);
+  }, []);
+  const [padOpen, setPadOpen] = reactExports.useState(false);
+  const padPanel = reactExports.useRef(null);
+  reactExports.useEffect(() => {
+    if (!padOpen) return;
+    const close = (e) => {
+      var _a2;
+      if (!((_a2 = padPanel.current) == null ? void 0 : _a2.contains(e.target))) setPadOpen(false);
+    };
+    const esc = (e) => {
+      if (e.key === "Escape") setPadOpen(false);
+    };
+    const away = () => setPadOpen(false);
+    setTimeout(() => addEventListener("pointerdown", close), 0);
+    addEventListener("keydown", esc);
+    addEventListener("blur", away);
+    return () => {
+      removeEventListener("pointerdown", close);
+      removeEventListener("keydown", esc);
+      removeEventListener("blur", away);
+    };
+  }, [padOpen]);
   const c = BOOK_COLORS[prefs.theme];
   const btn = "rounded px-2 py-0.5 hover:opacity-80 disabled:opacity-30";
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex h-full flex-col", style: { background: c.bg, color: c.fg }, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[13px]", style: { borderColor: c.line }, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "relative flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[13px]", style: { borderColor: c.line }, children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded px-1 text-[11px] font-medium", style: { border: `1px solid ${c.line}` }, children: ((rec == null ? void 0 : rec.format) ?? "BOOK").toUpperCase() }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 flex-1 truncate font-medium", children: (rec == null ? void 0 : rec.title) ?? "" }),
       pct != null && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { style: { color: c.muted }, className: "tabular-nums", children: [
@@ -2092,12 +2125,35 @@ function BookPage() {
           t
         ))
       ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setPadOpen(!padOpen), "aria-pressed": padOpen, title: "调整正文上下的空白", children: "↕ 上下" }),
+      padOpen && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: padPanel, className: "absolute right-3 top-full z-20 mt-1 w-64 space-y-2 rounded-lg border p-3 shadow-lg", style: { background: c.bg, borderColor: c.line }, children: [
+        ["top", "bottom"].map((k) => /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-8 shrink-0", children: k === "top" ? "上方" : "下方" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              type: "range",
+              min: 0,
+              max: PAD_MAX,
+              step: 10,
+              value: pad[k],
+              className: "min-w-0 flex-1",
+              onChange: (e) => setPad({ ...pad, [k]: Number(e.target.value) })
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "w-12 shrink-0 text-right tabular-nums", style: { color: c.muted }, children: [
+            pad[k],
+            "px"
+          ] })
+        ] }, k)),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex justify-end", children: /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, style: { color: c.muted }, disabled: pad.top === PAD_DEF.top && pad.bottom === PAD_DEF.bottom, onClick: () => setPad(PAD_DEF), children: "恢复默认" }) })
+      ] }),
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx(Stars, { value: rec.rating, size: 14, onChange: (v) => void setRating(id, v) }),
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: archive, children: rec.archived ? "取消归档" : "🗄 归档" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setShowToc(!showToc), "aria-pressed": showToc, title: showToc ? "收起目录" : "显示目录", children: "☰ 目录" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex min-h-0 flex-1", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 min-w-0 flex-1", style: { paddingBottom: "clamp(48px, 12vh, 140px)" }, children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm text-red-600", children: error }) : file && start != null ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 min-w-0 flex-1", style: { paddingTop: pad.top, paddingBottom: pad.bottom }, children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm text-red-600", children: error }) : file && start != null ? /* @__PURE__ */ jsxRuntimeExports.jsx(
         BookView,
         {
           file,
@@ -2136,6 +2192,18 @@ function BookPage() {
       ] })
     ] })
   ] });
+}
+const PAD_KEY = "mr-book-pad";
+const PAD_MAX = 300;
+const PAD_DEF = { top: 0, bottom: 100 };
+function loadPad() {
+  try {
+    const v = JSON.parse(localStorage.getItem(PAD_KEY) ?? "null");
+    const n = (x, d) => typeof x === "number" && x >= 0 ? Math.min(PAD_MAX, x) : d;
+    return { top: n(v == null ? void 0 : v.top, PAD_DEF.top), bottom: n(v == null ? void 0 : v.bottom, PAD_DEF.bottom) };
+  } catch {
+    return PAD_DEF;
+  }
 }
 function TocList({ items, depth, current, colors, onPick }) {
   const holds = (it) => {
