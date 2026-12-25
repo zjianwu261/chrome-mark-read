@@ -673,6 +673,10 @@
     display: block;
   }
 
+  .contents {
+    display: contents;
+  }
+
   .flex {
     display: flex;
   }
@@ -1487,6 +1491,10 @@
 
   .pt-\[calc\(env\(safe-area-inset-top\)\+16px\)\] {
     padding-top: calc(env(safe-area-inset-top) + 16px);
+  }
+
+  .pr-2 {
+    padding-right: calc(var(--spacing) * 2);
   }
 
   .pr-3 {

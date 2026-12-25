@@ -22,6 +22,7 @@ import { Stars } from '../shared/Stars'
 import { SAVED_PAGES_KEY } from '../shared/messages'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { ReadingProgress } from '../shared/ReadingProgress'
+import { ArticleTocList, useArticleToc } from '../shared/ArticleToc'
 import { DEFAULT_PREFS, NOTES_WIDTH, SIZE, THEMES, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 
 const OPEN_SAVED_KEY = 'readerOpenSaved'
@@ -74,6 +75,10 @@ export function Reader() {
   const [vw, setVw] = useState(window.innerWidth)
   const [bars, setBars] = useState({ top: 45, bottom: 0 })
   const topBar = useRef<HTMLDivElement>(null)
+  // 目录 tab in the right column: a converted book's chapters, or the article's headings.
+  const toc = useArticleToc(content, view.kind === 'ready' ? view.html : '')
+  const [tabPick, setTabPick] = useState<'toc' | 'marks'>()
+  const notesTab = toc.entries.length ? tabPick ?? (toc.fromBook ? 'toc' : 'marks') : 'marks'
   // A converted e-book's 目录 / in-book links (#mrb-…): scroll there, below the sticky toolbar.
   useEffect(() => {
     const f = (e: MouseEvent) => { jumpToBookAnchor(e, topBar.current?.getBoundingClientRect().bottom ?? 0) }
@@ -702,11 +707,19 @@ export function Reader() {
             onCommit={(w) => setPrefs((p) => { const next = { ...p, notesWidth: w }; void savePrefs(next); return next })} />
           <div className="h-full overflow-y-auto px-4 py-4">
             <div className="mb-3 flex items-center gap-2">
-              <h2 className="min-w-0 flex-1 text-[15px] font-semibold">本页高亮与解释（{marks.length}）</h2>
+              {toc.entries.length > 0 ? (
+                <div className="flex min-w-0 flex-1 gap-1 text-[14px]" role="tablist">
+                  {([['toc', '目录'], ['marks', `高亮与解释（${marks.length}）`]] as const).map(([k, label]) => (
+                    <button key={k} role="tab" aria-selected={notesTab === k} onClick={() => setTabPick(k)}
+                      className="rounded-md px-2 py-0.5" style={notesTab === k ? { fontWeight: 600, background: 'var(--panel)' } : { color: 'var(--muted)' }}>{label}</button>
+                  ))}
+                </div>
+              ) : <h2 className="min-w-0 flex-1 text-[15px] font-semibold">本页高亮与解释（{marks.length}）</h2>}
               <button className="muted flex-none rounded px-1.5 text-[15px] leading-none hover:text-[var(--link)]" title="隐藏批注栏" aria-label="隐藏批注栏"
                 onClick={() => updatePrefs({ sidebar: false })}>»</button>
             </div>
-            {marks.length === 0
+            {notesTab === 'toc' ? <ArticleTocList entries={toc.entries} offsetTop={EMBED ? 0 : bars.top} />
+              : marks.length === 0
               ? <p className="muted text-[13px] leading-relaxed">在正文里选中文字，点「高亮」或「解释」，高亮、解释和笔记会列在这里。</p>
               : <ul>{orderedMarks.map((m) => markItem(m, true))}</ul>}
           </div>
@@ -715,7 +728,7 @@ export function Reader() {
       {sidebarFits && !prefs.sidebar && (
         <button className="chip fixed right-0 z-20 rounded-l-md border-r-0 px-1 py-3 text-[12px] leading-tight shadow-sm"
           style={{ top: '50%', writingMode: 'vertical-rl' }} title="显示批注栏"
-          onClick={() => updatePrefs({ sidebar: true })}>« 批注{marks.length ? ` ${marks.length}` : ''}</button>
+          onClick={() => updatePrefs({ sidebar: true })}>« {toc.entries.length ? '目录 · ' : ''}批注{marks.length ? ` ${marks.length}` : ''}</button>
       )}
       </div>
 

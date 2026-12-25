@@ -673,6 +673,10 @@
     display: block;
   }
 
+  .contents {
+    display: contents;
+  }
+
   .flex {
     display: flex;
   }
@@ -1489,6 +1493,10 @@
     padding-top: calc(env(safe-area-inset-top) + 16px);
   }
 
+  .pr-2 {
+    padding-right: calc(var(--spacing) * 2);
+  }
+
   .pr-3 {
     padding-right: calc(var(--spacing) * 3);
   }
@@ -2019,6 +2027,11 @@
       background-color: #0000;
     }
   }
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
 }
 
 @property --tw-translate-x {

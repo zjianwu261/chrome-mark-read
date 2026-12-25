@@ -254,6 +254,82 @@ function ReadingProgress({ content, minScreens = 3, offsetTop = 0 }) {
     ] })
   ] }) });
 }
+function useArticleToc(content, key) {
+  const [toc, setToc] = reactExports.useState({ entries: [], fromBook: false });
+  reactExports.useEffect(() => {
+    const root = content.current;
+    if (!root) {
+      setToc({ entries: [], fromBook: false });
+      return;
+    }
+    const nav = root.querySelector("#mrb-toc");
+    if (nav) {
+      const entries2 = [];
+      for (const a of nav.querySelectorAll('a[href^="#mrb-"]')) {
+        const el = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+        let depth = 0;
+        for (let p = a.parentElement; p && p !== nav; p = p.parentElement) if (p.tagName === "UL" || p.tagName === "OL") depth++;
+        const label = (a.textContent ?? "").replace(/\s+/g, " ").trim();
+        if (el && label) entries2.push({ label, depth: Math.max(0, depth - 1), el });
+      }
+      setToc({ entries: entries2, fromBook: true });
+      return;
+    }
+    const hs = [...root.querySelectorAll("h1, h2, h3")];
+    const top = Math.min(...hs.map((h) => Number(h.tagName[1])));
+    const entries = hs.map((h) => ({ label: (h.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80), depth: Number(h.tagName[1]) - top, el: h })).filter((e) => e.label);
+    setToc({ entries: entries.length >= 3 ? entries : [], fromBook: false });
+  }, [content, key]);
+  return toc;
+}
+function ArticleTocList({ entries, offsetTop = 0 }) {
+  const [current, setCurrent] = reactExports.useState(-1);
+  reactExports.useEffect(() => {
+    let raf = 0;
+    const look = () => {
+      raf = 0;
+      const line = offsetTop + 24;
+      let i = -1;
+      for (const [k, e] of entries.entries()) {
+        if (e.el.getBoundingClientRect().top <= line) i = k;
+        else if (i >= 0) break;
+      }
+      setCurrent(i);
+    };
+    const on = () => {
+      if (!raf) raf = requestAnimationFrame(look);
+    };
+    look();
+    addEventListener("scroll", on, { passive: true });
+    addEventListener("resize", on);
+    return () => {
+      removeEventListener("scroll", on);
+      removeEventListener("resize", on);
+      cancelAnimationFrame(raf);
+    };
+  }, [entries, offsetTop]);
+  reactExports.useEffect(() => {
+    var _a;
+    (_a = document.querySelector('[data-toc-current="true"]')) == null ? void 0 : _a.scrollIntoView({ block: "nearest" });
+  }, [current]);
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "text-[13px] leading-snug", children: entries.map((e, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+    "button",
+    {
+      "data-toc-current": i === current,
+      title: e.label,
+      onClick: () => scrollTo(0, Math.max(0, e.el.getBoundingClientRect().top + scrollY - offsetTop - 8)),
+      className: "block w-full truncate rounded py-1 pr-2 text-left hover:opacity-80",
+      style: {
+        paddingLeft: 8 + e.depth * 14,
+        color: i === current ? "var(--link)" : e.depth ? "var(--muted)" : void 0,
+        fontWeight: i === current ? 600 : void 0,
+        background: i === current ? "color-mix(in srgb, var(--link) 12%, transparent)" : void 0,
+        borderLeft: `3px solid ${i === current ? "var(--link)" : "transparent"}`
+      },
+      children: e.label
+    }
+  ) }, i)) });
+}
 const OPEN_SAVED_KEY = "readerOpenSaved";
 const SIDEBAR_MIN_VIEWPORT = 1100;
 const SIDEBAR_MIN_EMBED = 900;
@@ -290,6 +366,9 @@ function Reader() {
   const [vw, setVw] = reactExports.useState(window.innerWidth);
   const [bars, setBars] = reactExports.useState({ top: 45, bottom: 0 });
   const topBar = reactExports.useRef(null);
+  const toc = useArticleToc(content, view.kind === "ready" ? view.html : "");
+  const [tabPick, setTabPick] = reactExports.useState();
+  const notesTab = toc.entries.length ? tabPick ?? (toc.fromBook ? "toc" : "marks") : "marks";
   reactExports.useEffect(() => {
     const f = (e) => {
       var _a;
@@ -1025,7 +1104,18 @@ function Reader() {
             ),
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "h-full overflow-y-auto px-4 py-4", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-3 flex items-center gap-2", children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { className: "min-w-0 flex-1 text-[15px] font-semibold", children: [
+                toc.entries.length > 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex min-w-0 flex-1 gap-1 text-[14px]", role: "tablist", children: [["toc", "目录"], ["marks", `高亮与解释（${marks.length}）`]].map(([k, label]) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    role: "tab",
+                    "aria-selected": notesTab === k,
+                    onClick: () => setTabPick(k),
+                    className: "rounded-md px-2 py-0.5",
+                    style: notesTab === k ? { fontWeight: 600, background: "var(--panel)" } : { color: "var(--muted)" },
+                    children: label
+                  },
+                  k
+                )) }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { className: "min-w-0 flex-1 text-[15px] font-semibold", children: [
                   "本页高亮与解释（",
                   marks.length,
                   "）"
@@ -1041,7 +1131,7 @@ function Reader() {
                   }
                 )
               ] }),
-              marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，点「高亮」或「解释」，高亮、解释和笔记会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
+              notesTab === "toc" ? /* @__PURE__ */ jsxRuntimeExports.jsx(ArticleTocList, { entries: toc.entries, offsetTop: EMBED ? 0 : bars.top }) : marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，点「高亮」或「解释」，高亮、解释和笔记会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
             ] })
           ]
         }
@@ -1054,7 +1144,9 @@ function Reader() {
           title: "显示批注栏",
           onClick: () => updatePrefs({ sidebar: true }),
           children: [
-            "« 批注",
+            "« ",
+            toc.entries.length ? "目录 · " : "",
+            "批注",
             marks.length ? ` ${marks.length}` : ""
           ]
         }
