@@ -15,7 +15,7 @@ import { READ_DONE, READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
 import { ALL, ARCHIVE, DOCS, FIVE, FolderBar, PAGE_DRAG_TYPE, UNFILED } from './FolderBar'
 import { getFolders, moveToFolder, setArchived, setRating } from '../shared/folders'
 import { Stars } from '../shared/Stars'
-import { BOOK_ACCEPT, BOOK_MIME, bookFormat, fileBadge, isFileEntry } from '../shared/books'
+import { BOOK_ACCEPT, BOOK_MIME, bookFormat, fileBadge, isDocEntry, isFileEntry } from '../shared/books'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { LOCAL_HL_PREFIX, editHighlights, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 
@@ -315,12 +315,12 @@ export function SavedPages() {
   const live = (pages ?? []).filter((p) => !p.archived)
   const archivedCount = (pages?.length ?? 0) - live.length
   const fiveCount = (pages ?? []).filter((p) => p.rating === 5).length
-  const docsCount = live.filter(isFileEntry).length
+  const docsCount = live.filter(isDocEntry).length
   for (const p of live) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1
   const folder = layout.folder ?? ALL
   const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folder === FIVE || folder === DOCS || folders.includes(folder) ? folder : ALL
   const shown = (pages ?? []).filter((p) =>
-    (activeFolder === FIVE ? p.rating === 5 : activeFolder === DOCS ? !p.archived && isFileEntry(p) : activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder))
+    (activeFolder === FIVE ? p.rating === 5 : activeFolder === DOCS ? !p.archived && isDocEntry(p) : activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder))
     && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? '').toLowerCase().includes(q))))
   const sort = layout.sort ?? 'added'
   if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
@@ -522,7 +522,7 @@ export function SavedPages() {
                     )}
                     <div className={`line-clamp-2 text-[13px] font-semibold leading-snug ${active ? 'text-[#2563EB]' : ''}`} title={p.title}>{p.title}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500">
-                      {isFileEntry(p) && <span className="rounded bg-red-50 px-1 font-medium text-red-600">{fileBadge(p)}</span>}
+                      {isDocEntry(p) && <span className="rounded bg-red-50 px-1 font-medium text-red-600">{fileBadge(p)}</span>}
                       {activeFolder === ALL && p.folder && <span className="max-w-[120px] truncate rounded bg-blue-50 px-1 text-[#2563EB]" title="所在文件夹">{p.folder}</span>}
                       {/* Rated: stars always shown; unrated: on hover / when open, to rate it from the list. */}
                       <span className={p.rating || active ? 'inline-flex text-gray-400' : 'hidden text-gray-400 group-hover:inline-flex'}>

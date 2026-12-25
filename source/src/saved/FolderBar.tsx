@@ -90,7 +90,7 @@ export function FolderBar({ folders, counts, total, archivedCount, fiveCount, do
               </button>
         ))}
         <button className={chip(selected === DOCS, false)} onClick={() => onSelect(DOCS)}
-          title="导入的 PDF 和电子书（EPUB / MOBI / AZW3 / FB2 / CBZ）">📚 PDF / 电子书 {docsCount}</button>
+          title="导入的 PDF 和电子书（EPUB / MOBI / AZW3 / FB2 / CBZ），以及转成网页的版本">📚 PDF / 电子书 {docsCount}</button>
         <button className={chip(selected === FIVE, dropOver === FIVE)} onClick={() => onSelect(FIVE)} {...dropProps(FIVE)}
           title="打了五星的文章（含已归档的；可把文章拖到这里打五星）">★ 五星 {fiveCount}</button>
         <button className={chip(selected === ARCHIVE, dropOver === ARCHIVE)} onClick={() => onSelect(ARCHIVE)} {...dropProps(ARCHIVE)}

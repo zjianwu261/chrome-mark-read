@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fileBadge, isFileEntry } from '../shared/books'
+import { fileBadge, isDocEntry, isFileEntry } from '../shared/books'
 import { BOOK_COLORS, BookView, type BookSelection, type BookViewHandle } from '../shared/BookView'
 import type { SavedPageEntry } from '../shared/messages'
 import { parsePageHtml } from '../background/pageHtml'
@@ -278,12 +278,12 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
   const folders = useMemo(() => [...new Set(pages.filter((p) => !p.archived && p.folder).map((p) => p.folder!))].sort((a, b) => a.localeCompare(b, 'zh')), [pages])
   const archivedCount = pages.filter((p) => p.archived).length
   const fiveCount = pages.filter((p) => p.rating === 5).length
-  const docsCount = pages.filter((p) => !p.archived && isFileEntry(p)).length
+  const docsCount = pages.filter((p) => !p.archived && isDocEntry(p)).length
   const hasUnfiled = folders.length > 0 && pages.some((p) => !p.archived && !p.folder)
   const [sort, setSort] = useState<SortKey>(loadSort)
   const shown = pages.filter((p) => {
     if (folder === FIVE ? p.rating !== 5 : folder === ARCHIVE ? !p.archived : p.archived) return false
-    if (folder === DOCS && !isFileEntry(p)) return false
+    if (folder === DOCS && !isDocEntry(p)) return false
     if (folder !== ALL && folder !== ARCHIVE && folder !== FIVE && folder !== DOCS && (p.folder ?? UNFILED) !== folder) return false
     const k = q.trim().toLowerCase()
     return !k || p.title.toLowerCase().includes(k) || p.siteName?.toLowerCase().includes(k) || p.url.toLowerCase().includes(k)
@@ -342,7 +342,7 @@ function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, s
                 left={{ label: '删除', color: '#dc2626', run: () => onDelete(p) }}>
               <button onClick={() => onOpen(p.id)} className="block w-full border-b border-gray-100 px-4 py-3 text-left active:bg-gray-50">
                 <div className={`text-[15px] font-medium leading-snug ${done ? 'text-gray-400' : 'text-gray-900'}`}>
-                  {isFileEntry(p) && <span className="mr-1 rounded bg-red-50 px-1 text-[11px] text-red-600">{fileBadge(p)}</span>}
+                  {isDocEntry(p) && <span className="mr-1 rounded bg-red-50 px-1 text-[11px] text-red-600">{fileBadge(p)}</span>}
                   {p.title || p.url}
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-gray-400">

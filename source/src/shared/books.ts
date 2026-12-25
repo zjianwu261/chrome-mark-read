@@ -20,5 +20,11 @@ export function bookFormat(name: string): string | undefined {
 /** PDFs and e-books: files rather than web articles (no original page, no re-fetch, never de-duplicated by URL). */
 export const isFileEntry = (p: { kind?: string }) => p.kind === 'pdf' || p.kind === 'ebook'
 
+/** An e-book turned into an article by 「转成网页」 (reads as an article, listed with the books). */
+export const isConvertedBook = (p: { url?: string }) => !!p.url?.startsWith('markread://book/')
+
+/** Listed under 「📚 PDF / 电子书」: imported files, and books converted to articles. */
+export const isDocEntry = (p: { kind?: string; url?: string }) => isFileEntry(p) || isConvertedBook(p)
+
 /** Badge text in the lists. */
-export const fileBadge = (p: { kind?: string; format?: string }) => p.kind === 'pdf' ? 'PDF' : p.kind === 'ebook' ? (p.format ?? 'BOOK').toUpperCase() : ''
+export const fileBadge = (p: { kind?: string; format?: string; url?: string }) => p.kind === 'pdf' ? 'PDF' : p.kind === 'ebook' ? (p.format ?? 'BOOK').toUpperCase() : isConvertedBook(p) ? '网页版' : ''

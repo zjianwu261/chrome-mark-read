@@ -1,10 +1,10 @@
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
 import { O as Overlayer } from "./view-CwOrNA2S.js";
-import { B as BOOK_MIME, l as listPages } from "./pages-BbGoonvV.js";
+import { B as BOOK_MIME, l as listPages } from "./pages-BU7vzBuP.js";
 import { S as SHADOW_CSS } from "./InlineExplanation-C-cYfFsf.js";
 import { R as Root } from "./Root-dxyFdslk.js";
 import { g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX } from "./idb-DAQptKq1.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as SIZE, T as THEMES, a as Stars, s as setRating, W as WIDTHS, R as ResizeHandle, b as savePrefs, c as setArchived } from "./ResizeHandle-eXs2qOTs.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as SIZE, T as THEMES, a as Stars, s as setRating, W as WIDTHS, R as ResizeHandle, b as savePrefs, c as setArchived } from "./ResizeHandle-DeQkmE5P.js";
 import "./preload-helper-BbOs9S9B.js";
 import "./Markdown-DjJw-V-8.js";
 import "./storage-DVMC2nf4.js";

@@ -5,10 +5,10 @@ var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "sy
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
 /* empty css               */
 import { _ as __vitePreload } from "./preload-helper-BbOs9S9B.js";
-import { n as normalizeUrl, i as isFileEntry, a as BOOK_ACCEPT, b as fileBadge, m as migratePages, l as listPages, c as bookFormat, B as BOOK_MIME, e as editPages } from "./pages-BbGoonvV.js";
+import { n as normalizeUrl, i as isDocEntry, a as BOOK_ACCEPT, b as fileBadge, c as isFileEntry, m as migratePages, l as listPages, d as bookFormat, B as BOOK_MIME, e as editPages } from "./pages-BU7vzBuP.js";
 import { M as MARKDOWN_CSS, s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, a as Markdown, p as putHistory } from "./Markdown-DjJw-V-8.js";
 import { g as getArticle, e as editHighlights, a as putArticle, b as deleteArticle, L as LOCAL_HL_PREFIX } from "./idb-DAQptKq1.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, b as savePrefs, s as setRating, c as setArchived, m as moveToFolder, F as FOLDER_MAX, e as deleteFolder, r as renameFolder, f as createFolder, R as ResizeHandle, d as READ_DONE, a as Stars, g as getFolders, h as READ_POS_PREFIX } from "./ResizeHandle-eXs2qOTs.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, S as SIZE, W as WIDTHS, T as THEMES, b as savePrefs, s as setRating, c as setArchived, m as moveToFolder, F as FOLDER_MAX, e as deleteFolder, r as renameFolder, f as createFolder, R as ResizeHandle, d as READ_DONE, a as Stars, g as getFolders, h as READ_POS_PREFIX } from "./ResizeHandle-DeQkmE5P.js";
 const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
 const dayOf = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
 const timeOf = (iso) => new Date(iso).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
@@ -449,7 +449,7 @@ function FolderBar({ folders, counts, total, archivedCount, fiveCount, docsCount
         {
           className: chip(selected === DOCS, false),
           onClick: () => onSelect(DOCS),
-          title: "导入的 PDF 和电子书（EPUB / MOBI / AZW3 / FB2 / CBZ）",
+          title: "导入的 PDF 和电子书（EPUB / MOBI / AZW3 / FB2 / CBZ），以及转成网页的版本",
           children: [
             "📚 PDF / 电子书 ",
             docsCount
@@ -810,11 +810,11 @@ function SavedPages() {
   const live = (pages ?? []).filter((p) => !p.archived);
   const archivedCount = ((pages == null ? void 0 : pages.length) ?? 0) - live.length;
   const fiveCount = (pages ?? []).filter((p) => p.rating === 5).length;
-  const docsCount = live.filter(isFileEntry).length;
+  const docsCount = live.filter(isDocEntry).length;
   for (const p of live) folderCounts[p.folder ?? UNFILED] = (folderCounts[p.folder ?? UNFILED] ?? 0) + 1;
   const folder = layout.folder ?? ALL;
   const activeFolder = folder === ALL || folder === UNFILED || folder === ARCHIVE || folder === FIVE || folder === DOCS || folders.includes(folder) ? folder : ALL;
-  const shown = (pages ?? []).filter((p) => (activeFolder === FIVE ? p.rating === 5 : activeFolder === DOCS ? !p.archived && isFileEntry(p) : activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder)) && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q))));
+  const shown = (pages ?? []).filter((p) => (activeFolder === FIVE ? p.rating === 5 : activeFolder === DOCS ? !p.archived && isDocEntry(p) : activeFolder === ARCHIVE ? !!p.archived : !p.archived && (activeFolder === ALL || (p.folder ?? UNFILED) === activeFolder)) && (!q || [p.title, p.url, p.siteName].some((s) => (s ?? "").toLowerCase().includes(q))));
   const sort = layout.sort ?? "added";
   if (sort === "title") shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, "zh"));
   else if (sort === "rating") shown.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
@@ -1144,7 +1144,7 @@ function SavedPages() {
                     ),
                     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: `line-clamp-2 text-[13px] font-semibold leading-snug ${active ? "text-[#2563EB]" : ""}`, title: p.title, children: p.title }),
                     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500", children: [
-                      isFileEntry(p) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-red-50 px-1 font-medium text-red-600", children: fileBadge(p) }),
+                      isDocEntry(p) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-red-50 px-1 font-medium text-red-600", children: fileBadge(p) }),
                       activeFolder === ALL && p.folder && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "max-w-[120px] truncate rounded bg-blue-50 px-1 text-[#2563EB]", title: "所在文件夹", children: p.folder }),
                       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: p.rating || active ? "inline-flex text-gray-400" : "hidden text-gray-400 group-hover:inline-flex", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Stars, { value: p.rating, size: 12, onChange: (v) => void setRating(p.id, v) }) }),
                       p.siteName && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "max-w-[140px] truncate", children: p.siteName }),

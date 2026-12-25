@@ -16,7 +16,12 @@ function bookFormat(name) {
   return ext && ext in BOOK_MIME ? ext : void 0;
 }
 const isFileEntry = (p) => p.kind === "pdf" || p.kind === "ebook";
-const fileBadge = (p) => p.kind === "pdf" ? "PDF" : p.kind === "ebook" ? (p.format ?? "BOOK").toUpperCase() : "";
+const isConvertedBook = (p) => {
+  var _a;
+  return !!((_a = p.url) == null ? void 0 : _a.startsWith("markread://book/"));
+};
+const isDocEntry = (p) => isFileEntry(p) || isConvertedBook(p);
+const fileBadge = (p) => p.kind === "pdf" ? "PDF" : p.kind === "ebook" ? (p.format ?? "BOOK").toUpperCase() : isConvertedBook(p) ? "网页版" : "";
 const PAGES_REV_KEY = "pagesRev";
 async function listPages() {
   const stored = (await chrome.storage.local.get(SAVED_PAGES_KEY))[SAVED_PAGES_KEY];
@@ -121,10 +126,11 @@ export {
   BOOK_MIME as B,
   BOOK_ACCEPT as a,
   fileBadge as b,
-  bookFormat as c,
+  isFileEntry as c,
+  bookFormat as d,
   editPages as e,
   findSamePage as f,
-  isFileEntry as i,
+  isDocEntry as i,
   listPages as l,
   migratePages as m,
   normalizeUrl as n
