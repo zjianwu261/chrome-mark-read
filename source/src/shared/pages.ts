@@ -27,11 +27,16 @@ export function normalizePage(p: unknown): SavedPageEntry | undefined {
   } as SavedPageEntry
 }
 
-/** Read-modify-write of the page records under one lock (SW, manager and Drive sync all write them). */
+/**
+ * Read-modify-write of the page records under one lock (SW, manager and Drive sync all write them).
+ * Nothing is written (and no sync triggered) when the change leaves the records as they were.
+ */
 export function editPages(change: (list: SavedPageEntry[]) => SavedPageEntry[] | void): Promise<void> {
   const run = async () => {
     const list = await listPages()
+    const before = JSON.stringify(list)
     const next = change(list) ?? list
+    if (JSON.stringify(next) === before) return
     await chrome.storage.local.set({ [SAVED_PAGES_KEY]: next, [PAGES_REV_KEY]: Date.now() })
   }
   return navigator.locks ? navigator.locks.request('instaexplain-pages', run) : run()

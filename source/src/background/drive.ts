@@ -19,7 +19,7 @@ import { INBOX_FILE, mergeInbox, type InboxFile, type InboxItem } from '../share
 import { RL_IMPORT_KEY, type ImportJob } from '../shared/importJobs'
 import { enqueueImport, enqueueRefetch } from './readingListImport'
 import { buildCleanHtml, parsePageHtml, sanitizeFilename } from './pageHtml'
-import { LOCAL_HL_PREFIX, TOMBSTONES_KEY, type HighlightRecord, type Tombstones } from '../shared/sync'
+import { LOCAL_HL_PREFIX, TOMBSTONES_KEY, withMarksLock, type HighlightRecord, type Tombstones } from '../shared/sync'
 import { mergeHighlights, stable, type HighlightsFile } from '../shared/highlightsMerge'
 import { MIN_READ, READING_FILE, mergeReading, sameReading, type ReadingEntry, type ReadingFile } from '../shared/readingSync'
 import { READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
@@ -43,6 +43,7 @@ export interface DriveState {
 interface DriveTest { base: string; token: string; debounceMs?: number; resumableAt?: number }
 
 class NeedAuth extends Error {}
+class HttpError extends Error { constructor(readonly status: number) { super(`Drive 请求失败（${status}）`) } }
 
 const getTest = async () => (await chrome.storage.local.get(TEST_KEY))[TEST_KEY] as DriveTest | undefined
 
@@ -75,15 +76,14 @@ async function api(path: string, init: RequestInit = {}, retry = true): Promise<
     await chrome.identity.removeCachedAuthToken({ token: t })
     return api(path, init, false)
   }
-  if (!res.ok) throw new Error(`Drive 请求失败（${res.status}）`)
+  if (!res.ok) throw new HttpError(res.status)
   return res
 }
 
-interface DriveFile { id: string; name: string }
-
+interface DriveFile { id: string; name: string; md5Checksum?: string }
 
 async function list(q: string): Promise<DriveFile[]> {
-  const res = await api(`/drive/v3/files?spaces=drive&fields=${encodeURIComponent('files(id,name)')}&q=${encodeURIComponent(q)}`)
+  const res = await api(`/drive/v3/files?spaces=drive&pageSize=1000&fields=${encodeURIComponent('files(id,name,md5Checksum)')}&q=${encodeURIComponent(q)}`)
   return ((await res.json()).files ?? []) as DriveFile[]
 }
 
@@ -100,8 +100,16 @@ async function ensureFolder(name: string, marker: string, parent?: string): Prom
   return (await res.json()).id
 }
 
-async function download<T>(id: string): Promise<T | undefined> {
-  try { return JSON.parse(await downloadText(id)) as T } catch { return undefined }
+/**
+ * A JSON file's content (undefined when there is no such file yet, or it is empty). Any problem reading it is
+ * thrown and ends the sync: treated as "nothing there", the merge would upload just the local copy over
+ * whatever the other devices had put in it.
+ */
+async function download<T>(file: DriveFile | undefined): Promise<T | undefined> {
+  if (!file) return undefined
+  const text = await downloadText(file.id)
+  if (!text.trim()) return undefined
+  try { return JSON.parse(text) as T } catch { throw new Error(`Drive 上的 ${file.name} 读不出来（内容不完整），这次没有同步`) }
 }
 
 const downloadText = async (id: string) => (await api(`/drive/v3/files/${id}?alt=media`)).text()
@@ -141,7 +149,7 @@ async function trashFile(id: string) {
   try {
     await api(`/drive/v3/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) })
   } catch (e) {
-    if (!(e instanceof Error && /\(404\)/.test(e.message))) throw e
+    if (!(e instanceof HttpError && e.status === 404)) throw e
   }
 }
 
@@ -154,19 +162,42 @@ async function readLocalHighlights(): Promise<HighlightsFile> {
   return { version: 1, marks, tombstones: (all[TOMBSTONES_KEY] as Tombstones | undefined) ?? {} }
 }
 
+/**
+ * Store the merge. `local` is what the merge started from: a page whose marks changed since (highlighted while
+ * the sync was downloading) is merged once more with what is there now, instead of being overwritten.
+ */
 async function writeLocalHighlights(local: HighlightsFile, merged: HighlightsFile) {
+  const tombsNow = async () => ((await chrome.storage.local.get(TOMBSTONES_KEY))[TOMBSTONES_KEY] ?? {}) as Tombstones
   for (const url of new Set([...Object.keys(local.marks), ...Object.keys(merged.marks)])) {
     if (stable(local.marks[url] ?? {}) === stable(merged.marks[url] ?? {})) continue
     const key = LOCAL_HL_PREFIX + url
-    if (merged.marks[url]) await chrome.storage.local.set({ [key]: merged.marks[url] })
-    else await chrome.storage.local.remove(key)
+    await withMarksLock(url, async () => {
+      const cur = ((await chrome.storage.local.get(key))[key] ?? {}) as HighlightRecord
+      let next: HighlightRecord | undefined = merged.marks[url]
+      if (stable(cur) !== stable(local.marks[url] ?? {})) {
+        const one = (marks: HighlightRecord | undefined, tombs: Tombstones): HighlightsFile =>
+          ({ version: 1, marks: marks ? { [url]: marks } : {}, tombstones: tombs[url] ? { [url]: tombs[url] } : {} })
+        next = mergeHighlights(one(cur, await tombsNow()), one(next, merged.tombstones)).marks[url]
+      }
+      if (next) await chrome.storage.local.set({ [key]: next })
+      else await chrome.storage.local.remove(key)
+    })
   }
-  if (stable(local.tombstones) !== stable(merged.tombstones)) await chrome.storage.local.set({ [TOMBSTONES_KEY]: merged.tombstones })
+  if (stable(local.tombstones) !== stable(merged.tombstones)) {
+    const { tombstones } = mergeHighlights({ version: 1, marks: {}, tombstones: await tombsNow() }, { ...merged, marks: {} })
+    await chrome.storage.local.set({ [TOMBSTONES_KEY]: tombstones })
+  }
 }
 
 // ---- one sync run -----------------------------------------------------------
 
 const monthOf = (r: HistoryRecord) => r.at.slice(0, 7)
+/** Per month: Drive's checksum + our records' fingerprint when both were last equal. */
+const HISTORY_SEEN_KEY = 'historySeen'
+async function fingerprint(records: HistoryRecord[]): Promise<string> {
+  const text = records.map((r) => `${r.id} ${r.updatedAt} ${r.deleted ? 1 : 0}`).sort().join('\n')
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
 const HISTORY_FILE = /^history-(\d{4}-\d{2})\.json$/
 
 /** Fields of a page record that are shared between devices (pending / error flags stay local). */
@@ -189,10 +220,10 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
       const day = art.savedAt.slice(0, 10)
       let fileId: string
       let size: number
-      // Saved again: overwrite its Drive file (a new one if that file is gone).
+      // Saved again: overwrite its Drive file (a new one only if that file is really gone; other errors are retried later).
       const put = async (name: string, body: string | Blob, mime: string) => {
         if (rec.driveFileId) {
-          try { return await upload(pagesFolder, { id: rec.driveFileId } as DriveFile, name, body, mime) } catch (e) { if (e instanceof NeedAuth) throw e }
+          try { return await upload(pagesFolder, { id: rec.driveFileId, name }, name, body, mime) } catch (e) { if (!(e instanceof HttpError && e.status === 404)) throw e }
         }
         return upload(pagesFolder, undefined, name, body, mime)
       }
@@ -208,7 +239,7 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
         fileId = await put(`${day}_${sanitizeFilename(art.title)}.html`, html, 'text/html')
         size = new TextEncoder().encode(html).length
       }
-      await editPages((l) => l.map((p) => p.id === rec.id ? { ...p, driveFileId: fileId, pending: false, uploadError: undefined, size, updatedAt: Date.now() } : p))
+      await editPages((l) => l.map((p) => p.id === rec.id ? { ...p, driveFileId: fileId, pending: false, uploadError: undefined, size, contentAt: Date.now(), updatedAt: Date.now() } : p))
     } catch (e) {
       if (e instanceof NeedAuth) throw e
       const msg = e instanceof Error ? e.message : String(e)
@@ -218,7 +249,7 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
   }
 
   const file = files.find((f) => f.name === 'pages.json')
-  const remote = file ? (await download<{ records?: SavedPageEntry[] }>(file.id))?.records ?? [] : []
+  const remote = (await download<{ records?: SavedPageEntry[] }>(file))?.records ?? []
   const local = await listPages()
   // records still waiting for upload are not shared yet
   let merged = mergeRecords(local.filter((p) => !p.pending), remote)
@@ -240,15 +271,23 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
   if (merged.some((r) => !sameAsRemote(r))) {
     await upload(root, file, 'pages.json', { version: 1, records: merged.map(shared) })
   }
+  const stale: string[] = []
   await editPages((list) => {
     const byId = new Map(list.map((p) => [p.id, p]))
     for (const r of merged) {
       const cur = byId.get(r.id)
       if (!cur) byId.set(r.id, r)
-      else if (!cur.pending && r.updatedAt >= cur.updatedAt) byId.set(r.id, { ...cur, ...r, folder: r.folder, archived: r.archived }) // never overwrite a newer local edit; folder: absent in JSON = 未分类
+      // Never overwrite a newer local edit. Otherwise the merged record replaces ours: a shared field that is
+      // absent there (folder, archived, stars) was cleared; only this device's own flags are kept.
+      else if (!cur.pending && r.updatedAt >= cur.updatedAt) {
+        if (cur.driveFileId && (r.contentAt ?? 0) > (cur.contentAt ?? 0)) stale.push(r.id)
+        byId.set(r.id, { ...shared(r), ...(cur.uploadError ? { uploadError: cur.uploadError } : {}), ...(r.fileTrashed || cur.fileTrashed ? { fileTrashed: true } : {}) })
+      }
     }
     return [...byId.values()].sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   })
+  // Saved again on another computer: drop the old text kept here, the reader downloads the new one.
+  for (const id of stale) await deleteArticle(id).catch(() => {})
   return firstError
 }
 
@@ -258,7 +297,7 @@ async function syncPages(root: string, files: DriveFile[]): Promise<string | und
  */
 async function syncInbox(root: string, file: DriveFile | undefined) {
   if (!file) return
-  const remote = (await download<Partial<InboxFile>>(file.id))?.items ?? []
+  const remote = (await download<Partial<InboxFile>>(file))?.items ?? []
   const saved = await savedUrlSet()
   const jobsRaw = (await chrome.storage.local.get(RL_IMPORT_KEY))[RL_IMPORT_KEY]
   const jobs: ImportJob[] = Array.isArray(jobsRaw) ? jobsRaw : []
@@ -295,7 +334,7 @@ async function syncInbox(root: string, file: DriveFile | undefined) {
   if (refetch.length) await enqueueRefetch(refetch)
   if (stable(mine) === stable(remote)) return
   // Re-read right before writing so an item added on the phone meanwhile isn't lost.
-  const fresh = (await download<Partial<InboxFile>>(file.id))?.items ?? []
+  const fresh = (await download<Partial<InboxFile>>(file))?.items ?? []
   await upload(root, file, INBOX_FILE, { version: 1, items: mergeInbox(mine, fresh) } satisfies InboxFile)
 }
 
@@ -304,36 +343,43 @@ async function runSync() {
   const files = await list(`'${root}' in parents and trashed=false`)
   const byName = new Map(files.map((f) => [f.name, f]))
   const pageError = await syncPages(root, files)
-  const folder = root
   await syncInbox(root, byName.get(INBOX_FILE))
 
   // history: one file per month
   const local = await listHistory()
   const months = new Set(local.map(monthOf))
   for (const f of files) { const m = HISTORY_FILE.exec(f.name)?.[1]; if (m) months.add(m) }
+  const seen = ((await chrome.storage.local.get(HISTORY_SEEN_KEY))[HISTORY_SEEN_KEY] ?? {}) as Record<string, string>
+  const nowSeen: Record<string, string> = {}
   for (const month of months) {
     const name = `history-${month}.json`
     const file = byName.get(name)
-    const remote = file ? (await download<{ records?: HistoryRecord[] }>(file.id))?.records ?? [] : []
     const mine = local.filter((r) => monthOf(r) === month)
+    // Neither side changed since they were last found equal: no need to download the month again.
+    const state = file?.md5Checksum && `${file.md5Checksum} ${await fingerprint(mine)}`
+    if (state && seen[month] === state) { nowSeen[month] = state; continue }
+    const remote = (await download<{ records?: HistoryRecord[] }>(file))?.records ?? []
     const merged = mergeHistory(mine, remote)
     const mineById = new Map(mine.map((r) => [r.id, r]))
     const remoteById = new Map(remote.map((r) => [r.id, r]))
     const newer = merged.filter((r) => !sameHistoryRecord(r, mineById.get(r.id)))
+    const behind = merged.some((r) => !sameHistoryRecord(r, remoteById.get(r.id)))
     if (newer.length) await putHistory(newer)
-    if (merged.some((r) => !sameHistoryRecord(r, remoteById.get(r.id)))) await upload(folder, file, name, { version: 1, records: merged })
+    if (behind) await upload(root, file, name, { version: 1, records: merged })
+    if (state && !newer.length && !behind) nowSeen[month] = state
   }
+  if (stable(seen) !== stable(nowSeen)) await chrome.storage.local.set({ [HISTORY_SEEN_KEY]: nowSeen })
 
   // highlights: one file
   const hlFile = byName.get('highlights.json')
-  const remoteHl = hlFile ? await download<Partial<HighlightsFile>>(hlFile.id) : undefined
+  const remoteHl = await download<Partial<HighlightsFile>>(hlFile)
   const mineHl = await readLocalHighlights()
   const remoteFull: HighlightsFile = { version: 1, marks: remoteHl?.marks ?? {}, tombstones: remoteHl?.tombstones ?? {} }
   const mergedHl = mergeHighlights(mineHl, remoteFull)
   await writeLocalHighlights(mineHl, mergedHl)
   const hasAny = Object.keys(mergedHl.marks).length || Object.keys(mergedHl.tombstones).length
-  if (hasAny && stable(mergedHl) !== stable(remoteFull)) await upload(folder, hlFile, 'highlights.json', mergedHl)
-  await syncReading(folder, byName.get(READING_FILE))
+  if (hasAny && stable(mergedHl) !== stable(remoteFull)) await upload(root, hlFile, 'highlights.json', mergedHl)
+  await syncReading(root, byName.get(READING_FILE))
   if (pageError) throw new Error(`有正文上传失败：${pageError}`)
 }
 
@@ -347,10 +393,11 @@ async function syncReading(root: string, file: DriveFile | undefined) {
     const p = v as ReadPos | undefined
     if (p && Number(p.ratio) > MIN_READ && Number(p.at) > 0) mine[k.slice(prefix.length)] = { ratio: Number(p.ratio), at: Number(p.at) }
   }
-  const remote = file ? (await download<Partial<ReadingFile>>(file.id))?.pos ?? {} : {}
+  const remote = (await download<Partial<ReadingFile>>(file))?.pos ?? {}
   const merged = mergeReading(mine, remote)
   const newer: Record<string, ReadPos> = {}
   for (const [id, e] of Object.entries(merged)) {
+    if (!(e.ratio > MIN_READ)) continue
     const cur = all[prefix + id] as ReadPos | undefined
     if (!cur || !(Number(cur.ratio) > MIN_READ) || (Number(cur.at) || 0) < e.at) newer[prefix + id] = { ratio: e.ratio, at: e.at }
   }
@@ -376,6 +423,10 @@ export async function pollInbox(): Promise<void> {
 
 let running: Promise<DriveState> | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
+/** Local data changed while a sync was running (it may have read the old state already). */
+let changedMeanwhile = false
+/** The running sync was started for such a change. */
+let followUp = false
 
 /** Sync now. Never throws: problems end up in the status line. Does nothing unless connected. */
 export function syncNow(): Promise<DriveState> {
@@ -391,15 +442,33 @@ export function syncNow(): Promise<DriveState> {
       else await setState({ syncing: false, status: '同步出错', lastError: e instanceof Error ? e.message : String(e) })
     }
     return getDriveState()
-  })().finally(() => { running = undefined })
+  })().finally(() => {
+    running = undefined
+    // One more round for changes made meanwhile. What the sync itself stored counts as a change too, so a
+    // follow-up never asks for another one (anything later comes with the next change or the 15-minute sync).
+    const again = changedMeanwhile && !followUp
+    changedMeanwhile = followUp = false
+    if (again) void scheduleSync(true)
+  })
   return running
 }
 
 /** Local data changed: sync soon (debounced), but only if connected. */
-export async function scheduleSync() {
-  if (running || !(await getDriveState()).connected) return
+export async function scheduleSync(isFollowUp = false) {
+  if (running) { changedMeanwhile = true; return }
+  if (!(await getDriveState()).connected) return
+  const wait = (await getTest())?.debounceMs ?? 20_000
   clearTimeout(timer)
-  timer = setTimeout(() => void syncNow(), (await getTest())?.debounceMs ?? 20_000)
+  timer = setTimeout(() => {
+    if (!running) followUp = isFollowUp
+    void syncNow()
+  }, wait)
+}
+
+/** Service worker start: a sync cut off by Chrome stopping the worker would otherwise show 同步中… until the next one. */
+export async function clearInterruptedSync() {
+  const s = await getDriveState()
+  if (s.syncing && !running) await setState({ syncing: false, status: s.connected ? '已连接' : '未连接' })
 }
 
 /** User action (settings page). Shows Google's consent window the first time. */

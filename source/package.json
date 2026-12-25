@@ -1,7 +1,7 @@
 {
   "name": "markread",
   "private": true,
-  "version": "0.47.0",
+  "version": "0.48.0",
   "description": "MarkRead - 稍后读 + 划词解释（DeepSeek / OpenAI / Ollama），保存到 Google Drive",
   "type": "module",
   "scripts": {
@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build && vite build -c vite.content.config.ts && vite build -c vite.background.config.ts && node scripts/copy-pdfjs.mjs && npm run build:pwa",
     "smoke": "node scripts/smoke.mjs",
+    "test": "node scripts/test.mjs",
     "build:pwa": "vite build -c vite.pwa.config.ts"
   },
   "dependencies": {

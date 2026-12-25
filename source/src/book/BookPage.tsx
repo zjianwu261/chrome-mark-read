@@ -1,8 +1,7 @@
-import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createRoot } from 'react-dom/client'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BOOK_COLORS, BookView, type BookSelection, type BookViewHandle, type TocItem } from '../shared/BookView'
-import { SHADOW_CSS } from '../content/styles'
-import { Root, type ExternalSelection, type HighlightAction } from '../content/ui/Root'
+import { mountToolbar } from '../content/ui/mountToolbar'
+import type { ExternalSelection, HighlightAction } from '../content/ui/Root'
 import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainEntry, type ExplainMatch, type HighlightMark, type HighlightRecord } from '../shared/sync'
 import { getArticle } from '../shared/idb'
 import type { SavedPageEntry } from '../shared/messages'
@@ -85,23 +84,12 @@ export function BookPage() {
   const sourceRef = useRef({ url: '', title: '' })
   sourceRef.current = { url: rec?.url ?? '', title: rec?.title ?? '' }
   useEffect(() => {
-    const host = document.createElement('div')
-    host.id = 'instaexplain-host'
-    document.documentElement.appendChild(host)
-    const shadow = host.attachShadow({ mode: 'open' })
-    const style = document.createElement('style')
-    style.textContent = SHADOW_CSS
-    const container = document.createElement('div')
-    shadow.append(style, container)
-    const root = createRoot(container)
     const subscribe = (f: (s: ExternalSelection | null) => void) => { show.current = f; return () => { show.current = () => {} } }
-    root.render(createElement(Root, {
-      host, isPdf: false, checkContext: () => true,
+    return mountToolbar({
       getHighlightAction: () => undefined, // only the book's own selections get marks
       acceptRange: () => false, // header text: no toolbar
       getSource: () => sourceRef.current, subscribe,
-    }))
-    return () => { queueMicrotask(() => root.unmount()); host.remove() }
+    })
   }, [])
   const onSelect = (s: BookSelection | undefined) => {
     if (!s?.rects) { show.current(null); return }

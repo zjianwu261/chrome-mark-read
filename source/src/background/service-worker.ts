@@ -13,7 +13,7 @@ import { getProvider } from '../ai/provider'
 import { AIError } from '../ai/types'
 import { reconcileHighlights, startHighlightSync, LOCAL_HL_PREFIX, TOMBSTONES_KEY } from '../shared/sync'
 import { addHistory, HISTORY_REV_KEY, type HistoryInput } from '../shared/history'
-import { connect, disconnect, downloadPage, getDriveState, pollInbox, scheduleSync, syncNow } from './drive'
+import { clearInterruptedSync, connect, disconnect, downloadPage, getDriveState, pollInbox, scheduleSync, syncNow } from './drive'
 import { PAGES_REV_KEY, migratePages } from '../shared/pages'
 import { openSavedPages } from '../shared/openSaved'
 
@@ -23,6 +23,7 @@ const SAVE_PAGE_MENU_ID = 'save-page'
 const READER_MENU_ID = 'open-reader'
 
 startHighlightSync()
+void clearInterruptedSync()
 // Resume a Reading List import that was cut off by a service-worker restart.
 void runImport()
 // The toolbar icon shows the popup; never open the side panel on icon click
@@ -115,80 +116,64 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 })
 
-chrome.runtime.onMessage.addListener((msg: AiChatRequest | DictionaryRequest | SavePageRequest | { type: 'OPEN_OPTIONS' | 'OPEN_SAVED' } | AnkiAddRequest | { type: 'ANKI_TEST' } | { type: 'ANKI_FIELDS'; model: string } | { type: 'RL_IMPORT'; items: { url: string; title: string }[] } | { type: 'RL_IMPORT_CLEAR' } | { type: 'HISTORY_ADD'; input: HistoryInput; force?: boolean } | { type: 'PAGE_DOWNLOAD'; id: string } | { type: 'PAGE_REFETCH'; id: string } | { type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW' | 'DRIVE_STATE' }, _sender, sendResponse) => {
-  if (msg?.type === 'ANKI_ADD') {
-    ankiAdd(msg).then(sendResponse)
-    return true
-  }
-  if (msg?.type === 'RL_IMPORT') {
-    enqueueImport(msg.items).then((r) => sendResponse({ ok: true, ...r }), (e) => sendResponse({ ok: false, error: String(e) }))
-    return true
-  }
-  if (msg?.type === 'RL_IMPORT_CLEAR') {
-    clearImport().then(() => sendResponse({ ok: true }))
-    return true
-  }
-  if (msg?.type === 'ANKI_FIELDS') {
-    ankiFields(msg.model).then(sendResponse)
-    return true
-  }
-  if (msg?.type === 'ANKI_TEST') {
-    ankiTest().then(sendResponse)
-    return true
-  }
-  if (msg?.type === 'PAGE_REFETCH') {
-    refetchPage(msg.id).then(sendResponse)
-    return true
-  }
-  if (msg?.type === 'PAGE_DOWNLOAD') {
-    downloadPage(msg.id).then(sendResponse)
-    return true
-  }
-  if (msg?.type === 'HISTORY_ADD') {
-    getSettings()
-      .then((s) => (s.autoSaveHistory !== false || msg.force) ? addHistory(msg.input) : undefined)
-      .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }))
-    return true
-  }
-  if (msg?.type === 'DRIVE_CONNECT' || msg?.type === 'DRIVE_DISCONNECT' || msg?.type === 'DRIVE_SYNC_NOW' || msg?.type === 'DRIVE_STATE') {
-    const run = { DRIVE_CONNECT: connect, DRIVE_DISCONNECT: disconnect, DRIVE_SYNC_NOW: syncNow, DRIVE_STATE: getDriveState }[msg.type]
-    run().then(sendResponse)
-    return true
-  }
-  if (msg?.type === 'OPEN_SAVED') {
-    void openSavedPages()
-    return false
-  }
-  if (msg?.type === 'OPEN_OPTIONS') {
-    void openSettingsWindow()
-    return false
-  }
-  if (msg?.type === 'SAVE_PAGE') {
-    if (msg.article) {
-      savePage(undefined, msg.article).then(sendResponse)
-      return true
-    }
-    const target = msg.tabId != null
-      ? chrome.tabs.get(msg.tabId)
-      : chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([tab]) => tab)
-    target.then((tab) => savePage(tab), () => savePage(undefined))
-      .then(sendResponse)
-    return true
-  }
-  if (msg?.type === 'DICT_LOOKUP') {
-    lookupDictionary(msg.word).then(
-      (result) => sendResponse(result),
-      (error) => sendResponse({ ok: false, error: `词典查询失败：${String(error?.message ?? error)}` }),
-    )
-    return true
-  }
-  if (msg?.type !== 'AI_CHAT') return false
+/**
+ * Requests from our pages and content scripts: one entry per message type. A handler that returns a promise
+ * answers with its result (a rejection becomes {ok: false, error}); one that returns nothing sends no answer.
+ */
+type Handler<M> = (msg: M) => Promise<unknown> | void
+interface Requests {
+  ANKI_ADD: AnkiAddRequest
+  ANKI_TEST: object
+  ANKI_FIELDS: { model: string }
+  RL_IMPORT: { items: { url: string; title: string }[] }
+  RL_IMPORT_CLEAR: object
+  HISTORY_ADD: { input: HistoryInput; force?: boolean }
+  PAGE_DOWNLOAD: { id: string }
+  PAGE_REFETCH: { id: string }
+  DRIVE_CONNECT: object
+  DRIVE_DISCONNECT: object
+  DRIVE_SYNC_NOW: object
+  DRIVE_STATE: object
+  OPEN_SAVED: object
+  OPEN_OPTIONS: object
+  SAVE_PAGE: SavePageRequest
+  DICT_LOOKUP: DictionaryRequest
+  AI_CHAT: AiChatRequest
+}
+const handlers: { [K in keyof Requests]: Handler<Requests[K]> } = {
+  ANKI_ADD: (m) => ankiAdd(m),
+  ANKI_TEST: () => ankiTest(),
+  ANKI_FIELDS: (m) => ankiFields(m.model),
+  RL_IMPORT: async (m) => ({ ok: true, ...await enqueueImport(m.items) }),
+  RL_IMPORT_CLEAR: async () => { await clearImport(); return { ok: true } },
+  HISTORY_ADD: async (m) => {
+    if (m.force || (await getSettings()).autoSaveHistory !== false) await addHistory(m.input)
+    return { ok: true }
+  },
+  PAGE_DOWNLOAD: (m) => downloadPage(m.id),
+  PAGE_REFETCH: (m) => refetchPage(m.id),
+  DRIVE_CONNECT: () => connect(),
+  DRIVE_DISCONNECT: () => disconnect(),
+  DRIVE_SYNC_NOW: () => syncNow(),
+  DRIVE_STATE: () => getDriveState(),
+  OPEN_SAVED: () => { void openSavedPages() },
+  OPEN_OPTIONS: () => { void openSettingsWindow() },
+  SAVE_PAGE: async (m) => {
+    if (m.article) return savePage(undefined, m.article)
+    const tab = await (m.tabId != null ? chrome.tabs.get(m.tabId)
+      : chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([t]) => t)).catch(() => undefined)
+    return savePage(tab)
+  },
+  DICT_LOOKUP: (m) => lookupDictionary(m.word).catch((e) => ({ ok: false, error: `词典查询失败：${String(e?.message ?? e)}` })),
+  AI_CHAT: (m) => handleAiChat(m),
+}
 
-  handleAiChat(msg)
-    .then(sendResponse)
-    .catch((e) => {
-      sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) } satisfies AiChatResponse)
-    })
+chrome.runtime.onMessage.addListener((msg: { type?: string } | undefined, _sender, sendResponse) => {
+  const type = msg?.type
+  if (!type || !Object.prototype.hasOwnProperty.call(handlers, type)) return false
+  const answer = (handlers as unknown as Record<string, Handler<unknown>>)[type](msg)
+  if (!answer) return false
+  answer.then(sendResponse, (e) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }))
   return true // async sendResponse
 })
 

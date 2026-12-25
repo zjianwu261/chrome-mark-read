@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
+import { bookAnchor } from './sanitize'
 
 /** One entry of an article's table of contents, with the element it jumps to. */
 export interface TocEntry { label: string; depth: number; el: HTMLElement }
@@ -16,7 +17,7 @@ export function useArticleToc(content: RefObject<HTMLElement | null>, key: unkno
     if (nav) {
       const entries: TocEntry[] = []
       for (const a of nav.querySelectorAll<HTMLAnchorElement>('a[href^="#mrb-"]')) {
-        const el = document.getElementById(decodeURIComponent(a.getAttribute('href')!.slice(1)))
+        const el = bookAnchor(a.getAttribute('href')!)
         let depth = 0
         for (let p = a.parentElement; p && p !== nav; p = p.parentElement) if (p.tagName === 'UL' || p.tagName === 'OL') depth++
         const label = (a.textContent ?? '').replace(/\s+/g, ' ').trim()

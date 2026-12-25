@@ -1,39 +1,54 @@
 // MarkRead PWA service worker: keeps the app itself available offline.
-// Pages: network first (new versions show up right away), cache as fallback.
-// Built assets (hashed names): cache first. Google APIs are never touched.
-const CACHE = 'markread-shell-v1'
+// Installing a version stores all its files (ASSETS and VERSION are filled in by the build, see vite.pwa.config.ts),
+// so parts loaded on demand (e-books, Markdown) work offline too. The version before is kept for tabs still running it.
+// Pages: network first (new versions show up right away), the stored copy when offline or the network is too slow.
+// Google APIs are never touched.
+const VERSION = 'dev'
+const ASSETS = []
+const PREFIX = 'markread-shell-'
+const CACHE = PREFIX + VERSION
+const SLOW_MS = 4000
 
-self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE)
+    await cache.addAll([new Request('./', { cache: 'reload' }), ...ASSETS])
+    await self.skipWaiting()
+  })())
+})
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key)
+    const old = (await caches.keys()).filter((k) => k.startsWith(PREFIX) && k !== CACHE)
+    for (const key of old.slice(0, -1)) await caches.delete(key)
     await self.clients.claim()
   })())
 })
 
+async function page(req) {
+  const stored = async () => (await (await caches.open(CACHE)).match('./')) || (await caches.match('./'))
+  const fresh = fetch(req).then(async (res) => {
+    if (res.ok) await (await caches.open(CACHE)).put('./', res.clone())
+    return res
+  })
+  fresh.catch(() => {})
+  const slow = new Promise((resolve) => setTimeout(resolve, SLOW_MS))
+  try {
+    return (await Promise.race([fresh, slow])) || (await stored()) || (await fresh)
+  } catch {
+    return (await stored()) || Response.error()
+  }
+}
+
+async function asset(req) {
+  const hit = await caches.match(req)
+  if (hit) return hit
+  const res = await fetch(req)
+  if (res.ok) await (await caches.open(CACHE)).put(req, res.clone())
+  return res
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request
-  const url = new URL(req.url)
-  if (req.method !== 'GET' || url.origin !== self.location.origin) return
-  if (req.mode === 'navigate') {
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE)
-      try {
-        const res = await fetch(req)
-        if (res.ok) await cache.put('./', res.clone())
-        return res
-      } catch {
-        return (await cache.match('./')) || Response.error()
-      }
-    })())
-    return
-  }
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE)
-    const hit = await cache.match(req)
-    if (hit) return hit
-    const res = await fetch(req)
-    if (res.ok) await cache.put(req, res.clone())
-    return res
-  })())
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return
+  event.respondWith(req.mode === 'navigate' ? page(req) : asset(req))
 })

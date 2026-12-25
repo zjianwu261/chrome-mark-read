@@ -9,10 +9,10 @@
 import { canShareToAnki, fixedEnd, selectionHandles, shareToAnki } from '../shared/selection'
 import { tlog } from '../shared/touchLog'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { findTextRange, squash } from '../shared/findText'
+import { TextIndex, squash } from '../shared/findText'
 import { caretAtPoint, rangeAtPoint } from '../shared/caret'
 import { dropExplain, NOTE_MAX, pushExplain, type ExplainEntry, type HighlightMark, type HighlightRecord } from '../shared/sync'
-import { Markdown } from '../shared/Markdown'
+import { Markdown } from './LazyMarkdown'
 import { aiReady, ask, explain, EXPLAIN_LABEL } from './ai'
 import { editMarks, loadMarks, marksFor, onMarks } from './marks'
 
@@ -142,8 +142,10 @@ export function Annotator({ root, url, html, title, onNeedSettings }: { root: Re
     painted.current = new Map()
     if (!el || !html) return
     unwrapMarks(el)
-    for (const [id, m] of Object.entries(saved)) {
-      const r = findTextRange(el, m.text, m.prefix)
+    const entries = Object.entries(saved)
+    const index = entries.length ? new TextIndex(el) : undefined
+    for (const [id, m] of entries) {
+      const r = index!.find(m.text, m.prefix)
       if (!r) continue
       const wrapped = wrapRange(r, id, m.note || m.explain?.length ? 'mr-mark mr-mark-note' : 'mr-mark')
       if (!wrapped.length) continue
@@ -617,9 +619,9 @@ export function MarksList({ root, url, onClose }: { root: RefObject<HTMLElement 
   const [saved, setSaved] = useState<HighlightRecord>(() => marksFor(url))
   useEffect(() => onMarks(() => setSaved(marksFor(url))), [url])
   const items = useMemo(() => {
-    const el = root.current
+    const index = root.current && new TextIndex(root.current)
     return Object.entries(saved).map(([id, m]) => {
-      const r = el ? findTextRange(el, m.text, m.prefix) : null
+      const r = index ? index.find(m.text, m.prefix) : null
       return { id, m, r, top: r?.getBoundingClientRect().top ?? Infinity }
     }).sort((a, b) => a.top - b.top)
   }, [saved, root])

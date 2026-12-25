@@ -51,6 +51,8 @@ async function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObject
 
 export const putArticle = (a: StoredArticle) => run(ARTICLES, 'readwrite', (s) => s.put(a)).then(() => undefined)
 export const getArticle = (id: string) => run<StoredArticle | undefined>(ARTICLES, 'readonly', (s) => s.get(id))
+/** Ids of the articles kept on this computer (without loading them). */
+export const articleIds = async () => new Set(await run<IDBValidKey[]>(ARTICLES, 'readonly', (s) => s.getAllKeys()) as string[])
 export const deleteArticle = (id: string) => run(ARTICLES, 'readwrite', (s) => s.delete(id)).then(() => undefined)
 
 export async function allRecords<T>(store: string): Promise<T[]> {

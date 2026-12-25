@@ -46,6 +46,7 @@ export function webHighlights() {
     ink.clear()
     noteInk.clear()
     painted.clear()
+    let index: TextIndex | undefined // built only when a mark has to be found by its text
     for (const [id, mark] of Object.entries(marks)) {
       let range: Range | null = null
       const start = resolve(mark.start)
@@ -60,7 +61,7 @@ export function webHighlights() {
       }
       // Text-anchored marks (made in the side panel / saved view) and marks whose DOM
       // anchors went stale are located by their text instead.
-      range ??= findTextRange(document.body, mark.text, mark.prefix)
+      range ??= (index ??= new TextIndex(document.body)).find(mark.text, mark.prefix)
       if (range) {
         ink.add(range)
         if (mark.note || mark.explain?.length) noteInk.add(range)
@@ -167,6 +168,6 @@ export function webHighlights() {
 import { isContextInvalidated, removeExtensionListener } from './extensionContext'
 import { dropExplain, editHighlights, type ExplainMatch, type HighlightRecord, pushExplain } from '../shared/sync'
 import { rangeAtPoint } from '../shared/caret'
-import { findTextRange } from '../shared/findText'
+import { TextIndex, findTextRange } from '../shared/findText'
 import type { HighlightTextRequest, HighlightTextResponse } from '../shared/messages'
 

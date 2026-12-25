@@ -9,6 +9,7 @@ export default defineConfig({
     'process.env.NODE_ENV': '"production"',
   },
   build: {
+    target: 'chrome116', // the extension only runs in Chrome: no helpers for older browsers
     outDir: fileURLToPath(new URL('../dist', import.meta.url)),
     emptyOutDir: false,
     cssCodeSplit: false,

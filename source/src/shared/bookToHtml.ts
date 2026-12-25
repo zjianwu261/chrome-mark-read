@@ -50,6 +50,8 @@ const blobToDataUrl = (b: Blob) => new Promise<string>((res, rej) => {
 })
 
 const anchorId = (index: number, frag?: string) => frag ? `mrb-${index}-${frag}` : `mrb-${index}`
+/** Link to an anchor. Ids can hold any character (Chinese, %, quotes…): encoded in the link only. */
+const anchorHref = (index: number, frag?: string) => '#' + encodeURIComponent(anchorId(index, frag))
 
 export async function bookToArticle(file: Blob, format: string, fallbackTitle: string, onProgress?: (done: number, total: number) => void): Promise<BookArticle> {
   const book = await makeBook(new File([file], `book.${format}`, { type: file.type })) as unknown as Book
@@ -104,7 +106,7 @@ export async function bookToArticle(file: Blob, format: string, fallbackTitle: s
           const href = a.getAttribute('href')!
           if (/^(https?|mailto):/i.test(href)) continue
           const t = await target(href, section)
-          if (t) a.setAttribute('href', '#' + anchorId(t[0], t[1]))
+          if (t) a.setAttribute('href', anchorHref(t[0], t[1]))
           else a.removeAttribute('href')
         }
         parts.push(`<section id="${anchorId(i)}">${body.innerHTML}</section>`)
@@ -122,7 +124,7 @@ export async function bookToArticle(file: Blob, format: string, fallbackTitle: s
         const label = (it.label ?? '').trim().replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]!))
         if (!label) continue
         const sub = it.subitems?.length ? await tocHtml(it.subitems) : ''
-        lis.push(`<li>${t ? `<a href="#${anchorId(t[0], t[1])}">${label}</a>` : label}${sub}</li>`)
+        lis.push(`<li>${t ? `<a href="${anchorHref(t[0], t[1])}">${label}</a>` : label}${sub}</li>`)
       }
       return lis.length ? `<ul>${lis.join('')}</ul>` : ''
     }

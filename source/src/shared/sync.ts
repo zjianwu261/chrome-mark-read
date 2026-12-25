@@ -3,6 +3,7 @@
  * syncs through the signed-in Google account. Local storage stays the source the
  * page reads; sync holds one compact item per URL (8 KB per item, ~100 KB total).
  */
+import { mergeMark } from './highlightsMerge'
 
 export const LOCAL_HL_PREFIX = 'web-highlights:'
 export const SYNC_HL_PREFIX = 'hl:'
@@ -59,7 +60,7 @@ export type Tombstones = Record<string, Record<string, number>>
 export function editHighlights(url: string, change: (saved: HighlightRecord) => void): Promise<void> {
   const key = LOCAL_HL_PREFIX + url
   const body = (m: HighlightMark) => { const { updatedAt: _u, ...rest } = m; return JSON.stringify(rest) }
-  const run = async () => {
+  return withMarksLock(url, async () => {
     const before: HighlightRecord = (await chrome.storage.local.get(key))[key] ?? {}
     const saved: HighlightRecord = JSON.parse(JSON.stringify(before))
     change(saved)
@@ -76,8 +77,13 @@ export function editHighlights(url: string, change: (saved: HighlightRecord) => 
     }
     if (Object.keys(saved).length) await chrome.storage.local.set({ [key]: saved })
     else await chrome.storage.local.remove(key)
-  }
-  return navigator.locks ? navigator.locks.request(key, run) : run()
+  })
+}
+
+/** Every read-modify-write of one page's highlights (edits, both syncs) runs under this lock. */
+export async function withMarksLock(url: string, run: () => Promise<void>): Promise<void> {
+  if (navigator.locks) await navigator.locks.request(LOCAL_HL_PREFIX + url, run)
+  else await run()
 }
 
 /** Synced highlight item: the id of each mark is derived from its anchors. */
@@ -101,9 +107,10 @@ export async function urlKey(url: string): Promise<string> {
 /**
  * Same string the page / reader use as the mark id. chrome.storage.sync hands objects back
  * with keys sorted, so rebuild {path, offset} in the original order instead of trusting it.
+ * E-book marks all have the same dummy anchors: their id is the CFI.
  */
 const markId = (m: HighlightMark) =>
-  JSON.stringify([{ path: m.start.path, offset: m.start.offset }, { path: m.end.path, offset: m.end.offset }])
+  m.cfi ?? JSON.stringify([{ path: m.start.path, offset: m.start.offset }, { path: m.end.path, offset: m.end.offset }])
 const explainKey = (m: HighlightMark) => (m.explain ?? []).map((e) => `${e.action}\u0000${e.at}\u0000${e.text}`).join('\u0001')
 
 function toRecord(marks: HighlightMark[]): HighlightRecord {
@@ -135,20 +142,20 @@ export function toSyncItem(url: string, record: HighlightRecord): SyncedHighligh
 }
 
 /**
- * Merge a synced record into the local one, per mark. The synced side wins, except that a
- * shortened (`trunc`) explanation never replaces a full local one.
+ * Merge a synced record into the local one, per mark, by the same rules as the Drive sync: the newest edit
+ * wins (the synced copy can be an old one — items that didn't fit the quota never got there), marks deleted
+ * here since stay deleted, and a shortened (`trunc`) explanation never replaces a full one.
  */
-export function mergeIncoming(local: HighlightRecord | undefined, incoming: HighlightRecord): HighlightRecord {
+export function mergeIncoming(local: HighlightRecord | undefined, incoming: HighlightRecord, tombs: Record<string, number> = {}): HighlightRecord {
   const out: HighlightRecord = { ...local }
   for (const [id, m] of Object.entries(incoming)) {
-    const mine = local?.[id]
-    if (m.trunc && mine && !mine.trunc) {
-      const { trunc: _t, ...rest } = m
-      out[id] = { ...rest, ...(mine.explain ? { explain: mine.explain } : {}) }
-    } else out[id] = m
+    if ((tombs[id] ?? 0) > (m.updatedAt ?? 0)) continue
+    out[id] = local?.[id] ? mergeMark(local[id], m) : m
   }
   return out
 }
+
+const readTombstones = async () => ((await chrome.storage.local.get(TOMBSTONES_KEY))[TOMBSTONES_KEY] ?? {}) as Tombstones
 
 async function trySyncSet(items: Record<string, unknown>) {
   try {
@@ -171,14 +178,23 @@ async function pushHighlights(url: string, record: HighlightRecord | undefined) 
 }
 
 async function pullHighlights(item: SyncedHighlights | undefined, removed: SyncedHighlights | undefined) {
-  if (!item) {
-    if (removed?.u) await chrome.storage.local.remove(LOCAL_HL_PREFIX + removed.u)
-    return
-  }
-  const key = LOCAL_HL_PREFIX + item.u
-  const local = (await chrome.storage.local.get(key))[key] as HighlightRecord | undefined
-  const merged = mergeIncoming(local, toRecord(item.m))
-  if (!sameRecord(local, merged)) await chrome.storage.local.set({ [key]: merged })
+  const url = (item ?? removed)?.u
+  if (!url) return
+  const key = LOCAL_HL_PREFIX + url
+  await withMarksLock(url, async () => {
+    const local = (await chrome.storage.local.get(key))[key] as HighlightRecord | undefined
+    if (item) {
+      const merged = mergeIncoming(local, toRecord(item.m), (await readTombstones())[url])
+      if (!sameRecord(local, merged)) await chrome.storage.local.set({ [key]: merged })
+      return
+    }
+    // All of the page's marks were removed elsewhere: drop those, but not ones made or edited here since.
+    if (!local) return
+    const gone = toRecord(removed!.m)
+    const left = Object.fromEntries(Object.entries(local).filter(([id, m]) => !gone[id] || (m.updatedAt ?? 0) > (gone[id].updatedAt ?? 0)))
+    if (Object.keys(left).length) await chrome.storage.local.set({ [key]: left })
+    else await chrome.storage.local.remove(key)
+  })
 }
 
 /** Old storage.sync `sv:` saved-page links: only read once, to migrate them into the page records (see pages.ts). */
@@ -202,21 +218,41 @@ export function startHighlightSync() {
   })
 }
 
+/**
+ * 0.38–0.47 gave e-book marks coming back from chrome.storage.sync one shared id (built from their dummy
+ * anchors), leaving a stray copy that outlived the real mark. Remove those (with a tombstone, so Drive and
+ * the phone drop them too); one whose real mark is missing here takes its proper id instead.
+ */
+async function removeStrayBookMarks(local: Record<string, unknown>) {
+  const tombs = await readTombstones()
+  for (const [k, v] of Object.entries(local)) {
+    if (!k.startsWith(LOCAL_HL_PREFIX + 'book:')) continue
+    const url = k.slice(LOCAL_HL_PREFIX.length)
+    if (!Object.entries(v as HighlightRecord).some(([id, m]) => m.cfi && m.cfi !== id)) continue
+    await editHighlights(url, (saved) => {
+      for (const [id, m] of Object.entries(saved)) {
+        if (!m.cfi || m.cfi === id) continue
+        if (!saved[m.cfi] && !tombs[url]?.[m.cfi]) saved[m.cfi] = m
+        delete saved[id]
+      }
+    })
+  }
+}
+
 /** Merge both sides once (e.g. on startup, or after another device synced while offline). */
 export async function reconcileHighlights() {
+  await removeStrayBookMarks(await chrome.storage.local.get(null))
   const [local, synced] = await Promise.all([chrome.storage.local.get(null), chrome.storage.sync.get(null)])
-  const merged = new Map<string, HighlightRecord>()
-  for (const [k, v] of Object.entries(local)) {
-    if (k.startsWith(LOCAL_HL_PREFIX)) merged.set(k.slice(LOCAL_HL_PREFIX.length), { ...(v as HighlightRecord) })
-  }
-  for (const [k, v] of Object.entries(synced)) {
-    if (!k.startsWith(SYNC_HL_PREFIX)) continue
-    const item = v as SyncedHighlights
-    merged.set(item.u, mergeIncoming(merged.get(item.u), toRecord(item.m)))
-  }
-  for (const [url, record] of merged) {
+  const incoming = new Map<string, HighlightRecord>()
+  for (const [k, v] of Object.entries(synced)) if (k.startsWith(SYNC_HL_PREFIX)) incoming.set((v as SyncedHighlights).u, toRecord((v as SyncedHighlights).m))
+  const urls = new Set([...incoming.keys(), ...Object.keys(local).filter((k) => k.startsWith(LOCAL_HL_PREFIX)).map((k) => k.slice(LOCAL_HL_PREFIX.length))])
+  for (const url of urls) {
     const key = LOCAL_HL_PREFIX + url
-    if (!sameRecord(local[key], record)) await chrome.storage.local.set({ [key]: record })
-    await pushHighlights(url, record)
+    await withMarksLock(url, async () => {
+      const mine = (await chrome.storage.local.get(key))[key] as HighlightRecord | undefined
+      const merged = mergeIncoming(mine, incoming.get(url) ?? {}, (await readTombstones())[url])
+      if (!sameRecord(mine, merged)) await chrome.storage.local.set({ [key]: merged })
+      await pushHighlights(url, merged)
+    })
   }
 }

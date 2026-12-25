@@ -121,6 +121,8 @@ export interface SavedPageEntry {
   size: number
   /** Drive file id of the uploaded HTML. */
   driveFileId?: string
+  /** ms: when the Drive file's content was last written. Other edits (stars, folder…) only change `updatedAt`. */
+  contentAt?: number
   /** Waiting for an upload (not connected, or the last attempt failed). Local only. */
   pending?: boolean
   uploadError?: string

@@ -106,7 +106,7 @@ article th,article td{border-color:#3f3f46}
 <h1>${escapeHtml(a.title)}</h1>
 <div class="meta">
 ${[a.byline, a.siteName].filter(Boolean).map(escapeHtml).join(' · ')}${a.byline || a.siteName ? '<br>' : ''}
-原文：<a href="${escapeHtml(a.url)}">${escapeHtml(a.url)}</a><br>
+${/^(https?|file):/i.test(a.url) ? `原文：<a href="${escapeHtml(a.url)}">${escapeHtml(a.url)}</a><br>` : ''}
 保存于 ${savedAt.toLocaleString('zh-CN')}
 </div>
 <article id="instaexplain-content">

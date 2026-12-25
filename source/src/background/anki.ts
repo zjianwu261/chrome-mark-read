@@ -78,7 +78,7 @@ export async function ankiAdd(req: AnkiAddRequest): Promise<AnkiResponse> {
     const values: Record<string, string> = {
       content,
       text: content,
-      source: req.url ? `<a href="${esc(req.url)}">${esc(req.title || req.url)}</a>` : esc(req.title || ''),
+      source: /^(https?|file):/i.test(req.url) ? `<a href="${esc(req.url)}">${esc(req.title || req.url)}</a>` : esc(req.title || req.url || ''),
       meaning: '', context: '', title: '', url: '',
     }
     const noteFields = Object.fromEntries(Object.entries(templates).map(([f, t]) => [f, render(t, values)]))

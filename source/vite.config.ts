@@ -12,6 +12,7 @@ export default defineConfig({
   publicDir: fileURLToPath(new URL('./public', import.meta.url)),
   plugins: [react(), tailwindcss()],
   build: {
+    target: 'chrome116', // the extension only runs in Chrome: no helpers for older browsers
     outDir: fileURLToPath(new URL('../dist', import.meta.url)),
     emptyOutDir: true,
     // Unminified so errors in chrome://extensions point at readable code.

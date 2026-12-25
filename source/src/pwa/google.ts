@@ -122,30 +122,28 @@ export async function fetchPages(): Promise<SavedPageEntry[]> {
  * which the extension merges like an edit made on another computer (a deleted record also gets its
  * Drive file trashed there). Returns the new list.
  */
-export async function updatePage(id: string, patch: Pick<SavedPageEntry, 'archived' | 'deleted' | 'rating'>): Promise<SavedPageEntry[]> {
-  const file = await fileIn('pages.json')
-  if (!file) throw new Error('Drive 上没有文章列表。')
-  const data = await (await api(`/drive/v3/files/${file.id}?alt=media`)).json() as { version?: number; records?: SavedPageEntry[] }
-  const records = data.records ?? []
-  const rec = records.find((r) => r.id === id)
-  if (!rec) throw new Error('Drive 上找不到这篇文章，刷新一下列表。')
-  for (const [k, v] of Object.entries(patch)) {
-    if (v) (rec as unknown as Record<string, unknown>)[k] = v
-    else delete (rec as unknown as Record<string, unknown>)[k]
-  }
-  rec.updatedAt = Math.max(Date.now(), (rec.updatedAt ?? 0) + 1)
-  await putJson('pages.json', file.id, { ...data, version: 1, records })
-  return visible(records)
-}
+export const updatePage = (id: string, patch: Pick<SavedPageEntry, 'archived' | 'deleted' | 'rating'>): Promise<SavedPageEntry[]> =>
+  editRecords((records) => {
+    const rec = records.find((r) => r.id === id)
+    if (!rec) throw new Error('Drive 上找不到这篇文章，刷新一下列表。')
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) (rec as unknown as Record<string, unknown>)[k] = v
+      else delete (rec as unknown as Record<string, unknown>)[k]
+    }
+    return [rec]
+  })
 
 /** 删除文件夹 (phone): its articles go back to 未分类 — nothing is deleted. The computer picks it up on its next sync. */
-export async function clearFolder(name: string): Promise<SavedPageEntry[]> {
+export const clearFolder = (name: string): Promise<SavedPageEntry[]> =>
+  editRecords((records) => records.filter((r) => r.folder === name).map((r) => { delete r.folder; return r }))
+
+/** Read, change and write back pages.json; `change` edits records in place and returns the ones it touched. */
+async function editRecords(change: (records: SavedPageEntry[]) => SavedPageEntry[]): Promise<SavedPageEntry[]> {
   const file = await fileIn('pages.json')
   if (!file) throw new Error('Drive 上没有文章列表。')
   const data = await (await api(`/drive/v3/files/${file.id}?alt=media`)).json() as { version?: number; records?: SavedPageEntry[] }
   const records = data.records ?? []
-  const now = Date.now()
-  for (const rec of records) if (rec.folder === name) { delete rec.folder; rec.updatedAt = Math.max(now, (rec.updatedAt ?? 0) + 1) }
+  for (const rec of change(records)) rec.updatedAt = Math.max(Date.now(), (rec.updatedAt ?? 0) + 1)
   await putJson('pages.json', file.id, { ...data, version: 1, records })
   return visible(records)
 }

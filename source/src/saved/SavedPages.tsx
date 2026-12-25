@@ -6,7 +6,7 @@ import { HistoryTab } from './HistoryTab'
 import { putHistory, type HistoryRecord } from '../shared/history'
 import type { DriveState } from '../background/drive'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
-import { deleteArticle, getArticle, putArticle } from '../shared/idb'
+import { articleIds, deleteArticle, getArticle, putArticle } from '../shared/idb'
 import { ReaderControls } from './ReaderControls'
 import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
 import { ReadingListImport } from './ReadingListImport'
@@ -159,9 +159,7 @@ export function SavedPages() {
       setDrive(((await chrome.storage.local.get('driveState')).driveState as DriveState | undefined) ?? { connected: false, status: '未连接' })
       await migrateExplanations()
       setSyncUsed(await chrome.storage.sync.getBytesInUse(null))
-      const have = new Set<string>()
-      await Promise.all(list.map(async (p) => { if (await getArticle(p.id).catch(() => undefined)) have.add(p.id) }))
-      setLocalIds(have)
+      setLocalIds(await articleIds().catch(() => new Set<string>()))
       const all = await chrome.storage.local.get(null)
       const positions = Object.entries(all).filter(([k]) => k.startsWith(READ_POS_PREFIX + 'saved:'))
         .map(([k, v]) => [k.slice((READ_POS_PREFIX + 'saved:').length), v as ReadPos | undefined] as const)
@@ -169,7 +167,19 @@ export function SavedPages() {
       // Only articles actually read count (the page auto-opens the newest one, which stamps a 0% position).
       setReadAt(Object.fromEntries(positions.map(([id, v]) => [id, (Number(v?.ratio) || 0) > 0.01 ? Number(v?.at) || 0 : 0])))
     }
-    void load()
+    // Changes come in bursts (a sync writes several keys): one reload for all of them, never two at a time.
+    let timer: number | undefined
+    let busy = false
+    const reload = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        if (busy) return reload()
+        busy = true
+        void load().catch((e) => console.warn('[MarkRead] 读取列表失败：', e)).finally(() => { busy = false })
+      }, 80)
+    }
+    busy = true
+    void load().finally(() => { busy = false })
     const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       const keys = Object.keys(changes)
       // Scrolling in the reader saves positions often: only update the progress, don't reload everything.
@@ -182,10 +192,10 @@ export function SavedPages() {
         if (Object.keys(at).length) setReadAt((r) => ({ ...r, ...at }))
         return
       }
-      void load()
+      reload()
     }
     chrome.storage.onChanged.addListener(listener)
-    return () => chrome.storage.onChanged.removeListener(listener)
+    return () => { clearTimeout(timer); chrome.storage.onChanged.removeListener(listener) }
   }, [])
 
   // Soft-delete: the record is marked deleted (merged to other devices), the local copy is dropped and

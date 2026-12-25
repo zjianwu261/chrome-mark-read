@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createElement } from 'react'
-import { createRoot } from 'react-dom/client'
 import type {
   ExtractArticleRequest, ExtractArticleResponse, HighlightTextRequest, HighlightTextResponse,
 } from '../shared/messages'
-import { findTextRange, squash } from '../shared/findText'
+import { TextIndex, squash } from '../shared/findText'
 import { openSavedPages } from '../shared/openSaved'
 import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
 import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainMatch, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 import { getArticle } from '../shared/idb'
-import { SHADOW_CSS } from '../content/styles'
-import { Root, type HighlightAction } from '../content/ui/Root'
+import { mountToolbar } from '../content/ui/mountToolbar'
+import type { HighlightAction } from '../content/ui/Root'
 import { Markdown } from '../shared/Markdown'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { fetchRemoteArticle } from './remote'
@@ -40,7 +38,7 @@ const isReadable = (url?: string) => !!url && /^(https?|file):/.test(url)
 
 const formatDay = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
 
-/** Squashed-character offset of the range start inside `root` (see findTextRange). */
+/** Squashed-character offset of the range start inside `root` (see TextIndex). */
 function squashedOffset(root: Node, range: Range): number {
   const before = document.createRange()
   before.setStart(root, 0)
@@ -78,6 +76,7 @@ export function Reader() {
   // 目录 tab in the right column: a converted book's chapters, or the article's headings.
   const toc = useArticleToc(content, view.kind === 'ready' ? view.html : '')
   const [tabPick, setTabPick] = useState<'toc' | 'marks'>()
+  const [tocOpen, setTocOpen] = useState(false) // window too narrow for the column: 目录 as an overlay
   const notesTab = toc.entries.length ? tabPick ?? (toc.fromBook ? 'toc' : 'marks') : 'marks'
   // A converted e-book's 目录 / in-book links (#mrb-…): scroll there, below the sticky toolbar.
   useEffect(() => {
@@ -284,7 +283,7 @@ export function Reader() {
     const maxScroll = () => document.documentElement.scrollHeight - window.innerHeight
     const save = () => {
       const max = maxScroll()
-      if (max <= 0) return
+      if (max <= 0 || restoring) return // still jumping back to the old place: this isn't reading
       const ratio = Math.min(1, Math.max(0, window.scrollY / max))
       void chrome.storage.local.set({ [readKey]: { ratio, at: Date.now() } satisfies ReadPos })
     }
@@ -316,7 +315,7 @@ export function Reader() {
     const userEvents = ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const
     for (const ev of userEvents) window.addEventListener(ev, onUser, { passive: true })
     return () => {
-      if (!restoring) save()
+      save()
       clearTimeout(timer)
       timers.forEach(clearTimeout)
       window.removeEventListener('scroll', onScroll)
@@ -329,9 +328,10 @@ export function Reader() {
     const ink = new Highlight()
     const root = content.current
     painted.current = new Map()
-    if (root) {
+    if (root && marks.length) {
+      const index = new TextIndex(root)
       for (const m of marks) {
-        const range = findTextRange(root, m.text, m.prefix)
+        const range = index.find(m.text, m.prefix)
         if (range) { ink.add(range); painted.current.set(m.id, range) }
       }
     }
@@ -451,19 +451,7 @@ export function Reader() {
     const el = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement
     return !!el?.closest('[data-notes]')
   }, [])
-  useEffect(() => {
-    const host = document.createElement('div')
-    host.id = 'instaexplain-host'
-    document.documentElement.appendChild(host)
-    const shadow = host.attachShadow({ mode: 'open' })
-    const style = document.createElement('style')
-    style.textContent = SHADOW_CSS
-    const container = document.createElement('div')
-    shadow.append(style, container)
-    const root = createRoot(container)
-    root.render(createElement(Root, { host, isPdf: false, checkContext: () => true, getHighlightAction, acceptRange, getMarkAtPoint, getSource: () => sourceRef.current }))
-    return () => { queueMicrotask(() => root.unmount()); host.remove() }
-  }, [getHighlightAction, acceptRange, getMarkAtPoint])
+  useEffect(() => mountToolbar({ getHighlightAction, acceptRange, getMarkAtPoint, getSource: () => sourceRef.current }), [getHighlightAction, acceptRange, getMarkAtPoint])
 
   const unmark = async (id: string) => {
     if (pageUrl) await editHighlights(pageUrl, (saved) => { delete saved[id] })
@@ -730,6 +718,22 @@ export function Reader() {
           style={{ top: '50%', writingMode: 'vertical-rl' }} title="显示批注栏"
           onClick={() => updatePrefs({ sidebar: true })}>« {toc.entries.length ? '目录 · ' : ''}批注{marks.length ? ` ${marks.length}` : ''}</button>
       )}
+      {TAB_MODE && !sidebarFits && toc.entries.length > 0 && (tocOpen ? (
+        <>
+          <div className="fixed inset-0 z-20" onClick={() => setTocOpen(false)} />
+          <nav aria-label="目录" className="bar fixed right-0 z-30 w-72 max-w-[85vw] overflow-y-auto border-l px-3 py-3 shadow-xl"
+            style={{ top: bars.top, bottom: 0 }} onClick={(e) => { if ((e.target as Element).closest('[data-toc-current]')) setTocOpen(false) }}>
+            <div className="mb-2 flex items-center">
+              <h2 className="flex-1 text-[14px] font-semibold">目录</h2>
+              <button className="muted px-1.5 text-[15px] leading-none" aria-label="收起目录" title="收起目录" onClick={() => setTocOpen(false)}>»</button>
+            </div>
+            <ArticleTocList entries={toc.entries} offsetTop={EMBED ? 0 : bars.top} />
+          </nav>
+        </>
+      ) : (
+        <button className="chip fixed right-0 z-20 rounded-l-md border-r-0 px-1 py-3 text-[12px] leading-tight shadow-sm"
+          style={{ top: '50%', writingMode: 'vertical-rl' }} title="显示目录" onClick={() => setTocOpen(true)}>« 目录</button>
+      ))}
       </div>
 
       {resumed !== undefined && (

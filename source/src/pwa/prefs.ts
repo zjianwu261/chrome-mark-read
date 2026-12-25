@@ -1,6 +1,7 @@
 /** Reading preferences and positions on this device (localStorage). */
 import { MIN_READ, type ReadingEntry } from '../shared/readingSync'
 import { DEFAULT_PREFS, type Prefs } from '../shared/readerPrefs'
+import { syncReading } from './google'
 
 const PREFS_KEY = 'mr-prefs'
 const POS_PREFIX = 'mr-pos:'
@@ -67,3 +68,6 @@ export const saveEink = (on: boolean) => localStorage.setItem('mr-eink', on ? '1
 /** 水墨屏: the big ‹ › page buttons on the sides (on unless switched off). */
 export const loadArrows = () => localStorage.getItem('mr-arrows') !== '0'
 export const saveArrows = (on: boolean) => localStorage.setItem('mr-arrows', on ? '1' : '0')
+
+/** Exchange reading progress with the other devices (reading.json). Best effort: never fails a sync. */
+export const pushReading = async () => { try { applyReading(await syncReading(localReading())) } catch { /* next time */ } }
