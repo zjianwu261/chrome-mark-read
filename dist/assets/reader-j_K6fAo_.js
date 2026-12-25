@@ -15,11 +15,13 @@ function sanitize(html) {
     for (const attr of [...el.attributes]) {
       const name = attr.name.toLowerCase();
       const value = attr.value.trim().toLowerCase();
+      if (name === "id" && /^mrb-[\w.:-]*$/i.test(attr.value)) continue;
       if (name.startsWith("on") || name === "style" || name === "class" || name === "id" || (name === "href" || name === "src" || name === "xlink:href") && /^(javascript|vbscript|data:text)/.test(value)) {
         el.removeAttribute(attr.name);
       }
     }
     if (el.tagName === "IMG") fixLazyImage(el);
+    if (el.tagName === "A" && /^#mrb-/i.test(el.getAttribute("href") ?? "")) continue;
     if (el.tagName === "A") {
       el.setAttribute("target", "_blank");
       el.setAttribute("rel", "noreferrer noopener");
@@ -37,6 +39,15 @@ function fixLazyImage(img) {
   if (real && (!src || src.startsWith("data:") || /placeholder|blank|loading|spacer/i.test(src))) img.setAttribute("src", real);
   img.setAttribute("referrerpolicy", "no-referrer");
   img.setAttribute("loading", "lazy");
+}
+function jumpToBookAnchor(e, offset = 0) {
+  var _a, _b;
+  const a = (_b = (_a = e.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, 'a[href^="#mrb-"]');
+  if (!a) return false;
+  e.preventDefault();
+  const el = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+  if (el) scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - offset - 8));
+  return true;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const textLength = (html) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, "").length;
@@ -140,6 +151,14 @@ function Reader() {
   const [vw, setVw] = reactExports.useState(window.innerWidth);
   const [bars, setBars] = reactExports.useState({ top: 45, bottom: 0 });
   const topBar = reactExports.useRef(null);
+  reactExports.useEffect(() => {
+    const f = (e) => {
+      var _a;
+      jumpToBookAnchor(e, ((_a = topBar.current) == null ? void 0 : _a.getBoundingClientRect().bottom) ?? 0);
+    };
+    document.addEventListener("click", f);
+    return () => document.removeEventListener("click", f);
+  }, []);
   const marksRef = reactExports.useRef(marks);
   marksRef.current = marks;
   reactExports.useEffect(() => {
@@ -787,7 +806,7 @@ function Reader() {
         view.kind === "loading" && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted py-16 text-center text-sm", children: view.message ?? "正在提取正文…" }),
         view.kind === "error" && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "py-16 text-center text-sm leading-relaxed", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted", children: view.message }),
-          view.url && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip mt-4 rounded-lg px-3 py-2", onClick: () => void chrome.tabs.create({ url: view.url }), children: "打开原网页" })
+          /^https?:/i.test(view.url ?? "") && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip mt-4 rounded-lg px-3 py-2", onClick: () => void chrome.tabs.create({ url: view.url }), children: "打开原网页" })
         ] }),
         view.kind === "ready" && /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "article",
@@ -798,7 +817,7 @@ function Reader() {
             children: [
               (savedId || TAB_MODE) && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "muted mb-3 flex flex-wrap items-center gap-2 text-[.78em]", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded px-1.5 py-0.5", style: { background: "var(--panel)" }, children: view.remote ? "已从原网页提取 · 已缓存" : `已保存${view.savedAt ? ` · ${formatDay(view.savedAt)}` : ""}` }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-0.5", onClick: () => void chrome.tabs.create({ url: view.url }), children: "打开原网页" }),
+                /^https?:/i.test(view.url) && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-0.5", onClick: () => void chrome.tabs.create({ url: view.url }), children: "打开原网页" }),
                 archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
                   "button",
                   {

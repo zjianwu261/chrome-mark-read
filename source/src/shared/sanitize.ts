@@ -8,12 +8,15 @@ export function sanitize(html: string): string {
     for (const attr of [...el.attributes]) {
       const name = attr.name.toLowerCase()
       const value = attr.value.trim().toLowerCase()
+      // ids: only the converted e-books' own chapter anchors (prefixed, so they can't clobber anything).
+      if (name === 'id' && /^mrb-[\w.:-]*$/i.test(attr.value)) continue
       if (name.startsWith('on') || name === 'style' || name === 'class' || name === 'id'
         || ((name === 'href' || name === 'src' || name === 'xlink:href') && /^(javascript|vbscript|data:text)/.test(value))) {
         el.removeAttribute(attr.name)
       }
     }
     if (el.tagName === 'IMG') fixLazyImage(el as HTMLImageElement)
+    if (el.tagName === 'A' && /^#mrb-/i.test(el.getAttribute('href') ?? '')) continue // a link inside the same book
     if (el.tagName === 'A') {
       el.setAttribute('target', '_blank')
       el.setAttribute('rel', 'noreferrer noopener')
@@ -35,4 +38,17 @@ function fixLazyImage(img: HTMLImageElement) {
   if (real && (!src || src.startsWith('data:') || /placeholder|blank|loading|spacer/i.test(src))) img.setAttribute('src', real)
   img.setAttribute('referrerpolicy', 'no-referrer')
   img.setAttribute('loading', 'lazy')
+}
+
+/**
+ * Clicks on a converted e-book's in-book links (#mrb-…): scroll there instead of navigating (the phone app keeps
+ * its own state in the URL hash). Call from a click listener; returns true when it handled the click.
+ */
+export function jumpToBookAnchor(e: MouseEvent, offset = 0): boolean {
+  const a = (e.target as Element | null)?.closest?.('a[href^="#mrb-"]')
+  if (!a) return false
+  e.preventDefault()
+  const el = document.getElementById(decodeURIComponent(a.getAttribute('href')!.slice(1)))
+  if (el) scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - offset - 8))
+  return true
 }

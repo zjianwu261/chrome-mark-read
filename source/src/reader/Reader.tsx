@@ -6,7 +6,7 @@ import type {
 } from '../shared/messages'
 import { findTextRange, squash } from '../shared/findText'
 import { openSavedPages } from '../shared/openSaved'
-import { sanitize } from '../shared/sanitize'
+import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
 import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainMatch, type ExplainEntry, type HighlightRecord } from '../shared/sync'
 import { getArticle } from '../shared/idb'
 import { SHADOW_CSS } from '../content/styles'
@@ -73,6 +73,12 @@ export function Reader() {
   const [vw, setVw] = useState(window.innerWidth)
   const [bars, setBars] = useState({ top: 45, bottom: 0 })
   const topBar = useRef<HTMLDivElement>(null)
+  // A converted e-book's 目录 / in-book links (#mrb-…): scroll there, below the sticky toolbar.
+  useEffect(() => {
+    const f = (e: MouseEvent) => { jumpToBookAnchor(e, topBar.current?.getBoundingClientRect().bottom ?? 0) }
+    document.addEventListener('click', f)
+    return () => document.removeEventListener('click', f)
+  }, [])
   const marksRef = useRef(marks)
   marksRef.current = marks
 
@@ -641,7 +647,7 @@ export function Reader() {
         {view.kind === 'error' && (
           <div className="py-16 text-center text-sm leading-relaxed">
             <p className="muted">{view.message}</p>
-            {view.url && <button className="chip mt-4 rounded-lg px-3 py-2" onClick={() => void chrome.tabs.create({ url: view.url })}>打开原网页</button>}
+            {/^https?:/i.test(view.url ?? '') && <button className="chip mt-4 rounded-lg px-3 py-2" onClick={() => void chrome.tabs.create({ url: view.url })}>打开原网页</button>}
           </div>
         )}
         {view.kind === 'ready' && (
@@ -652,7 +658,7 @@ export function Reader() {
                 <span className="rounded px-1.5 py-0.5" style={{ background: 'var(--panel)' }}>
                   {view.remote ? '已从原网页提取 · 已缓存' : `已保存${view.savedAt ? ` · ${formatDay(view.savedAt)}` : ''}`}
                 </span>
-                <button className="chip rounded-md px-2 py-0.5" onClick={() => void chrome.tabs.create({ url: view.url })}>打开原网页</button>
+                {/^https?:/i.test(view.url) && <button className="chip rounded-md px-2 py-0.5" onClick={() => void chrome.tabs.create({ url: view.url })}>打开原网页</button>}
                 {archiveId && archived !== undefined && (
                   <button className="chip rounded-md px-2 py-0.5" onClick={() => void setArchived([archiveId], !archived)}
                     title={archived ? '放回稍后阅读的「全部」' : '读完了？归档后不再出现在「全部」里，可在「归档」里找到'}>

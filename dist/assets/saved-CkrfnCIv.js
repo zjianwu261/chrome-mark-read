@@ -1,8 +1,10 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-C_RKp32F.js","./view-CwOrNA2S.js","./preload-helper-BbOs9S9B.js"])))=>i.map(i=>d[i]);
 var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./client-C0CDresp.js";
 /* empty css               */
+import { _ as __vitePreload } from "./preload-helper-BbOs9S9B.js";
 import { n as normalizeUrl, i as isFileEntry, a as BOOK_ACCEPT, b as fileBadge, m as migratePages, l as listPages, c as bookFormat, B as BOOK_MIME, e as editPages } from "./pages-BbGoonvV.js";
 import { M as MARKDOWN_CSS, s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, a as Markdown, p as putHistory } from "./Markdown-DjJw-V-8.js";
 import { g as getArticle, e as editHighlights, a as putArticle, b as deleteArticle, L as LOCAL_HL_PREFIX } from "./idb-DAQptKq1.js";
@@ -708,6 +710,42 @@ function SavedPages() {
     return chrome.runtime.getURL(`reader/index.html?${q2}&embed=1${hl ? `&hl=${encodeURIComponent(hl)}` : ""}`);
   };
   const openReader = (url, title, id, hl) => setSel({ key: id ?? url, src: readerSrc(url, title, id, hl) });
+  const [converting, setConverting] = reactExports.useState({});
+  const convertBook = async (p) => {
+    const say = (m) => setConverting((c) => ({ ...c, [p.id]: m }));
+    say("正在读取…");
+    try {
+      let art = await getArticle(p.id).catch(() => void 0);
+      if (!(art == null ? void 0 : art.book)) {
+        const res = await chrome.runtime.sendMessage({ type: "PAGE_DOWNLOAD", id: p.id }).catch(() => void 0);
+        if (!(res == null ? void 0 : res.ok)) throw new Error((res == null ? void 0 : res.error) ?? "这本书不在这台电脑上，也没能从 Google Drive 下载。");
+        art = await getArticle(p.id).catch(() => void 0);
+      }
+      if (!(art == null ? void 0 : art.book)) throw new Error("找不到这本书的文件。");
+      const { bookToArticle } = await __vitePreload(async () => {
+        const { bookToArticle: bookToArticle2 } = await import("./bookToHtml-C_RKp32F.js");
+        return { bookToArticle: bookToArticle2 };
+      }, true ? __vite__mapDeps([0,1,2]) : void 0, import.meta.url);
+      const out = await bookToArticle(art.book, p.format ?? "epub", p.title, (done, total) => say(`正在转换 ${done}/${total}…`));
+      if (!out.chapters) throw new Error("没有读出任何正文。");
+      const id = crypto.randomUUID();
+      const savedAt = (/* @__PURE__ */ new Date()).toISOString();
+      const url = `markread://book/${id}`;
+      const title = p.title || out.title;
+      await putArticle({ id, title, url, siteName: "电子书 · 网页版", byline: out.byline, content: out.content, savedAt });
+      await editPages((l) => [{ id, title, url, siteName: "电子书 · 网页版", byline: out.byline || void 0, savedAt, size: new Blob([out.content]).size, pending: true, folder: p.folder, updatedAt: Date.now() }, ...l]);
+      setConverting((c) => {
+        const { [p.id]: _, ...rest } = c;
+        return rest;
+      });
+      setNotice(`已转成网页：「${title}」（${out.chapters} 章）。原来的电子书保留，可以对比后删掉不要的那个。`);
+      openReader(url, title, id);
+      void chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
+      });
+    } catch (e) {
+      say(`失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
   const pdfInput = reactExports.useRef(null);
   const [pdfBusy, setPdfBusy] = reactExports.useState("");
   const importPdfs = async (files) => {
@@ -1081,7 +1119,7 @@ function SavedPages() {
               }
             ),
             pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : activeFolder === ARCHIVE ? "没有归档的文章。" : activeFolder === FIVE ? "还没有五星的文章。给文章打五星，或把文章拖到「★ 五星」上。" : activeFolder === DOCS ? "还没有 PDF 和电子书。点上面的「＋ PDF / 电子书」，或把文件拖到列表里。" : activeFolder !== ALL ? "这个文件夹里还没有文章。可以把左边列表里的文章拖到上面的文件夹上。" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1.5", children: shown.map((p) => {
-              var _a2, _b, _c;
+              var _a2, _b, _c, _d;
               const onlyElsewhere = !localIds.has(p.id);
               const active = (current == null ? void 0 : current.key) === p.id;
               return /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -1156,9 +1194,23 @@ function SavedPages() {
                           children: ((_b = refetch[p.id]) == null ? void 0 : _b.startsWith("正在")) ? "抓取中…" : "重新抓取"
                         }
                       ),
+                      p.kind === "ebook" && p.format !== "cbz" && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                        "button",
+                        {
+                          onClick: () => void convertBook(p),
+                          disabled: !!converting[p.id] && !converting[p.id].startsWith("失败"),
+                          className: btn,
+                          title: "把这本书转成一篇网页文章（按章节顺序，图片内嵌，开头有目录），读起来和保存的网页一样；原书保留",
+                          children: converting[p.id] && !converting[p.id].startsWith("失败") ? converting[p.id] : "转成网页"
+                        }
+                      ),
                       /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => void remove(p), className: delBtn, children: "删除" })
                     ] }),
-                    ((_c = refetch[p.id]) == null ? void 0 : _c.startsWith("失败")) && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mt-1 text-[11px] text-red-600", children: [
+                    ((_c = converting[p.id]) == null ? void 0 : _c.startsWith("失败")) && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mt-1 text-[11px] text-red-600", children: [
+                      "转成网页",
+                      converting[p.id]
+                    ] }),
+                    ((_d = refetch[p.id]) == null ? void 0 : _d.startsWith("失败")) && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mt-1 text-[11px] text-red-600", children: [
                       "重新抓取",
                       refetch[p.id]
                     ] })

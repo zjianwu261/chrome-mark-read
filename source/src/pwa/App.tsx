@@ -3,7 +3,7 @@ import { fileBadge, isFileEntry } from '../shared/books'
 import { BOOK_COLORS, BookView, type BookSelection, type BookViewHandle } from '../shared/BookView'
 import type { SavedPageEntry } from '../shared/messages'
 import { parsePageHtml } from '../background/pageHtml'
-import { sanitize } from '../shared/sanitize'
+import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
 import { SIZE, THEMES, WIDTHS, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 import { editInbox, syncReading, updatePage, configured, everSignedIn, fetchBlob, fetchInbox, fetchPages, fetchText, hasToken, NeedAuth, signIn, signOut, takeRedirect } from './google'
 import { cachedArticleIds, getCachedArticle, getCachedPages, pruneArticles, putCachedArticle, setCachedPages, type CachedArticle } from './cache'
@@ -393,6 +393,12 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
   const setMargin = (v: number) => { const m = Math.min(MARGIN.max, Math.max(MARGIN.min, v)); setMarginState(m); saveMargin(m) }
   const [toast, setToast] = useState<string>()
   const html = useMemo(() => article ? sanitize(article.content) : '', [article])
+  // A converted e-book's 目录 / in-book links (#mrb-…): scroll there (the URL hash holds the app's own state).
+  useEffect(() => {
+    const f = (e: MouseEvent) => { jumpToBookAnchor(e, document.querySelector('.reader > header')?.getBoundingClientRect().bottom ?? 0) }
+    document.addEventListener('click', f, true)
+    return () => document.removeEventListener('click', f, true)
+  }, [])
   const restored = useRef(false)
   useEffect(() => { touchRead(id); return () => { if (navigator.onLine && hasToken()) void pushReading() } }, [id])
   const content = useRef<HTMLDivElement>(null)
@@ -773,7 +779,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
             <h1>{article.title}</h1>
             <p className="muted !mt-0 text-[0.8em]">
               {[article.byline, article.siteName, new Date(article.savedAt).toLocaleDateString('zh-CN')].filter(Boolean).join(' · ')}
-              {article.url && <> · <a href={article.url} target="_blank" rel="noreferrer noopener">原网页</a></>}
+              {/^https?:/i.test(article.url) && <> · <a href={article.url} target="_blank" rel="noreferrer noopener">原网页</a></>}
             </p>
             <div ref={content} dangerouslySetInnerHTML={{ __html: html }} />
             {onRate && (
@@ -791,7 +797,7 @@ function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, on
       {article && url && <Annotator root={content} url={url} html={html} title={article.title} onNeedSettings={onSettings} />}
       {showMarks && url && <MarksList root={content} url={url} onClose={() => setShowMarks(false)} />}
       <Dock eink={eink} onTurn={eink && arrows && (article || page?.kind === 'ebook') ? (d) => article ? turnRef.current?.(d) : bookTurn.current?.(d) : undefined} archived={!!page?.archived} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)}
-        shareUrl={article?.url || page?.url} title={article?.title || page?.title} onArchive={onArchive} onDelete={onDelete} onRefetch={onRefetch} />
+        shareUrl={[article?.url, page?.url].find((u) => u && /^https?:/i.test(u))} title={article?.title || page?.title} onArchive={onArchive} onDelete={onDelete} onRefetch={/^https?:/i.test(page?.url ?? '') ? onRefetch : undefined} />
       {toast && <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white">{toast}</div>}
     </div>
   )

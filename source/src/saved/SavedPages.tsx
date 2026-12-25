@@ -227,6 +227,37 @@ export function SavedPages() {
     setSel({ key: id ?? url, src: readerSrc(url, title, id, hl) })
 
   // Local PDFs and e-books: the file itself goes into IndexedDB (read by the PDF / e-book reader) and is uploaded to Drive as is.
+  // 转成网页: an e-book as one saved article (chapters in order, pictures inlined, a 目录 on top); the book stays.
+  const [converting, setConverting] = useState<Record<string, string>>({})
+  const convertBook = async (p: SavedPageEntry) => {
+    const say = (m: string) => setConverting((c) => ({ ...c, [p.id]: m }))
+    say('正在读取…')
+    try {
+      let art = await getArticle(p.id).catch(() => undefined)
+      if (!art?.book) {
+        const res = await chrome.runtime.sendMessage({ type: 'PAGE_DOWNLOAD', id: p.id }).catch(() => undefined) as { ok: boolean; error?: string } | undefined
+        if (!res?.ok) throw new Error(res?.error ?? '这本书不在这台电脑上，也没能从 Google Drive 下载。')
+        art = await getArticle(p.id).catch(() => undefined)
+      }
+      if (!art?.book) throw new Error('找不到这本书的文件。')
+      const { bookToArticle } = await import('../shared/bookToHtml')
+      const out = await bookToArticle(art.book, p.format ?? 'epub', p.title, (done, total) => say(`正在转换 ${done}/${total}…`))
+      if (!out.chapters) throw new Error('没有读出任何正文。')
+      const id = crypto.randomUUID()
+      const savedAt = new Date().toISOString()
+      const url = `markread://book/${id}`
+      const title = p.title || out.title
+      await putArticle({ id, title, url, siteName: '电子书 · 网页版', byline: out.byline, content: out.content, savedAt })
+      await editPages((l) => [{ id, title, url, siteName: '电子书 · 网页版', byline: out.byline || undefined, savedAt, size: new Blob([out.content]).size, pending: true, folder: p.folder, updatedAt: Date.now() }, ...l])
+      setConverting((c) => { const { [p.id]: _, ...rest } = c; return rest })
+      setNotice(`已转成网页：「${title}」（${out.chapters} 章）。原来的电子书保留，可以对比后删掉不要的那个。`)
+      openReader(url, title, id)
+      void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
+    } catch (e) {
+      say(`失败：${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
   const pdfInput = useRef<HTMLInputElement>(null)
   const [pdfBusy, setPdfBusy] = useState('')
   const importPdfs = async (files: FileList | File[]) => {
@@ -522,8 +553,13 @@ export function SavedPages() {
                         <button onClick={() => void refetchPage(p)} disabled={!!refetch[p.id]?.startsWith('正在')} className={btn}
                           title="重新打开原网页提取正文，覆盖保存的内容（文件夹、阅读位置、高亮保留）">{refetch[p.id]?.startsWith('正在') ? '抓取中…' : '重新抓取'}</button>
                       )}
+                      {p.kind === 'ebook' && p.format !== 'cbz' && (
+                        <button onClick={() => void convertBook(p)} disabled={!!converting[p.id] && !converting[p.id].startsWith('失败')} className={btn}
+                          title="把这本书转成一篇网页文章（按章节顺序，图片内嵌，开头有目录），读起来和保存的网页一样；原书保留">{converting[p.id] && !converting[p.id].startsWith('失败') ? converting[p.id] : '转成网页'}</button>
+                      )}
                       <button onClick={() => void remove(p)} className={delBtn}>删除</button>
                     </div>
+                    {converting[p.id]?.startsWith('失败') && <p className="mt-1 text-[11px] text-red-600">转成网页{converting[p.id]}</p>}
                     {refetch[p.id]?.startsWith('失败') && <p className="mt-1 text-[11px] text-red-600">重新抓取{refetch[p.id]}</p>}
                   </li>
                 )
