@@ -542,6 +542,12 @@ export function Reader() {
 
   const openOptions = () => void chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS' })
   const openManager = () => openSavedPages()
+  const archiveButton = archiveId && archived !== undefined && (
+    <button data-archive className="chip flex-none rounded-md px-2 py-0.5" onClick={() => void setArchived([archiveId], !archived)}
+      title={archived ? `放回${done ? '「读完」' : ' Inbox'}` : '归档后离开 Inbox 和「读完」，在「归档」里能找到'}>
+      {archived ? '取消归档' : '🗄 归档'}
+    </button>
+  )
 
   return (
     <div className="reader flex min-h-screen flex-col" data-theme={prefs.theme}>
@@ -551,6 +557,8 @@ export function Reader() {
           <span className="flex min-w-0 flex-1 items-center gap-2" data-reading-title title={view.title}>
             <span className="h-3.5 w-1 flex-none rounded-full" style={{ background: 'var(--link)' }} aria-hidden />
             <span className="min-w-0 truncate font-medium" style={{ color: 'var(--link)' }}>{view.title}</span>
+            {/* Up here it stays in reach while the text scrolls. */}
+            {archiveButton}
           </span>
         )}
         <ReadingControls prefs={prefs} onChange={updatePrefs} width={TAB_MODE && vw >= 560} sidebar={sidebarFits} />
@@ -582,12 +590,7 @@ export function Reader() {
                   <button className="chip rounded-md px-2 py-0.5" onClick={() => { setDoneState(!done); void setDone([archiveId], !done) }}
                     title={done ? '放回 Inbox' : '标为读完，离开 Inbox（读到末尾会自动标）'}>{done ? '✓ 已读完' : '读完'}</button>
                 )}
-                {archiveId && archived !== undefined && (
-                  <button className="chip rounded-md px-2 py-0.5" onClick={() => void setArchived([archiveId], !archived)}
-                    title={archived ? '放回 Inbox' : '读完了？归档后离开 Inbox，在「归档」里能找到'}>
-                    {archived ? '取消归档' : '🗄 归档'}
-                  </button>
-                )}
+                {!EMBED && archiveButton}
                 {archiveId && archived !== undefined && (
                   <StarButton on={starred} size={15} label className="chip rounded-md px-2 py-0.5" onChange={(v) => { setStarredState(v); void setStarred(archiveId, v) }} />
                 )}
