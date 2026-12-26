@@ -542,11 +542,16 @@ export function Reader() {
 
   const openOptions = () => void chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS' })
   const openManager = () => openSavedPages()
+  const iconsOnly = EMBED && vw < 760 // a narrow column: leave the room to the article's name
   const archiveButton = archiveId && archived !== undefined && (
-    <button data-archive className="chip flex-none rounded-md px-2 py-0.5" onClick={() => void setArchived([archiveId], !archived)}
+    <button data-archive aria-label={archived ? '取消归档' : '归档'} className="chip flex-none rounded-md px-2 py-0.5" onClick={() => void setArchived([archiveId], !archived)}
       title={archived ? `放回${done ? '「读完」' : ' Inbox'}` : '归档后离开 Inbox 和「读完」，在「归档」里能找到'}>
-      {archived ? '取消归档' : '🗄 归档'}
+      {iconsOnly ? (archived ? '放回' : '🗄') : archived ? '取消归档' : '🗄 归档'}
     </button>
+  )
+  const deleteButton = archiveId && archived !== undefined && view.kind === 'ready' && (
+    <button data-delete aria-label="删除" className="chip flex-none rounded-md px-2 py-0.5 hover:!text-red-600" title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
+      onClick={() => void remove(view.title)}>{iconsOnly ? '🗑' : '🗑 删除'}</button>
   )
 
   return (
@@ -559,6 +564,7 @@ export function Reader() {
             <span className="min-w-0 truncate font-medium" style={{ color: 'var(--link)' }}>{view.title}</span>
             {/* Up here it stays in reach while the text scrolls. */}
             {archiveButton}
+            {deleteButton}
           </span>
         )}
         <ReadingControls prefs={prefs} onChange={updatePrefs} width={TAB_MODE && vw >= 560} sidebar={sidebarFits} />
@@ -598,10 +604,7 @@ export function Reader() {
                   <button className="chip rounded-md px-2 py-0.5" onClick={() => void refetch()} disabled={refetching === '正在重新抓取…'}
                     title="重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）">↻ 重新抓取</button>
                 )}
-                {archiveId && archived !== undefined && (
-                  <button className="chip rounded-md px-2 py-0.5 hover:!text-red-600" title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
-                    onClick={() => void remove(view.title)}>🗑 删除</button>
-                )}
+                {!EMBED && deleteButton}
                 {refetching && <span className={refetching.startsWith('重新抓取失败') ? 'text-red-600' : ''}>{refetching}</span>}
                 {showBack && <button className="chip rounded-md px-2 py-0.5" onClick={backToLive}>返回当前网页</button>}
               </div>

@@ -2,7 +2,7 @@ import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExp
 import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls, s as squash } from "./ReadingControls-SPWOaBmo.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, W as WIDTHS, a as setDone, S as StarButton, s as setStarred, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, c as setArchived, b as askAndDelete } from "./ResizeHandle-DWvMKBhE.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, W as WIDTHS, a as setDone, S as StarButton, s as setStarred, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete, c as setArchived } from "./ResizeHandle-DWvMKBhE.js";
 import { l as listPages } from "./pages-BaO_STGz.js";
 import "./InlineExplanation-5T3I-e1p.js";
 import "./history-DMMPXfsy.js";
@@ -879,14 +879,27 @@ function Reader() {
   ] }, m.id);
   const openOptions = () => void chrome.runtime.sendMessage({ type: "OPEN_OPTIONS" });
   const openManager = () => openSavedPages();
+  const iconsOnly = EMBED && vw < 760;
   const archiveButton = archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
     "button",
     {
       "data-archive": true,
+      "aria-label": archived ? "取消归档" : "归档",
       className: "chip flex-none rounded-md px-2 py-0.5",
       onClick: () => void setArchived([archiveId], !archived),
       title: archived ? `放回${done ? "「读完」" : " Inbox"}` : "归档后离开 Inbox 和「读完」，在「归档」里能找到",
-      children: archived ? "取消归档" : "🗄 归档"
+      children: iconsOnly ? archived ? "放回" : "🗄" : archived ? "取消归档" : "🗄 归档"
+    }
+  );
+  const deleteButton = archiveId && archived !== void 0 && view.kind === "ready" && /* @__PURE__ */ jsxRuntimeExports.jsx(
+    "button",
+    {
+      "data-delete": true,
+      "aria-label": "删除",
+      className: "chip flex-none rounded-md px-2 py-0.5 hover:!text-red-600",
+      title: "从稍后阅读里删除（Google Drive 上的文件移到回收站）",
+      onClick: () => void remove(view.title),
+      children: iconsOnly ? "🗑" : "🗑 删除"
     }
   );
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "reader flex min-h-screen flex-col", "data-theme": prefs.theme, children: [
@@ -894,7 +907,8 @@ function Reader() {
       EMBED && view.kind === "ready" && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "flex min-w-0 flex-1 items-center gap-2", "data-reading-title": true, title: view.title, children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "h-3.5 w-1 flex-none rounded-full", style: { background: "var(--link)" }, "aria-hidden": true }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 truncate font-medium", style: { color: "var(--link)" }, children: view.title }),
-        archiveButton
+        archiveButton,
+        deleteButton
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingControls, { prefs, onChange: updatePrefs, width: TAB_MODE && vw >= 560, sidebar: sidebarFits }),
       !EMBED && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
@@ -946,15 +960,7 @@ function Reader() {
                     children: "↻ 重新抓取"
                   }
                 ),
-                archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
-                  "button",
-                  {
-                    className: "chip rounded-md px-2 py-0.5 hover:!text-red-600",
-                    title: "从稍后阅读里删除（Google Drive 上的文件移到回收站）",
-                    onClick: () => void remove(view.title),
-                    children: "🗑 删除"
-                  }
-                ),
+                !EMBED && deleteButton,
                 refetching && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: refetching.startsWith("重新抓取失败") ? "text-red-600" : "", children: refetching }),
                 showBack && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-0.5", onClick: backToLive, children: "返回当前网页" })
               ] }),
