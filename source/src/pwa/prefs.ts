@@ -49,8 +49,8 @@ export function applyReading(merged: Record<string, ReadingEntry>) {
 }
 
 export type SortKey = 'added' | 'read' | 'title'
-export const SORTS: Record<SortKey, string> = { added: '最近添加', read: '最近阅读', title: '标题' }
-export const loadSort = (): SortKey => { const v = localStorage.getItem('mr-sort'); return v === 'read' || v === 'title' ? v : 'added' }
+export const SORTS: Record<SortKey, string> = { read: '最近阅读', added: '最近添加', title: '标题' }
+export const loadSort = (): SortKey => { const v = localStorage.getItem('mr-sort'); return v === 'added' || v === 'title' ? v : 'read' }
 export const saveSort = (v: SortKey) => localStorage.setItem('mr-sort', v)
 
 /** Side margin of the reading page in px (phone screens are narrow: let the reader trade margin for text). */

@@ -7,6 +7,8 @@ export type View = 'inbox' | 'done' | 'star' | 'archive'
 export const PAGE_DRAG_TYPE = 'application/x-markread-page'
 
 interface Props {
+  /** Of the whole column; the numbers give way when it is too narrow for all of them. */
+  width: number
   view: View
   counts: Record<View, number>
   /** Tags of the pages in this view, most used first. */
@@ -23,20 +25,21 @@ interface Props {
   onSort: (sort: string) => void
 }
 
-/** Inbox / 读完 / ★ / 归档, and one button that opens the list of tags. Pages can be dropped onto all of them. */
-export function Nav({ view, counts, tags, tag, onView, onTag, untagged, onAutoTag, tagging, sorts, sort, onSort }: Props) {
+/** Inbox / 读完 / ★ / 归档, one button that opens the list of tags, and the order of the list. Pages can be dropped onto all of them. */
+export function Nav({ width, view, counts, tags, tag, onView, onTag, untagged, onAutoTag, tagging, sorts, sort, onSort }: Props) {
   const [open, setOpen] = useState(false)
+  const [sorting, setSorting] = useState(false)
   const [filter, setFilter] = useState('')
   const [draft, setDraft] = useState<string>()
   const [over, setOver] = useState<string>()
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => { setDraft(undefined); setFilter('') }, [open, tag])
   useEffect(() => {
-    if (!open) return
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    if (!open && !sorting) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); setSorting(false) } }
     addEventListener('keydown', esc)
     return () => removeEventListener('keydown', esc)
-  }, [open])
+  }, [open, sorting])
 
   const dropProps = (key: string, act: (id: string) => void) => ({
     onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(key) } },
@@ -49,11 +52,13 @@ export function Nav({ view, counts, tags, tag, onView, onTag, untagged, onAutoTa
       if (id) act(id)
     },
   })
+  // About 6.5px per digit, and 314px for everything else in the line.
+  const roomy = width >= 314 + 6.5 * Object.values(counts).join('').length
   const look = (key: string, on: boolean) => `rounded-md border px-1 py-0.5 text-[12px] whitespace-nowrap ${over === key ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]'
     : on ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'}`
   const place = (v: View, label: string, title: string, act: (id: string) => void) => (
     <button data-view={v} aria-pressed={view === v} title={title} onClick={() => onView(v)} {...dropProps(v, act)} className={look(v, view === v)}>
-      {label} <span className="text-[10.5px] tabular-nums opacity-60">{counts[v]}</span>
+      {label}{(roomy || view === v) && <span className="ml-[3px] text-[10.5px] tabular-nums opacity-60">{counts[v]}</span>}
     </button>
   )
   const own = tag && tag !== DOCS_TAG ? tag : undefined
@@ -70,16 +75,30 @@ export function Nav({ view, counts, tags, tag, onView, onTag, untagged, onAutoTa
       {place('done', '读完', '读到末尾的文章，自动进来（也可以把文章拖到这里）', (id) => void setDone([id], true))}
       {place('star', '★', '加了星标、想再读的文章，含已归档的（把文章拖到这里加星）', (id) => void setStarred(id, true))}
       {place('archive', '归档', '读完或暂时不看的（把文章拖到这里归档）', (id) => void setArchived([id], true))}
-      <button data-tags aria-expanded={open} title="按标签筛选、排序、AI 打标签" className={`flex-none ${look('tags', !!tag)}`} onClick={() => setOpen(!open)}
+      <button data-tags aria-expanded={open} title="按标签筛选、AI 打标签" className={`flex-none ${look('tags', !!tag)}`} onClick={() => setOpen(!open)}
         onDragEnter={(e) => { if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) setOpen(true) }}>标签</button>
+      {/* 排序: an icon (blue unless it is the usual order) with its own small menu. */}
+      <div className="relative flex-none">
+        <button data-sort aria-haspopup="menu" aria-expanded={sorting} aria-label="排序" title={`排序：${sorts.find(([k]) => k === sort)?.[1] ?? ''}`} onClick={() => setSorting(!sorting)}
+          className={`flex h-[24px] w-5 items-center justify-center rounded-md hover:bg-gray-200/70 ${sort === sorts[0][0] ? 'hover:text-gray-800' : 'text-[#2563EB]'}`}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" /></svg>
+        </button>
+        {sorting && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setSorting(false)} />
+            <div role="menu" aria-label="排序" className="absolute right-0 top-8 z-40 flex w-28 flex-col rounded-lg border border-gray-200 bg-white p-1 text-[12px] text-gray-700 shadow-lg">
+              {sorts.map(([k, label]) => (
+                <button key={k} role="menuitemradio" aria-checked={k === sort} onClick={() => { onSort(k); setSorting(false) }}
+                  className={`flex items-center justify-between rounded px-2 py-1 text-left hover:bg-gray-100 ${k === sort ? 'font-semibold text-[#2563EB]' : ''}`}>{label}{k === sort && <span aria-hidden>✓</span>}</button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} onDragOver={() => setOpen(false)} />
           <div ref={panel} data-tag-panel className="absolute inset-x-2 top-10 z-40 flex max-h-[60vh] flex-col gap-2 rounded-lg border border-gray-200 bg-white p-2 text-[12px] text-gray-700 shadow-lg">
-            <div className="flex items-center gap-3 text-gray-500" role="radiogroup" aria-label="排序">
-              <span className="text-gray-400">排序</span>
-              {sorts.map(([k, label]) => <button key={k} role="radio" aria-checked={k === sort} className={k === sort ? 'font-semibold text-[#2563EB]' : 'hover:text-[#2563EB]'} onClick={() => { onSort(k); setOpen(false) }}>{label}</button>)}
-            </div>
             {tags.length > 12 && (
               <input type="search" autoFocus value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="找标签…" aria-label="找标签"
                 onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) { onTag(shown[0][0]); setOpen(false) } }}

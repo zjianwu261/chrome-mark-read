@@ -17,7 +17,7 @@ import { ResizeHandle } from '../shared/ResizeHandle'
 
 /** Left column width / visibility of the 稍后阅读 page, remembered across visits. */
 const LAYOUT_KEY = 'savedLayout'
-const LEFT = { min: 260, max: 640, def: 360 }
+const LEFT = { min: 330, max: 640, def: 360 }
 interface Layout { left: number; leftHidden: boolean; sort?: SortKey }
 /** Inbox / 读完 / ★ / 归档 and the tag chosen in this tab (a reload keeps them; a newly opened page starts at Inbox). */
 const VIEW_KEY = 'mr-view'
@@ -25,7 +25,7 @@ const TAG_KEY = 'mr-tag'
 
 /** Order of the 正文 list. 最近阅读 uses the reading position's timestamp (this computer only). */
 type SortKey = 'added' | 'read' | 'title'
-const SORTS: Record<SortKey, string> = { added: '最近添加', read: '最近阅读', title: '标题' }
+const SORTS: Record<SortKey, string> = { read: '最近阅读', added: '最近添加', title: '标题' }
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -48,7 +48,7 @@ async function migrateExplanations() {
   await chrome.storage.local.set({ historyMigrated: true, deviceId: device })
 }
 
-const iconBtn = 'flex h-7 w-[26px] flex-none cursor-pointer items-center justify-center rounded-md text-[15px] leading-none hover:bg-gray-200/70 hover:text-gray-800'
+const iconBtn = 'flex h-7 w-6 flex-none cursor-pointer items-center justify-center rounded-md text-[15px] leading-none hover:bg-gray-200/70 hover:text-gray-800'
 
 export function SavedPages() {
   const [pages, setPages] = useState<SavedPageEntry[] | null>(null)
@@ -72,7 +72,7 @@ export function SavedPages() {
   /** Reading progress per saved page id (0–1). */
   const [progress, setProgress] = useState<Record<string, number>>({})
   const [readAt, setReadAt] = useState<Record<string, number>>({})
-  /** What the right-hand reader shows; undefined = the newest page of the default list. */
+  /** What the right-hand reader shows; undefined = the first one of Inbox. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
   // 设置 → 导入 → 「去看看」: close the settings and show that file.
   const openImported = useRef<(id: string) => void>(() => {})
@@ -103,9 +103,7 @@ export function SavedPages() {
   }
   const firstId = useRef<string>()
   const [layout, setLayout] = useState<Layout>({ left: LEFT.def, leftHidden: false })
-  useEffect(() => {
-    void chrome.storage.local.get(LAYOUT_KEY).then((d) => d[LAYOUT_KEY] && setLayout((l) => ({ ...l, ...d[LAYOUT_KEY] })))
-  }, [])
+  const layoutLoaded = useRef(false)
   const saveLayout = (patch: Partial<Layout>) => setLayout((l) => {
     const next = { ...l, ...patch }
     void chrome.storage.local.set({ [LAYOUT_KEY]: next })
@@ -116,17 +114,19 @@ export function SavedPages() {
     const load = async () => {
       await migratePages()
       const list = (await listPages()).filter((p) => !p.deleted).sort((a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
+      // Positions and the chosen order come with the list: they decide which article opens first.
+      const all = await chrome.storage.local.get(null)
+      const positions = Object.entries(all).filter(([k]) => k.startsWith(READ_POS_PREFIX + 'saved:'))
+        .map(([k, v]) => [k.slice((READ_POS_PREFIX + 'saved:').length), v as ReadPos | undefined] as const)
+      setProgress(Object.fromEntries(positions.map(([id, v]) => [id, Number(v?.ratio) || 0])))
+      // Only articles actually read count (the page auto-opens one, which stamps a 0% position).
+      setReadAt(Object.fromEntries(positions.map(([id, v]) => [id, (Number(v?.ratio) || 0) > 0.01 ? Number(v?.at) || 0 : 0])))
+      if (!layoutLoaded.current) { layoutLoaded.current = true; setLayout((l) => { const next = { ...l, ...all[LAYOUT_KEY] }; return { ...next, left: Math.max(LEFT.min, next.left) } }) }
       setPages(list)
       setDrive(((await chrome.storage.local.get('driveState')).driveState as DriveState | undefined) ?? { connected: false, status: '未连接' })
       await migrateExplanations()
       setSyncUsed(await chrome.storage.sync.getBytesInUse(null))
       setLocalIds(await articleIds().catch(() => new Set<string>()))
-      const all = await chrome.storage.local.get(null)
-      const positions = Object.entries(all).filter(([k]) => k.startsWith(READ_POS_PREFIX + 'saved:'))
-        .map(([k, v]) => [k.slice((READ_POS_PREFIX + 'saved:').length), v as ReadPos | undefined] as const)
-      setProgress(Object.fromEntries(positions.map(([id, v]) => [id, Number(v?.ratio) || 0])))
-      // Only articles actually read count (the page auto-opens the newest one, which stamps a 0% position).
-      setReadAt(Object.fromEntries(positions.map(([id, v]) => [id, (Number(v?.ratio) || 0) > 0.01 ? Number(v?.at) || 0 : 0])))
     }
     // Changes come in bursts (a sync writes several keys): one reload for all of them, never two at a time.
     let timer: number | undefined
@@ -258,10 +258,12 @@ export function SavedPages() {
   // Searching goes through everything, archived pages included; a chosen tag still applies.
   const shown = (q ? all : inView).filter((p) => (!tag || allTagsOf(p).includes(tag))
     && (!q || [p.title, p.url, p.siteName, ...allTagsOf(p)].some((s) => (s ?? '').toLowerCase().includes(q))))
-  const sort = layout.sort && layout.sort in SORTS ? layout.sort : 'added'
-  if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
-  // Opened ones first (most recent first), never-opened ones after them by date added.
-  else if (sort === 'read') shown.sort((a, b) => ((readAt[b.id] ?? 0) - (readAt[a.id] ?? 0)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
+  const sort = layout.sort && layout.sort in SORTS ? layout.sort : 'read'
+  const inOrder = (a: SavedPageEntry, b: SavedPageEntry) =>
+    sort === 'title' ? (a.title || a.url).localeCompare(b.title || b.url, 'zh')
+      // Opened ones first (most recent first), never-opened ones after them by date added.
+      : (sort === 'read' ? (readAt[b.id] ?? 0) - (readAt[a.id] ?? 0) : 0) || (b.savedAt ?? '').localeCompare(a.savedAt ?? '')
+  shown.sort(inOrder)
   // The page being read was deleted (here, in the reader, on another device): go on to the next one in the list.
   const seen = useRef({ all: new Set<string>(), shown: [] as string[] })
   useEffect(() => {
@@ -292,8 +294,8 @@ export function SavedPages() {
   }
 
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
-  // Opened on its own: the newest page in Inbox.
-  const first = live.find((p) => p.id === firstId.current) ?? inboxPages[0] ?? live[0]
+  // Opened on its own: the top one of Inbox (in the usual order, the article read last).
+  const first = live.find((p) => p.id === firstId.current) ?? [...inboxPages].sort(inOrder)[0] ?? live[0]
   firstId.current = first?.id
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
   const pendingCount = (pages ?? []).filter((p) => p.pending).length
@@ -320,7 +322,7 @@ export function SavedPages() {
                 onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setSearching(false) } }}
                 className="mr-1 h-7 min-w-0 flex-1 rounded-md border border-[#2563EB] bg-white px-2 text-[13px] text-gray-800 outline-none" />
             ) : <>
-              <Nav view={view} counts={{ inbox: inboxPages.length, done: live.length - inboxPages.length, star: all.filter((p) => isStarred(p)).length, archive: all.length - live.length }}
+              <Nav width={layout.left} view={view} counts={{ inbox: inboxPages.length, done: live.length - inboxPages.length, star: all.filter((p) => isStarred(p)).length, archive: all.length - live.length }}
                 tags={tags} tag={tag} onView={setView} onTag={setTag} untagged={untagged.length} onAutoTag={() => void autoTag()} tagging={tagging}
                 sorts={Object.entries(SORTS)} sort={sort} onSort={(k) => saveLayout({ sort: k as SortKey })} />
               <button onClick={() => setSearching(true)} title="搜索" aria-label="搜索" className={iconBtn}>
