@@ -1,14 +1,74 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-13HhknFK.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
 import { r as reactExports, j as jsxRuntimeExports, b as articleIds, g as getArticle, a as putArticle, c as clientExports } from "./idb-DmL6rQjH.js";
-import { c as DOCS_TAG, T as TAG_MAX, r as removeTag, d as renameTag, e as addTags, t as tagsOf, s as setTags, f as countTags, g as allTagsOf, h as tagPages, i as importFiles } from "./importFiles-Bc3Td_Er.js";
+import { c as DOCS_TAG, T as TAG_MAX, r as removeTag, d as renameTag, e as addTags, t as tagsOf, s as setTags, f as countTags, g as allTagsOf, h as tagPages, i as importFiles } from "./importFiles-BPcybTkf.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, l as listPages, e as editPages } from "./pages-BaO_STGz.js";
 import { p as putHistory } from "./history-DMMPXfsy.js";
 import { t as toInbox, a as setDone, s as setStarred, c as setArchived, f as isDone, e as READ_DONE, i as isStarred, h as StarIcon, S as StarButton, l as loadPrefs, o as onPrefsChanged, R as ResizeHandle, j as READ_POS_PREFIX, b as askAndDelete } from "./ResizeHandle-DWvMKBhE.js";
-const PAGE_DRAG_TYPE = "application/x-markread-page";
-function Nav({ width, view, counts, tags, tag, onView, onTag, untagged, onAutoTag, tagging, sorts, sort, onSort }) {
+const SORTS = { read: "最近阅读", added: "最近添加", title: "标题" };
+const DEFAULT_SORT = "read";
+function SortMenu({ sort, onSort, large }) {
   const [open, setOpen] = reactExports.useState(false);
-  const [sorting, setSorting] = reactExports.useState(false);
+  const box = reactExports.useRef(null);
+  reactExports.useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const outside = (e) => {
+      if (!box.current?.contains(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+    };
+    const esc = (e) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("click", outside, true);
+    window.addEventListener("keydown", esc);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener("click", outside, true);
+      window.removeEventListener("keydown", esc);
+      window.removeEventListener("blur", close);
+    };
+  }, [open]);
+  const icon = large ? 18 : 14;
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: box, className: "relative flex-none", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx(
+      "button",
+      {
+        "data-sort": true,
+        "aria-haspopup": "menu",
+        "aria-expanded": open,
+        "aria-label": "排序",
+        title: `排序：${SORTS[sort]}`,
+        onClick: () => setOpen(!open),
+        className: `flex items-center justify-center rounded-md hover:bg-gray-200/70 ${large ? "h-[30px] w-7" : "h-[24px] w-5"} ${sort === DEFAULT_SORT ? "text-gray-500 hover:text-gray-800" : "text-[#2563EB]"}`,
+        children: /* @__PURE__ */ jsxRuntimeExports.jsx("svg", { width: icon, height: icon, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, children: /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" }) })
+      }
+    ),
+    open && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { role: "menu", "aria-label": "排序", className: `absolute right-0 z-40 flex flex-col rounded-lg border border-gray-200 bg-white p-1 text-gray-700 shadow-lg ${large ? "top-9 w-36 text-[15px]" : "top-8 w-28 text-[12px]"}`, children: Object.keys(SORTS).map((k) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+      "button",
+      {
+        role: "menuitemradio",
+        "aria-checked": k === sort,
+        onClick: () => {
+          onSort(k);
+          setOpen(false);
+        },
+        className: `flex items-center justify-between rounded text-left hover:bg-gray-100 ${large ? "px-3 py-2.5" : "px-2 py-1"} ${k === sort ? "font-semibold text-[#2563EB]" : ""}`,
+        children: [
+          SORTS[k],
+          k === sort && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": true, children: "✓" })
+        ]
+      },
+      k
+    )) })
+  ] });
+}
+const PAGE_DRAG_TYPE = "application/x-markread-page";
+function Nav({ width, view, counts, tags, tag, onView, onTag, untagged, onAutoTag, tagging, sort, onSort }) {
+  const [open, setOpen] = reactExports.useState(false);
   const [filter, setFilter] = reactExports.useState("");
   const [draft, setDraft] = reactExports.useState();
   const [over, setOver] = reactExports.useState();
@@ -18,16 +78,13 @@ function Nav({ width, view, counts, tags, tag, onView, onTag, untagged, onAutoTa
     setFilter("");
   }, [open, tag]);
   reactExports.useEffect(() => {
-    if (!open && !sorting) return;
+    if (!open) return;
     const esc = (e) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        setSorting(false);
-      }
+      if (e.key === "Escape") setOpen(false);
     };
     addEventListener("keydown", esc);
     return () => removeEventListener("keydown", esc);
-  }, [open, sorting]);
+  }, [open]);
   const dropProps = (key, act) => ({
     onDragOver: (e) => {
       if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) {
@@ -77,41 +134,7 @@ function Nav({ width, view, counts, tags, tag, onView, onTag, untagged, onAutoTa
         children: "标签"
       }
     ),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "relative flex-none", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "button",
-        {
-          "data-sort": true,
-          "aria-haspopup": "menu",
-          "aria-expanded": sorting,
-          "aria-label": "排序",
-          title: `排序：${sorts.find(([k]) => k === sort)?.[1] ?? ""}`,
-          onClick: () => setSorting(!sorting),
-          className: `flex h-[24px] w-5 items-center justify-center rounded-md hover:bg-gray-200/70 ${sort === sorts[0][0] ? "hover:text-gray-800" : "text-[#2563EB]"}`,
-          children: /* @__PURE__ */ jsxRuntimeExports.jsx("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, children: /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" }) })
-        }
-      ),
-      sorting && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fixed inset-0 z-30", onClick: () => setSorting(false) }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { role: "menu", "aria-label": "排序", className: "absolute right-0 top-8 z-40 flex w-28 flex-col rounded-lg border border-gray-200 bg-white p-1 text-[12px] text-gray-700 shadow-lg", children: sorts.map(([k, label]) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
-          "button",
-          {
-            role: "menuitemradio",
-            "aria-checked": k === sort,
-            onClick: () => {
-              onSort(k);
-              setSorting(false);
-            },
-            className: `flex items-center justify-between rounded px-2 py-1 text-left hover:bg-gray-100 ${k === sort ? "font-semibold text-[#2563EB]" : ""}`,
-            children: [
-              label,
-              k === sort && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": true, children: "✓" })
-            ]
-          },
-          k
-        )) })
-      ] })
-    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(SortMenu, { sort, onSort }),
     open && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fixed inset-0 z-30", onClick: () => setOpen(false), onDragOver: () => setOpen(false) }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: panel, "data-tag-panel": true, className: "absolute inset-x-2 top-10 z-40 flex max-h-[60vh] flex-col gap-2 rounded-lg border border-gray-200 bg-white p-2 text-[12px] text-gray-700 shadow-lg", children: [
@@ -329,7 +352,6 @@ const LAYOUT_KEY = "savedLayout";
 const LEFT = { min: 330, max: 640, def: 360 };
 const VIEW_KEY = "mr-view";
 const TAG_KEY = "mr-tag";
-const SORTS = { read: "最近阅读", added: "最近添加", title: "标题" };
 const formatDate = (iso) => new Date(iso).toLocaleString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 async function migrateExplanations() {
   const d = await chrome.storage.local.get(["savedExplanations", "historyMigrated", "deviceId"]);
@@ -582,7 +604,7 @@ function SavedPages() {
   const knownTags = countTags(all).filter(([t]) => t !== DOCS_TAG);
   const tag = tagPick && countTags(all).some(([t]) => t === tagPick) ? tagPick : void 0;
   const shown = (q ? all : inView).filter((p) => (!tag || allTagsOf(p).includes(tag)) && (!q || [p.title, p.url, p.siteName, ...allTagsOf(p)].some((s) => (s ?? "").toLowerCase().includes(q))));
-  const sort = layout.sort && layout.sort in SORTS ? layout.sort : "read";
+  const sort = layout.sort && layout.sort in SORTS ? layout.sort : DEFAULT_SORT;
   const inOrder = (a, b) => sort === "title" ? (a.title || a.url).localeCompare(b.title || b.url, "zh") : (sort === "read" ? (readAt[b.id] ?? 0) - (readAt[a.id] ?? 0) : 0) || (b.savedAt ?? "").localeCompare(a.savedAt ?? "");
   shown.sort(inOrder);
   const seen = reactExports.useRef({ all: /* @__PURE__ */ new Set(), shown: [] });
@@ -673,7 +695,6 @@ function SavedPages() {
                 untagged: untagged.length,
                 onAutoTag: () => void autoTag(),
                 tagging,
-                sorts: Object.entries(SORTS),
                 sort,
                 onSort: (k) => saveLayout({ sort: k })
               }

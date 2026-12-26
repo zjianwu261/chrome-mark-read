@@ -12,6 +12,7 @@ import { tagPages } from '../shared/autoTag'
 import { DOCS_TAG, allTagsOf, countTags, setTags, tagsOf } from '../shared/tags'
 import { importFiles } from '../shared/importFiles'
 import { PageCard, formatSize } from './PageCard'
+import { DEFAULT_SORT, SORTS, type SortKey } from '../shared/SortMenu'
 import { isStarred } from '../shared/Star'
 import { ResizeHandle } from '../shared/ResizeHandle'
 
@@ -22,10 +23,6 @@ interface Layout { left: number; leftHidden: boolean; sort?: SortKey }
 /** Inbox / 读完 / ★ / 归档 and the tag chosen in this tab (a reload keeps them; a newly opened page starts at Inbox). */
 const VIEW_KEY = 'mr-view'
 const TAG_KEY = 'mr-tag'
-
-/** Order of the 正文 list. 最近阅读 uses the reading position's timestamp (this computer only). */
-type SortKey = 'added' | 'read' | 'title'
-const SORTS: Record<SortKey, string> = { read: '最近阅读', added: '最近添加', title: '标题' }
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -258,7 +255,7 @@ export function SavedPages() {
   // Searching goes through everything, archived pages included; a chosen tag still applies.
   const shown = (q ? all : inView).filter((p) => (!tag || allTagsOf(p).includes(tag))
     && (!q || [p.title, p.url, p.siteName, ...allTagsOf(p)].some((s) => (s ?? '').toLowerCase().includes(q))))
-  const sort = layout.sort && layout.sort in SORTS ? layout.sort : 'read'
+  const sort = layout.sort && layout.sort in SORTS ? layout.sort : DEFAULT_SORT
   const inOrder = (a: SavedPageEntry, b: SavedPageEntry) =>
     sort === 'title' ? (a.title || a.url).localeCompare(b.title || b.url, 'zh')
       // Opened ones first (most recent first), never-opened ones after them by date added.
@@ -324,7 +321,7 @@ export function SavedPages() {
             ) : <>
               <Nav width={layout.left} view={view} counts={{ inbox: inboxPages.length, done: live.length - inboxPages.length, star: all.filter((p) => isStarred(p)).length, archive: all.length - live.length }}
                 tags={tags} tag={tag} onView={setView} onTag={setTag} untagged={untagged.length} onAutoTag={() => void autoTag()} tagging={tagging}
-                sorts={Object.entries(SORTS)} sort={sort} onSort={(k) => saveLayout({ sort: k as SortKey })} />
+                sort={sort} onSort={(k) => saveLayout({ sort: k })} />
               <button onClick={() => setSearching(true)} title="搜索" aria-label="搜索" className={iconBtn}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
               </button>

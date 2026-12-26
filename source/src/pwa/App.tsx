@@ -177,7 +177,7 @@ export function App() {
   const savedUrls = new Set((pages ?? []).map((p) => normalizeUrl(p.url)))
   const addSheet = adding !== null && !needLogin && <AddLink initial={adding} existing={(u) => savedUrls.has(normalizeUrl(u))}
     onClose={() => setAdding(null)} onAdded={(items) => { setInbox(items); setAdding(null) }} />
-  return <>{settings}{addSheet}<List onSettings={() => setShowSettings(true)} onAdd={() => setAdding(undefined)}
+  return <>{settings}{addSheet}<List onSettings={() => setShowSettings(true)} onAdd={(url) => setAdding(url ? { url, title: '' } : undefined)}
     inbox={<InboxSection items={inbox} onChange={setInbox} />} pages={pages ?? []} loading={!pages} syncing={syncing} syncedAt={syncedAt} status={status ?? signError}
     needLogin={needLogin} offline={offline} onSync={() => void sync()} onOpen={openArticle}
     onSignOut={() => { signOut(); setNeedLogin(true); setPages(undefined) }}

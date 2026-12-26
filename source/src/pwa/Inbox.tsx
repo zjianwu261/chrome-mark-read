@@ -1,5 +1,5 @@
 /**
- * 「＋ 链接」: queue a web page for 稍后阅读 from the phone. The phone can't fetch other sites, so the
+ * 「＋ 添加链接」: queue a web page for 稍后阅读 from the phone. The phone can't fetch other sites, so the
  * link goes to Drive (inbox.json); the extension saves it on its next sync and the article then shows
  * up in the list. Also reachable as <app>/?add=<url>[&title=…] (e.g. from an iOS Shortcut in the share sheet).
  */
@@ -31,6 +31,14 @@ const normalize = (s: string) => {
   try { const x = new URL(u); return x.hostname.includes('.') ? x.href : '' } catch { return '' }
 }
 
+/** The link on the clipboard (iOS asks once with its own 粘贴 bubble); undefined = empty or not allowed. */
+export async function clipboardLink(): Promise<string | undefined> {
+  try {
+    const text = (await navigator.clipboard.readText()).trim()
+    return /https?:\/\/\S+/i.exec(text)?.[0] ?? (text || undefined)
+  } catch { return undefined }
+}
+
 export function AddLink({ initial, existing, onClose, onAdded }: {
   initial?: { url: string; title: string }; existing: (url: string) => boolean
   onClose: () => void; onAdded: (items: InboxItem[]) => void
@@ -60,15 +68,12 @@ export function AddLink({ initial, existing, onClose, onAdded }: {
       setBusy(false)
     }
   }
-  // 「粘贴」: the link straight from the clipboard, no keyboard (iOS asks once with its own 粘贴 bubble).
+  // 「粘贴」: straight from the clipboard, no keyboard. Nothing there / not allowed: type or long-press paste instead.
   const input = useRef<HTMLInputElement>(null)
   const paste = async () => {
-    try {
-      const text = (await navigator.clipboard.readText()).trim()
-      const link = /https?:\/\/\S+/i.exec(text)?.[0] ?? text
-      if (link) { setUrl(link); setErr(undefined) }
-      else input.current?.focus()
-    } catch { input.current?.focus() } // not allowed: type / long-press paste instead
+    const link = await clipboardLink()
+    if (link) { setUrl(link); setErr(undefined) }
+    else input.current?.focus()
   }
   return (
     // At the top of the screen: the iPhone keyboard comes up from the bottom and would cover a bottom sheet.
@@ -81,7 +86,7 @@ export function AddLink({ initial, existing, onClose, onAdded }: {
         </div>
         {initial?.title && <p className="mb-2 line-clamp-2 text-sm text-gray-600">{initial.title}</p>}
         <div className="flex gap-2">
-          <input ref={input} value={url} onChange={(e) => setUrl(e.target.value)} type="url" inputMode="url" enterKeyHint="done"
+          <input ref={input} autoFocus={!initial} value={url} onChange={(e) => setUrl(e.target.value)} type="url" inputMode="url" enterKeyHint="done"
             placeholder="粘贴网址" className="min-w-0 flex-1 rounded-xl bg-gray-100 px-3 py-2.5 text-[16px] outline-none" />
           {'clipboard' in navigator && (
             <button type="button" onClick={() => void paste()} className="shrink-0 rounded-xl bg-gray-100 px-3 text-[15px] text-[#2563EB]">粘贴</button>
