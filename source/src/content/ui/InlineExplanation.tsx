@@ -4,6 +4,8 @@ import { streamAiChat, lookupWord } from '../../shared/messages'
 import { NOTE_MAX, type ExplainEntry, type ExplainMatch } from '../../shared/sync'
 import { recordHistory } from '../../shared/history'
 import { Markdown } from '../../shared/Markdown'
+import { Pronunciation } from '../../shared/Pronunciation'
+import { extensionSound } from '../sound'
 import { PLACEHOLDER_CONTEXT, PLACEHOLDER_TEXT, renderPrompt } from '../../prompts'
 interface HighlightInfo {
   id: number
@@ -516,6 +518,7 @@ export function InlineExplanation({ highlight, checkContext, onClose, onSave, so
           ['--ie-line-height' as string]: String(prefs.lineHeight),
         }}
       >
+        <Pronunciation text={highlight.text} sound={extensionSound} />
         {messages.map((m, i) => {
           // Never show the plumbing: the system prompt, and the auto-generated
           // prompt built from the template (the user didn't type it).

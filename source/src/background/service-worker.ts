@@ -1,6 +1,6 @@
 import './pdf'
 import { getSettings, saveSettings, DEFAULT_SETTINGS } from '../shared/storage'
-import type { ExplainSelectionRequest, AiChatRequest, AiChatResponse, AiStreamStart, AiStreamEvent, DictionaryRequest, SavePageRequest } from '../shared/messages'
+import type { ExplainSelectionRequest, AiChatRequest, AiChatResponse, AiStreamStart, AiStreamEvent, DictionaryRequest, SoundRequest, SavePageRequest } from '../shared/messages'
 import { savePage, saveWithNotice } from './savePage'
 import { openSettingsWindow } from './settingsWindow'
 import { ankiAdd, ankiFields, ankiTest } from './anki'
@@ -10,6 +10,7 @@ import { refetchPage } from './refetch'
 import type { AnkiAddRequest } from '../shared/messages'
 import { AI_STREAM_PORT } from '../shared/messages'
 import { lookupDictionary } from '../ai/dictionary'
+import { phonetics, recording } from '../ai/pronounce'
 import { getProvider } from '../ai/provider'
 import { AIError } from '../ai/types'
 import { reconcileHighlights, startHighlightSync, LOCAL_HL_PREFIX, TOMBSTONES_KEY } from '../shared/sync'
@@ -140,6 +141,7 @@ interface Requests {
   OPEN_OPTIONS: object
   SAVE_PAGE: SavePageRequest
   DICT_LOOKUP: DictionaryRequest
+  WORD_SOUND: SoundRequest
   AI_CHAT: AiChatRequest
 }
 const handlers: { [K in keyof Requests]: Handler<Requests[K]> } = {
@@ -166,6 +168,11 @@ const handlers: { [K in keyof Requests]: Handler<Requests[K]> } = {
     return savePage(tab)
   },
   DICT_LOOKUP: (m) => lookupDictionary(m.word).catch((e) => ({ ok: false, error: `词典查询失败：${String(e?.message ?? e)}` })),
+  WORD_SOUND: async (m) => {
+    if (!m.accent) return { ok: true, phonetics: await phonetics(m.word) }
+    const audio = await recording(m.word, m.accent)
+    return { ok: !!audio, audio }
+  },
   AI_CHAT: (m) => handleAiChat(m),
 }
 

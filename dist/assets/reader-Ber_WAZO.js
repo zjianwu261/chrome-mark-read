@@ -1,11 +1,11 @@
 import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, e as editHighlights, S as SAVED_PAGES_KEY, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-DmL6rQjH.js";
-import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-SPWOaBmo.js";
+import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-pTTGmPc0.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, W as WIDTHS, a as setDone, S as StarButton, s as setStarred, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete, c as setArchived } from "./ResizeHandle-DWvMKBhE.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-BaO_STGz.js";
 import { t as tagsOf, c as tagNew } from "./autoTag-D7F1WpqY.js";
-import "./InlineExplanation-5T3I-e1p.js";
+import "./InlineExplanation-DHBwmuUn.js";
 import "./history-DMMPXfsy.js";
 const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
 function sanitize(html) {

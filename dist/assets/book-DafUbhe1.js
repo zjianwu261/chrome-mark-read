@@ -1,10 +1,10 @@
 import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-DmL6rQjH.js";
 import { O as Overlayer } from "./view-BDW4FABV.js";
 import { B as BOOK_MIME, l as listPages } from "./pages-BaO_STGz.js";
-import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-SPWOaBmo.js";
+import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-pTTGmPc0.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as StarButton, s as setStarred, i as isStarred, a as setDone, b as askAndDelete, W as WIDTHS, R as ResizeHandle, c as setArchived, d as savePrefs } from "./ResizeHandle-DWvMKBhE.js";
 import "./preload-helper-DChMlIcJ.js";
-import "./InlineExplanation-5T3I-e1p.js";
+import "./InlineExplanation-DHBwmuUn.js";
 import "./Markdown-DWHRjjWY.js";
 import "./history-DMMPXfsy.js";
 function fixedEnd(range, x, y) {

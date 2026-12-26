@@ -1,6 +1,72 @@
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
-import { r as reactExports, s as streamAiChat, l as lookupWord, j as jsxRuntimeExports, N as NOTE_MAX } from "./idb-DmL6rQjH.js";
+import { r as reactExports, j as jsxRuntimeExports, s as streamAiChat, l as lookupWord, N as NOTE_MAX } from "./idb-DmL6rQjH.js";
 import { r as recordHistory, P as PLACEHOLDER_TEXT, b as PLACEHOLDER_CONTEXT, c as renderPrompt } from "./history-DMMPXfsy.js";
+function singleWord(text) {
+  const w = text.trim().replace(/^[^a-z]+|[^a-z]+$/gi, "").replace(/’/g, "'");
+  if (/[\p{L}\p{N}]/u.test(text.replace(/’/g, "'").replace(w, ""))) return void 0;
+  return w.length > 1 && w.length <= 40 && /^[a-z]+(?:[-'][a-z]+)*$/i.test(w) ? w : void 0;
+}
+function speak(word, accent) {
+  if (typeof speechSynthesis === "undefined") throw new Error("no voice");
+  const u = new SpeechSynthesisUtterance(word);
+  u.lang = accent === "uk" ? "en-GB" : "en-US";
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+function Pronunciation({ text, sound }) {
+  const word = singleWord(text);
+  const [ipa, setIpa] = reactExports.useState({});
+  const [playing, setPlaying] = reactExports.useState();
+  const [failed, setFailed] = reactExports.useState(false);
+  reactExports.useEffect(() => {
+    let alive = true;
+    setIpa({});
+    if (word) sound.phonetics(word).then((p) => {
+      if (alive && p) setIpa(p);
+    }).catch(() => {
+    });
+    return () => {
+      alive = false;
+    };
+  }, [word, sound]);
+  if (!word) return null;
+  const play = async (accent) => {
+    setPlaying(accent);
+    setFailed(false);
+    try {
+      await sound.play(word, accent).catch(() => speak(word, accent));
+    } catch {
+      setFailed(true);
+    } finally {
+      setPlaying(void 0);
+    }
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mr-say", "data-say": word, children: [
+    ipa.any && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "mr-say-ipa", children: [
+      "/",
+      ipa.any,
+      "/"
+    ] }),
+    ["uk", "us"].map((a) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", "data-accent": a, disabled: playing === a, onClick: () => void play(a), title: `听${a === "uk" ? "英" : "美"}式发音`, children: [
+      a === "uk" ? "英" : "美",
+      ipa[a] && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "mr-say-ipa", children: [
+        "/",
+        ipa[a],
+        "/"
+      ] }),
+      " ",
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": true, children: "🔊" })
+    ] }, a)),
+    failed && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "没有找到读音" })
+  ] });
+}
+const PRONUNCIATION_CSS = `
+.mr-say { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 8px; font-size: 13px; line-height: 1.5; opacity: .85; user-select: text; }
+.mr-say button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid rgba(128, 128, 128, .35); border-radius: 7px; }
+.mr-say button:hover { border-color: #2563EB; }
+.mr-say button:disabled { opacity: .5; }
+.mr-say-ipa { font-family: "Lucida Sans Unicode", "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif; }
+`;
 const SHADOW_CSS = `
 /* Zero-size, absolutely-positioned host anchored at the document origin, so
    every absolutely-positioned child can use page coordinates directly. */
@@ -160,6 +226,7 @@ button { border: none; background: none; cursor: pointer; font: inherit; color: 
 .ie-send.ie-stop:hover { background: #374151; }
 
 ${MARKDOWN_CSS}
+${PRONUNCIATION_CSS}
 
 /* ---- note editor ---- */
 .ie-note {
@@ -203,6 +270,30 @@ ${MARKDOWN_CSS}
 }
 
 `;
+const ask = (msg) => chrome.runtime.sendMessage(msg);
+let ctx;
+const decoded = /* @__PURE__ */ new Map();
+const extensionSound = {
+  async phonetics(word) {
+    return (await ask({ type: "WORD_SOUND", word }))?.phonetics ?? {};
+  },
+  async play(word, accent) {
+    ctx ??= new AudioContext();
+    if (ctx.state === "suspended") void ctx.resume();
+    const key = `${accent}:${word}`;
+    let buf = decoded.get(key);
+    if (!buf) {
+      const audio = (await ask({ type: "WORD_SOUND", word, accent }))?.audio;
+      if (!audio) throw new Error("no recording");
+      buf = await ctx.decodeAudioData(Uint8Array.from(atob(audio), (c) => c.charCodeAt(0)).buffer);
+      decoded.set(key, buf);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start();
+  }
+};
 const MIN_WIDTH = 300;
 const MIN_HEIGHT = 200;
 const PREFS_KEY = "panelPrefs";
@@ -352,7 +443,7 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source, s
       if (el) el.scrollTop = el.scrollHeight;
     });
   }, []);
-  const ask = reactExports.useCallback(
+  const ask2 = reactExports.useCallback(
     (history) => {
       cancelRef.current?.();
       setLoading(true);
@@ -456,7 +547,7 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source, s
     }
     const init = buildInitialMessages(highlight.action, highlight.text, highlight.context);
     if (init.length > 0 && init[init.length - 1].role === "user") {
-      void ask(init);
+      void ask2(init);
     }
   }, []);
   const regenerate = () => {
@@ -467,7 +558,7 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source, s
     }
     const init = buildInitialMessages(highlight.action, highlight.text, highlight.context);
     setMessages(init);
-    if (init.length > 0 && init[init.length - 1].role === "user") void ask(init);
+    if (init.length > 0 && init[init.length - 1].role === "user") void ask2(init);
   };
   const stop = () => {
     cancelRef.current?.();
@@ -484,7 +575,7 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source, s
     setInput("");
     const history = [...messages, { role: "user", content: text }];
     setMessages(history);
-    void ask(history);
+    void ask2(history);
   };
   const openSettings = async () => {
     if (checkContext?.() === false) return;
@@ -650,6 +741,7 @@ function InlineExplanation({ highlight, checkContext, onClose, onSave, source, s
               ["--ie-line-height"]: String(prefs.lineHeight)
             },
             children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(Pronunciation, { text: highlight.text, sound: extensionSound }),
               messages.map((m, i) => {
                 if (m.role === "system") return null;
                 if (i === 0 && m.role === "user" && highlight.action.mode === "run") return null;

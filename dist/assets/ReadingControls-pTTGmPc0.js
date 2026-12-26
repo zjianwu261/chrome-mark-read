@@ -1,5 +1,5 @@
 import { r as reactExports, j as jsxRuntimeExports, N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, c as clientExports } from "./idb-DmL6rQjH.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-5T3I-e1p.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-DHBwmuUn.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./history-DMMPXfsy.js";
 import { a as Markdown } from "./Markdown-DWHRjjWY.js";
 import { g as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-DWvMKBhE.js";

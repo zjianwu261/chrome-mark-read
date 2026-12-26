@@ -1,3 +1,4 @@
+import type { Accent, Phonetics } from '../ai/pronounce'
 import type { ChatMessage } from './types'
 
 /** content script / sidepanel -> background: ask the configured AI provider */
@@ -27,6 +28,20 @@ export interface DictionaryResponse {
   ok: boolean
   text?: string
   error?: string
+}
+
+/** content script -> background: a word's IPA, or (with `accent`) its recording. */
+export interface SoundRequest {
+  type: 'WORD_SOUND'
+  word: string
+  accent?: Accent
+}
+
+export interface SoundResponse {
+  ok: boolean
+  phonetics?: Phonetics
+  /** MP3, base64. */
+  audio?: string
 }
 
 /** Instant dictionary lookup; resolves to Markdown (or a readable error). */

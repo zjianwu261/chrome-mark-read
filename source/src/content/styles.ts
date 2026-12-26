@@ -1,4 +1,5 @@
 import { MARKDOWN_CSS } from '../shared/markdownCss'
+import { PRONUNCIATION_CSS } from '../shared/Pronunciation'
 
 /**
  * CSS injected into the Shadow DOM so host page styles never leak in or out.
@@ -166,6 +167,7 @@ button { border: none; background: none; cursor: pointer; font: inherit; color: 
 .ie-send.ie-stop:hover { background: #374151; }
 
 ${MARKDOWN_CSS}
+${PRONUNCIATION_CSS}
 
 /* ---- note editor ---- */
 .ie-note {

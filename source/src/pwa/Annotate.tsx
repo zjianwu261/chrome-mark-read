@@ -13,6 +13,8 @@ import { TextIndex, squash } from '../shared/findText'
 import { caretAtPoint, rangeAtPoint } from '../shared/caret'
 import { dropExplain, NOTE_MAX, pushExplain, type ExplainEntry, type HighlightMark, type HighlightRecord } from '../shared/sync'
 import { Markdown } from './LazyMarkdown'
+import { audioUrl, freePhonetics } from '../ai/pronounce'
+import { PRONUNCIATION_CSS, Pronunciation, type Sound } from '../shared/Pronunciation'
 import { aiReady, ask, explain, EXPLAIN_LABEL } from './ai'
 import { editMarks, loadMarks, marksFor, onMarks } from './marks'
 
@@ -461,6 +463,12 @@ export function Annotator({ root, url, html, title, onNeedSettings }: { root: Re
   )
 }
 
+/** No background here: the recording plays straight from its address (no CORS needed for that). */
+const webSound: Sound = {
+  phonetics: freePhonetics,
+  play: (word, accent) => new Audio(audioUrl(word, accent)).play(),
+}
+
 interface SheetProps {
   url: string; target: Target; run?: boolean; note?: boolean; saved: HighlightRecord
   onClose: () => void; onNeedSettings: () => void; onRerun: () => void
@@ -558,6 +566,8 @@ export function Sheet({ url, target, run, note: startNote, saved, onClose, onNee
             </div>
           ) : null}
 
+          <style>{PRONUNCIATION_CSS}</style>
+          <Pronunciation text={target.mark.text} sound={webSound} />
           {explains.map((e, i) => (
             <div key={i} className="mb-4">
               <div className="muted mb-1 flex items-center text-xs">
