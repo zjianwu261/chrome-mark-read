@@ -1,5 +1,5 @@
 import { g as getArticle } from "./idb-DmL6rQjH.js";
-import { e as editPages, i as isDocEntry, l as listPages } from "./pages-BaO_STGz.js";
+import { e as editPages, i as isDocEntry, l as listPages } from "./pages-Dmezn2Po.js";
 import { g as getSettings } from "./history-DMMPXfsy.js";
 class AIError extends Error {
 }

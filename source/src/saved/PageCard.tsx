@@ -3,6 +3,7 @@ import { fileBadge, isDocEntry, isFileEntry } from '../shared/books'
 import { setArchived, setDone, setStarred } from '../shared/pageEdits'
 import type { SavedPageEntry } from '../shared/messages'
 import { READ_DONE, isDone } from '../shared/readPos'
+import { setShelf, shelfOf } from '../shared/shelves'
 import { StarButton, StarIcon, isStarred } from '../shared/Star'
 import { countTags, setTags, tagsOf } from '../shared/tags'
 import { PAGE_DRAG_TYPE } from './Nav'
@@ -22,6 +23,9 @@ interface Props {
   /** Tags in use, for completion. */
   knownTags: ReturnType<typeof countTags>
   onTag: (tag: string) => void
+  /** Folders to put it into (only in 「★ 星标」 and 「归档」); picking a new one asks for its name. */
+  shelves?: string[]
+  onNewShelf?: () => void
   /** Fraction read (0–1), and when it was last read (shown instead of the date when sorting by that). */
   progress: number
   readAt?: number
@@ -37,7 +41,7 @@ interface Props {
 }
 
 /** One entry of the list: title, one line of facts; the actions float over that line on hover, so nothing moves. */
-export function PageCard({ page: p, active, knownTags, onTag, progress, readAt, local, connected, task, onOpen, onDelete, onRefetch, onConvert }: Props) {
+export function PageCard({ page: p, active, knownTags, onTag, shelves, onNewShelf, progress, readAt, local, connected, task, onOpen, onDelete, onRefetch, onConvert }: Props) {
   const btn = 'whitespace-nowrap rounded px-1.5 py-0.5 hover:bg-gray-100'
   const done = isDone(p, progress)
   const busy = !!task && !task.includes('失败')
@@ -47,6 +51,9 @@ export function PageCard({ page: p, active, knownTags, onTag, progress, readAt, 
   const more = (v: string) => {
     if (v === 'refetch') onRefetch()
     else if (v === 'convert') onConvert()
+    else if (v === 'new-shelf') onNewShelf?.()
+    else if (v === 'no-shelf') void setShelf(p.id, undefined)
+    else if (v.startsWith('shelf:')) void setShelf(p.id, v.slice(6))
     else if (v === 'drive') window.open(`https://drive.google.com/file/d/${p.driveFileId}/view`, '_blank', 'noreferrer')
   }
   return (
@@ -94,11 +101,16 @@ export function PageCard({ page: p, active, knownTags, onTag, progress, readAt, 
           title={p.archived ? '取消归档' : '归档后离开 Inbox，在「归档」里能找到'}>{p.archived ? '取消归档' : '归档'}</button>
         <button onClick={onDelete} className={btn + ' hover:text-red-600'}>删除</button>
         <button onClick={() => setDraft(tags.join('，'))} className={btn} title="改标签">标签</button>
-        <select value="" onChange={(e) => more(e.target.value)} aria-label="更多操作" title="重新抓取、转成网页…" className="w-[26px] rounded bg-white py-0.5 text-[11px] outline-none hover:bg-gray-100">
+        <select value="" onChange={(e) => more(e.target.value)} aria-label="更多操作" title={shelves ? '放进文件夹、重新抓取、转成网页…' : '重新抓取、转成网页…'} className="w-[26px] rounded bg-white py-0.5 text-[11px] outline-none hover:bg-gray-100">
           <option value="" hidden>⋯</option>
           {!isFileEntry(p) && /^https?:/i.test(p.url) && <option value="refetch" disabled={busy}>重新抓取</option>}
           {(p.kind === 'pdf' || (p.kind === 'ebook' && p.format !== 'cbz')) && <option value="convert" disabled={busy}>转成网页</option>}
           {p.driveFileId && <option value="drive">在 Google Drive 中打开</option>}
+          {shelves && <optgroup label="放进文件夹">
+            {shelves.filter((s) => s !== shelfOf(p)).map((s) => <option key={s} value={'shelf:' + s}>📁 {s}</option>)}
+            <option value="new-shelf">＋ 新建文件夹…</option>
+            {shelfOf(p) && <option value="no-shelf">移出「{shelfOf(p)}」</option>}
+          </optgroup>}
         </select>
       </div>
       {task && <p className={`mt-0.5 text-[11px] ${busy ? 'text-[#2563EB]' : 'text-red-600'}`}>{task}</p>}

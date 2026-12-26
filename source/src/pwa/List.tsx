@@ -4,6 +4,7 @@ import type { SavedPageEntry } from '../shared/messages'
 import { isDone } from '../shared/readPos'
 import { SortMenu, type SortKey } from '../shared/SortMenu'
 import { byPlace, countPlaces, type View } from '../shared/places'
+import { SHELF_MAX, groupByShelf, hasShelves, matchShelf, shelfNames, shelfOf } from '../shared/shelves'
 import { StarIcon, isStarred } from '../shared/Star'
 import { allTagsOf, countTags, tagsOf } from '../shared/tags'
 import { FullscreenButton } from './FullscreenButton'
@@ -19,11 +20,13 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 
 
 interface ListProps {
   onArchive: (p: SavedPageEntry) => void; onDelete: (p: SavedPageEntry) => void
+  /** Into this folder, or out of the one it is in. */
+  onShelf: (p: SavedPageEntry, shelf: string | undefined) => void
   onSettings: () => void; onAdd: (url?: string) => void; inbox: React.ReactNode; pages: SavedPageEntry[]; loading: boolean; syncing: boolean; syncedAt?: string; status?: string; needLogin: boolean
   offline: Set<string>; onSync: () => void; onOpen: (id: string) => void
 }
 
-export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen }: ListProps) {
+export function List({ onArchive, onDelete, onShelf, onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen }: ListProps) {
   const [q, setQ] = useState('')
   /** Searching is rare: a magnifier in the top row, its field takes the place of 「添加链接」 while open. */
   const [searching, setSearching] = useState(false)
@@ -47,6 +50,59 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
   // 最近阅读: opened ones first (newest first), never-opened ones after them by date added.
   else if (sort === 'read') shown.sort((a, b) => (getReadAt(b.id) - getReadAt(a.id)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
   const go = (act: () => void) => { act(); setQ(''); setSearching(false); scrollTo(0, 0) }
+
+  // 「★ 星标」 and 「归档」 folder by folder (a search is one list); which ones are open stays on this device.
+  const shelfView = !k && hasShelves(view)
+  const groups = shelfView ? groupByShelf(shown) : undefined
+  const names = shelfNames(pages)
+  const [openAll, setOpenAll] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('mr-shelves') || '[]') as string[] } catch { return [] } })
+  const open = openAll.filter((x) => x.startsWith(view + ':')).map((x) => x.slice(view.length + 1))
+  const toggle = (name: string, on = !open.includes(name)) => {
+    const next = [...openAll.filter((x) => x !== `${view}:${name}`), ...(on ? [`${view}:${name}`] : [])]
+    setOpenAll(next)
+    localStorage.setItem('mr-shelves', JSON.stringify(next))
+  }
+  const move = (p: SavedPageEntry, v: string) => {
+    if (v === 'none') return onShelf(p, undefined)
+    const name = v === 'new' ? matchShelf(prompt(`新文件夹的名称（最多 ${SHELF_MAX} 个字）`) ?? '', names) : v.slice(6)
+    if (!name) return
+    onShelf(p, name)
+    if (v === 'new') toggle(name, true)
+  }
+  const row = (p: SavedPageEntry) => {
+    const pos = getPos(p.id)
+    const done = finished(p)
+    return (
+      <li key={p.id}>
+        <SwipeRow right={{ label: p.archived ? '放回列表' : '归档', color: '#16a34a', run: () => onArchive(p) }}
+          left={{ label: '删除', color: '#dc2626', run: () => onDelete(p) }}>
+        <button onClick={() => onOpen(p.id)} className="block w-full border-b border-gray-100 px-4 py-3 text-left active:bg-gray-50">
+          <div className={`text-[15px] font-medium leading-snug ${done ? 'text-gray-400' : 'text-gray-900'}`}>
+            {isDocEntry(p) && <span className="mr-1 rounded bg-red-50 px-1 text-[11px] text-red-600">{fileBadge(p)}</span>}
+            {p.title || p.url}
+          </div>
+          <div className={`mt-1 flex items-center gap-2 text-xs text-gray-400 ${shelfView ? 'pr-12' : ''}`}>
+            {isStarred(p) && <span className="shrink-0" aria-label="已加星"><StarIcon on size={13} /></span>}
+            <span className="truncate">{p.siteName}</span>
+            <span className="shrink-0">{sort === 'read' && getReadAt(p.id) ? `读于 ${day(new Date(getReadAt(p.id)).toISOString())}` : day(p.savedAt)}</span>
+            {tagsOf(p).slice(0, 2).map((t) => <span key={t} className="shrink-0 text-[#2563EB]">#{t}</span>)}
+            {done ? <span className="shrink-0 text-emerald-600">已读完</span>
+              : pos != null ? <span className="shrink-0 text-[#2563EB]">读到 {Math.round(pos * 100)}%</span> : null}
+            {offline.has(p.id) && <span className="shrink-0" title="已缓存，可离线阅读">⤓</span>}
+          </div>
+        </button>
+        {shelfView && (
+          <select value="" aria-label={`放进文件夹：${p.title}`} onChange={(e) => move(p, e.target.value)} className="absolute bottom-1.5 right-2 w-[52px] rounded-md bg-white py-1 pl-1 text-[13px] text-gray-400">
+            <option value="" hidden>📁</option>
+            {names.filter((n) => n !== shelfOf(p)).map((n) => <option key={n} value={'shelf:' + n}>{n}</option>)}
+            <option value="new">＋ 新建文件夹…</option>
+            {shelfOf(p) && <option value="none">移出「{shelfOf(p)}」</option>}
+          </select>
+        )}
+        </SwipeRow>
+      </li>
+    )
+  }
 
   return (
     <div className="mx-auto min-h-screen max-w-2xl bg-white pb-[env(safe-area-inset-bottom)]">
@@ -92,34 +148,18 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
       {loading && <p className="p-8 text-center text-sm text-gray-400">正在载入…</p>}
       {!loading && shown.length === 0 && <p className="p-8 text-center text-sm text-gray-400">{q ? '没有匹配的文章' : '这里还没有文章'}</p>}
 
-      <ul>
-        {shown.map((p) => {
-          const pos = getPos(p.id)
-          const done = finished(p)
-          return (
-            <li key={p.id}>
-              <SwipeRow right={{ label: p.archived ? '放回列表' : '归档', color: '#16a34a', run: () => onArchive(p) }}
-                left={{ label: '删除', color: '#dc2626', run: () => onDelete(p) }}>
-              <button onClick={() => onOpen(p.id)} className="block w-full border-b border-gray-100 px-4 py-3 text-left active:bg-gray-50">
-                <div className={`text-[15px] font-medium leading-snug ${done ? 'text-gray-400' : 'text-gray-900'}`}>
-                  {isDocEntry(p) && <span className="mr-1 rounded bg-red-50 px-1 text-[11px] text-red-600">{fileBadge(p)}</span>}
-                  {p.title || p.url}
-                </div>
-                <div className="mt-1 flex items-center gap-2 text-xs text-gray-400">
-                  {isStarred(p) && <span className="shrink-0" aria-label="已加星"><StarIcon on size={13} /></span>}
-                  <span className="truncate">{p.siteName}</span>
-                  <span className="shrink-0">{sort === 'read' && getReadAt(p.id) ? `读于 ${day(new Date(getReadAt(p.id)).toISOString())}` : day(p.savedAt)}</span>
-                  {tagsOf(p).slice(0, 2).map((t) => <span key={t} className="shrink-0 text-[#2563EB]">#{t}</span>)}
-                  {done ? <span className="shrink-0 text-emerald-600">已读完</span>
-                    : pos != null ? <span className="shrink-0 text-[#2563EB]">读到 {Math.round(pos * 100)}%</span> : null}
-                  {offline.has(p.id) && <span className="shrink-0" title="已缓存，可离线阅读">⤓</span>}
-                </div>
-              </button>
-              </SwipeRow>
-            </li>
-          )
-        })}
-      </ul>
+      {groups?.shelves.map(([name, list]) => (
+        <section key={name} data-shelf={name}>
+          <button aria-expanded={open.includes(name)} onClick={() => toggle(name)} className="flex w-full items-center gap-2 border-b border-gray-100 px-4 py-3 text-left text-[15px] font-medium text-gray-700 active:bg-gray-50">
+            <span className="w-3 shrink-0 text-[11px] text-gray-400" aria-hidden>{open.includes(name) ? '▼' : '▶'}</span>
+            <span className="min-w-0 truncate">📁 {name}</span>
+            <span className="shrink-0 text-xs font-normal tabular-nums text-gray-400">{list.length}</span>
+          </button>
+          {open.includes(name) && <ul className="border-l-4 border-gray-100">{list.map(row)}</ul>}
+        </section>
+      ))}
+      {!!groups?.shelves.length && !!groups.loose.length && <p className="px-4 pb-1 pt-3 text-xs text-gray-400">未放进文件夹 {groups.loose.length}</p>}
+      <ul>{(groups?.loose ?? shown).map(row)}</ul>
       {syncedAt && <p className="p-4 text-center text-xs text-gray-300">上次同步 {new Date(syncedAt).toLocaleString('zh-CN')}</p>}
     </div>
   )

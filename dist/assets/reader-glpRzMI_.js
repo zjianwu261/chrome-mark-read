@@ -1,10 +1,10 @@
 import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, e as editHighlights, S as SAVED_PAGES_KEY, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-DmL6rQjH.js";
-import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-FywsRMJl.js";
+import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-CiAUAiG6.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, c as setArchived, a as setDone, S as StarButton, s as setStarred, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete } from "./ResizeHandle-DYaBUn0a.js";
-import { l as listPages, f as findSamePage, e as editPages } from "./pages-BaO_STGz.js";
-import { t as tagsOf, c as tagNew } from "./autoTag-D7F1WpqY.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, c as setArchived, a as setDone, S as StarButton, s as setStarred, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete } from "./ResizeHandle-B65VrYiP.js";
+import { l as listPages, f as findSamePage, e as editPages } from "./pages-Dmezn2Po.js";
+import { t as tagsOf, c as tagNew } from "./autoTag-DEWMivZe.js";
 import "./InlineExplanation-DHBwmuUn.js";
 import "./history-DMMPXfsy.js";
 const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";

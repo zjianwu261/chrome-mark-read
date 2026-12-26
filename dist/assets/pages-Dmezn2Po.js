@@ -93,7 +93,8 @@ async function dedupePages() {
       const [keep, ...rest] = group;
       const tags = [...new Set(group.flatMap((p) => [...p.folder ? [p.folder] : [], ...p.tags ?? []]))];
       const had = [...keep.folder ? [keep.folder] : [], ...keep.tags ?? []];
-      if (tags.length > had.length) keepPatch.set(keep.id, { tags, folder: void 0, updatedAt: Date.now() });
+      const shelf = keep.shelf ? void 0 : rest.find((p) => p.shelf)?.shelf;
+      if (tags.length > had.length || shelf) keepPatch.set(keep.id, { ...tags.length > had.length ? { tags, folder: void 0 } : {}, ...shelf ? { shelf } : {}, updatedAt: Date.now() });
       dropped.push(...rest.map((p) => p.id));
     }
     if (!dropped.length) return;

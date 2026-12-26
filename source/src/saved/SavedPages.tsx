@@ -14,12 +14,14 @@ import { importFiles } from '../shared/importFiles'
 import { PageCard, formatSize } from './PageCard'
 import { DEFAULT_SORT, SORTS, type SortKey } from '../shared/SortMenu'
 import { byPlace, countPlaces, type View } from '../shared/places'
+import { SHELVES_KEY, addShelf, groupByShelf, hasShelves, matchShelf, removeShelf, renameShelf, setShelf, shelfNames, shelfOf, type EmptyShelves, type ShelfView } from '../shared/shelves'
+import { ShelfList } from './ShelfList'
 import { ResizeHandle } from '../shared/ResizeHandle'
 
 /** Left column width / visibility of the 稍后阅读 page, remembered across visits. */
 const LAYOUT_KEY = 'savedLayout'
 const LEFT = { min: 260, max: 640, def: 360 }
-interface Layout { left: number; leftHidden: boolean; sort?: SortKey }
+interface Layout { left: number; leftHidden: boolean; sort?: SortKey; /** Open folders per list. */ shelves?: Partial<Record<ShelfView, string[]>> }
 /** Inbox / 读完 / ★ / 归档 and the tag chosen in this tab (a reload keeps them; a newly opened page starts at Inbox). */
 const VIEW_KEY = 'mr-view'
 const TAG_KEY = 'mr-tag'
@@ -60,8 +62,11 @@ export function SavedPages() {
   const [tagging, setTagging] = useState('')
   const [view, setViewState] = useState<View>(() => { const v = sessionStorage.getItem(VIEW_KEY); return v === 'done' || v === 'star' || v === 'archive' ? v : 'inbox' })
   const [tagPick, setTagPick] = useState(() => sessionStorage.getItem(TAG_KEY) || undefined)
-  const setView = (v: View) => { setViewState(v); sessionStorage.setItem(VIEW_KEY, v); setSearch(''); setTag(undefined) }
+  const setView = (v: View) => { setViewState(v); sessionStorage.setItem(VIEW_KEY, v); setSearch(''); setTag(undefined); setNaming(undefined) }
   const setTag = (t: string | undefined) => { setTagPick(t); if (t) sessionStorage.setItem(TAG_KEY, t); else sessionStorage.removeItem(TAG_KEY) }
+  /** Folders made here that may still be empty, and the name field for a new one (for this page). */
+  const [emptyShelves, setEmptyShelves] = useState<EmptyShelves>({})
+  const [naming, setNaming] = useState<{ page?: string }>()
   const [drive, setDrive] = useState<DriveState>({ connected: false, status: '未连接' })
   /** The search field is a button until it is needed (and stays open while it filters). */
   const [searching, setSearching] = useState(false)
@@ -119,6 +124,7 @@ export function SavedPages() {
       // Only articles actually read count (the page auto-opens one, which stamps a 0% position).
       setReadAt(Object.fromEntries(positions.map(([id, v]) => [id, (Number(v?.ratio) || 0) > 0.01 ? Number(v?.at) || 0 : 0])))
       if (!layoutLoaded.current) { layoutLoaded.current = true; setLayout((l) => { const next = { ...l, ...all[LAYOUT_KEY] }; return { ...next, left: Math.max(LEFT.min, next.left) } }) }
+      setEmptyShelves((all[SHELVES_KEY] ?? {}) as EmptyShelves)
       setPages(list)
       setDrive(((await chrome.storage.local.get('driveState')).driveState as DriveState | undefined) ?? { connected: false, status: '未连接' })
       await migrateExplanations()
@@ -261,6 +267,32 @@ export function SavedPages() {
       // Opened ones first (most recent first), never-opened ones after them by date added.
       : (sort === 'read' ? (readAt[b.id] ?? 0) - (readAt[a.id] ?? 0) : 0) || (b.savedAt ?? '').localeCompare(a.savedAt ?? '')
   shown.sort(inOrder)
+  // 「★ 星标」 and 「归档」 are shown folder by folder (a search is one list). With a tag chosen, only folders that have it.
+  const shelfView = !q && hasShelves(view) ? view : undefined
+  const groups = shelfView && groupByShelf(shown, tag ? [] : emptyShelves[shelfView])
+  if (groups) shown.splice(0, shown.length, ...groups.shelves.flatMap(([, l]) => l), ...groups.loose)
+  const allShelves = shelfNames(all, [...(emptyShelves.star ?? []), ...(emptyShelves.archive ?? [])])
+  const openShelves = (shelfView && layout.shelves?.[shelfView]) ?? []
+  const setOpenShelves = (open: string[]) => { if (shelfView) saveLayout({ shelves: { ...layout.shelves, [shelfView]: open } }) }
+  const createShelf = async (typed: string) => {
+    const name = matchShelf(typed, allShelves)
+    if (!name || !shelfView) return
+    await addShelf(shelfView, name)
+    if (naming?.page) await setShelf(naming.page, name)
+    setOpenShelves([...new Set([...openShelves, name])])
+  }
+  const renameOpen = async (from: string, typed: string) => {
+    // (Only the case changed: that is this folder itself.)
+    const to = matchShelf(typed, allShelves.filter((n) => n !== from))
+    if (!to) return
+    setOpenShelves([...new Set(openShelves.map((n) => (n === from ? to : n)))])
+    await renameShelf(from, to)
+  }
+  const dropShelf = (name: string) => {
+    const n = all.filter((p) => shelfOf(p) === name).length
+    if (n && !confirm(`删除文件夹「${name}」？里面的 ${n} 篇文章不会被删除，只是不再放在文件夹里（星标和归档里都是）。`)) return
+    void removeShelf(name)
+  }
   // The page being read was deleted (here, in the reader, on another device): go on to the next one in the list.
   const seen = useRef({ all: new Set<string>(), shown: [] as string[] })
   useEffect(() => {
@@ -298,9 +330,17 @@ export function SavedPages() {
   const pendingCount = (pages ?? []).filter((p) => p.pending).length
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : undefined)
   // Keep the article being read in sight in the list (opened, next one after a deletion, another view or tag chosen).
-  const pageList = useRef<HTMLUListElement>(null)
+  const pageList = useRef<HTMLDivElement>(null)
   const listed = !!current && shown.some((p) => p.id === current.key)
   useEffect(() => { if (listed) pageList.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [current?.key, view, tag, listed])
+
+  const card = (p: SavedPageEntry) => (
+    <PageCard key={p.id} page={p} active={current?.key === p.id} knownTags={knownTags} onTag={setTag} shelves={shelfView && allShelves}
+      onNewShelf={() => { setNaming({ page: p.id }); pageList.current?.parentElement?.scrollTo(0, 0) }}
+      progress={progress[p.id] ?? 0} readAt={sort === 'read' ? readAt[p.id] : undefined} local={localIds.has(p.id)} connected={drive.connected}
+      task={converting[p.id] ? (converting[p.id].startsWith('失败') ? `转成网页${converting[p.id]}` : converting[p.id]) : refetch[p.id] && (refetch[p.id].startsWith('失败') ? `重新抓取${refetch[p.id]}` : refetch[p.id])}
+      onOpen={() => openReader(p.url, p.title, p.id)} onDelete={() => void remove(p)} onRefetch={() => void refetchPage(p)} onConvert={() => void convertBook(p)} />
+  )
 
   return (
     <div className="page-theme flex h-screen overflow-hidden bg-[#F6F7F9] text-[#111827]" data-theme={theme}>
@@ -373,19 +413,16 @@ export function SavedPages() {
           {importBusy && <p className="mb-2 truncate text-[11px] text-[#2563EB]">{importBusy}</p>}
           {pages === null ? (
             <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>
-          ) : shown.length === 0 ? (
+          ) : shown.length === 0 && !groups?.shelves.length ? (
             <div className="py-16 text-center text-[13px] leading-relaxed text-gray-400">
 {q ? '没有匹配的结果' : tag ? `这里没有带「${tag}」标签的文章。` : view === 'archive' ? '没有归档的文章。' : view === 'done' ? '还没有读完的文章。读到末尾的会自动出现在这里。' : view === 'star' ? '还没有加星的文章。想反复读的，点文章上的 ☆，或把它拖到「★」上。' : all.length ? 'Inbox 清空了。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
             </div>
           ) : (
-            <ul ref={pageList} className="space-y-1">
-              {shown.map((p) => (
-                <PageCard key={p.id} page={p} active={current?.key === p.id} knownTags={knownTags} onTag={setTag}
-                  progress={progress[p.id] ?? 0} readAt={sort === 'read' ? readAt[p.id] : undefined} local={localIds.has(p.id)} connected={drive.connected}
-                  task={converting[p.id] ? (converting[p.id].startsWith('失败') ? `转成网页${converting[p.id]}` : converting[p.id]) : refetch[p.id] && (refetch[p.id].startsWith('失败') ? `重新抓取${refetch[p.id]}` : refetch[p.id])}
-                  onOpen={() => openReader(p.url, p.title, p.id)} onDelete={() => void remove(p)} onRefetch={() => void refetchPage(p)} onConvert={() => void convertBook(p)} />
-              ))}
-            </ul>
+            <div ref={pageList}>
+              {groups ? <ShelfList groups={groups} current={current?.key} open={openShelves} onOpen={setOpenShelves} naming={naming} onNaming={setNaming} onCreate={(n) => void createShelf(n)}
+                onRename={(a, b) => void renameOpen(a, b)} onRemove={dropShelf} onDropPage={(id, s) => void setShelf(id, s)} card={card} />
+                : <ul className="space-y-1">{shown.map(card)}</ul>}
+            </div>
           )}
         </div>
       </aside>

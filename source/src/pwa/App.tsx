@@ -56,7 +56,7 @@ export function App() {
     setToast({ text, undo })
     toastTimer.current = setTimeout(() => setToast(undefined), undo ? 5000 : 3000)
   }
-  const writePage = async (id: string, patch: { archived?: boolean; deleted?: boolean; rating?: number; done?: boolean }, optimistic: (ps: SavedPageEntry[]) => SavedPageEntry[]) => {
+  const writePage = async (id: string, patch: { archived?: boolean; deleted?: boolean; rating?: number; done?: boolean; shelf?: string }, optimistic: (ps: SavedPageEntry[]) => SavedPageEntry[]) => {
     let before: SavedPageEntry[] | undefined
     setPages((ps) => { before = ps; return ps && optimistic(ps) })
     try {
@@ -180,7 +180,8 @@ export function App() {
   return <>{settings}{addSheet}<List onSettings={() => setShowSettings(true)} onAdd={(url) => setAdding(url ? { url, title: '' } : undefined)}
     inbox={<InboxSection items={inbox} onChange={setInbox} />} pages={pages ?? []} loading={!pages} syncing={syncing} syncedAt={syncedAt} status={status ?? signError}
     needLogin={needLogin} offline={offline} onSync={() => void sync()} onOpen={openArticle}
-    onArchive={(p) => void changePage(p, p.archived ? 'unarchive' : 'archive')} onDelete={(p) => void changePage(p, 'delete')} />{toastView}</>
+    onArchive={(p) => void changePage(p, p.archived ? 'unarchive' : 'archive')} onDelete={(p) => void changePage(p, 'delete')}
+    onShelf={(p, shelf) => void writePage(p.id, { shelf }, (ps) => ps.map((x) => x.id === p.id ? { ...x, shelf } : x))} />{toastView}</>
 }
 
 function Setup() {

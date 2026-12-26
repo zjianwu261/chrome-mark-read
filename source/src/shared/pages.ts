@@ -93,7 +93,7 @@ export function findSamePage(list: SavedPageEntry[], url: string): SavedPageEntr
 
 /**
  * The same page saved more than once (older versions, or two devices at once): keep the earliest record
- * (its archive state / reading position), add the others' tags to it, and
+ * (its archive state / reading position), add the others' tags (and folder, if it has none) to it, and
  * delete the rest (the deletion syncs, and the sync trashes their Drive files). Deterministic, so every
  * device picks the same keeper.
  */
@@ -112,7 +112,8 @@ export async function dedupePages(): Promise<number> {
       const [keep, ...rest] = group
       const tags = [...new Set(group.flatMap((p) => [...(p.folder ? [p.folder] : []), ...(p.tags ?? [])]))]
       const had = [...(keep.folder ? [keep.folder] : []), ...(keep.tags ?? [])]
-      if (tags.length > had.length) keepPatch.set(keep.id, { tags, folder: undefined, updatedAt: Date.now() })
+      const shelf = keep.shelf ? undefined : rest.find((p) => p.shelf)?.shelf
+      if (tags.length > had.length || shelf) keepPatch.set(keep.id, { ...(tags.length > had.length ? { tags, folder: undefined } : {}), ...(shelf ? { shelf } : {}), updatedAt: Date.now() })
       dropped.push(...rest.map((p) => p.id))
     }
     if (!dropped.length) return
