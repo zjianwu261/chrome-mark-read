@@ -1,9 +1,10 @@
-import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, S as SAVED_PAGES_KEY, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-DmL6rQjH.js";
-import { T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls, s as squash } from "./ReadingControls-SPWOaBmo.js";
+import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, e as editHighlights, S as SAVED_PAGES_KEY, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-DmL6rQjH.js";
+import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-SPWOaBmo.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, W as WIDTHS, a as setDone, S as StarButton, s as setStarred, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete, c as setArchived } from "./ResizeHandle-DWvMKBhE.js";
-import { l as listPages } from "./pages-BaO_STGz.js";
+import { l as listPages, f as findSamePage, e as editPages } from "./pages-BaO_STGz.js";
+import { t as tagsOf, c as tagNew } from "./autoTag-D7F1WpqY.js";
 import "./InlineExplanation-5T3I-e1p.js";
 import "./history-DMMPXfsy.js";
 const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
@@ -285,7 +286,7 @@ function useArticleToc(content, key) {
   }, [content, key]);
   return toc;
 }
-function ArticleTocList({ entries, offsetTop = 0 }) {
+function ArticleTocList({ entries, offsetTop = 0, pick }) {
   const [current, setCurrent] = reactExports.useState(-1);
   reactExports.useEffect(() => {
     let raf = 0;
@@ -314,6 +315,50 @@ function ArticleTocList({ entries, offsetTop = 0 }) {
   reactExports.useEffect(() => {
     document.querySelector('[data-toc-current="true"]')?.scrollIntoView({ block: "nearest" });
   }, [current]);
+  if (pick) return /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "text-[13px] leading-snug", "data-toc-pick": true, children: entries.map((e, i) => {
+    const state = pick.state(i);
+    const below = pick.below(i);
+    return /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { className: "flex items-start gap-1.5 py-1 pr-1", style: { paddingLeft: 4 + e.depth * 14 }, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "label",
+        {
+          className: `flex min-w-0 flex-1 items-start gap-1.5 ${state === "empty" ? "opacity-50" : "cursor-pointer"}`,
+          title: state === "empty" ? "这一条没有正文" : state === "inside" ? "已经包含在上面勾选的那一篇里；勾上就单独存成一篇" : e.label,
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "input",
+              {
+                type: "checkbox",
+                className: "mt-0.5 flex-none",
+                checked: state === "on",
+                disabled: state === "empty",
+                onChange: () => pick.toggle(i),
+                ref: (el) => {
+                  if (el) el.indeterminate = state === "inside";
+                }
+              }
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 break-words", style: { color: i === current ? "var(--link)" : void 0, fontWeight: state === "on" ? 600 : void 0 }, children: e.label })
+          ]
+        }
+      ),
+      below && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          className: "flex-none text-[12px] hover:underline",
+          style: { color: "var(--link)" },
+          title: below.on ? "取消下面各条" : "把下面各条都勾上，每条一篇",
+          onClick: below.toggle,
+          children: [
+            below.on ? "取消" : "选",
+            "下面 ",
+            below.count,
+            " 篇"
+          ]
+        }
+      )
+    ] }, i);
+  }) });
   return /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "text-[13px] leading-snug", children: entries.map((e, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: /* @__PURE__ */ jsxRuntimeExports.jsx(
     "button",
     {
@@ -331,6 +376,216 @@ function ArticleTocList({ entries, offsetTop = 0 }) {
       children: e.label
     }
   ) }, i)) });
+}
+function bookPieces(root, entries) {
+  const starts = entries.map((e) => e.el.closest("h1, h2, h3, h4, h5, h6") ?? e.el);
+  const isAfter = (a, b) => !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const order = entries.map((_, i) => i).sort((a, b) => starts[a] === starts[b] ? a - b : isAfter(starts[a], starts[b]) ? 1 : -1);
+  const rank = [];
+  order.forEach((i, r) => {
+    rank[i] = r;
+  });
+  const lastUnder = entries.map((e, i) => {
+    let k = i;
+    while (k + 1 < entries.length && entries[k + 1].depth > e.depth) k++;
+    return k;
+  });
+  const isUnder = (j, i) => j > i && j <= lastUnder[i];
+  const rangeTo = (i, end) => {
+    const r = document.createRange();
+    r.setStartBefore(starts[i]);
+    if (end === void 0) r.setEnd(root, root.childNodes.length);
+    else r.setEndBefore(starts[end]);
+    return r;
+  };
+  const next = (i, stop) => order.slice(rank[i] + 1).find((j) => starts[j] !== starts[i] && stop(j));
+  const images = [...root.querySelectorAll("img")];
+  const own = entries.map((e, i) => {
+    const r = rangeTo(i, next(i, () => true));
+    const words = squash(r.toString());
+    return !!words && words !== squash(e.label) || images.some((img) => r.intersectsNode(img));
+  });
+  return {
+    own,
+    under: (i) => entries.map((_, j) => j).slice(i + 1, lastUnder[i] + 1),
+    cut(picked) {
+      const out = [];
+      for (const i of order) {
+        if (!picked.has(i)) continue;
+        if (order.slice(rank[i] + 1).some((j) => starts[j] === starts[i] && picked.has(j))) continue;
+        const end = next(i, (j) => picked.has(j) || !isUnder(j, i));
+        const inside = order.slice(rank[i], end === void 0 ? void 0 : rank[end]);
+        if (inside.some((k) => own[k])) out.push({ index: i, range: rangeTo(i, end) });
+      }
+      return out;
+    }
+  };
+}
+const isBlank = (n) => n.nodeType !== Node.ELEMENT_NODE ? n.nodeType !== Node.TEXT_NODE || !n.textContent?.trim() : n.tagName === "HR" || !n.textContent?.trim() && !n.matches("img, video, audio") && !n.querySelector("img, video, audio");
+function trim(el, side) {
+  for (let at = el; ; ) {
+    const n = at[side];
+    if (!n) return;
+    if (isBlank(n)) n.remove();
+    else if (n.nodeType === Node.ELEMENT_NODE) at = n;
+    else return;
+  }
+}
+function pieceHtml(range, title) {
+  const box = new DOMParser().parseFromString("", "text/html").body;
+  box.append(box.ownerDocument.importNode(range.cloneContents(), true));
+  trim(box, "firstChild");
+  trim(box, "lastChild");
+  let first = box.firstElementChild;
+  while (first && !first.previousSibling) {
+    if (squash(first.textContent ?? "") === squash(title) && !first.querySelector("img")) {
+      first.remove();
+      trim(box, "firstChild");
+      break;
+    }
+    first = first.firstElementChild;
+  }
+  const ids = new Set([...box.querySelectorAll("[id]")].map((x) => x.id));
+  for (const a of box.querySelectorAll('a[href^="#"]')) {
+    const id = a.getAttribute("href").slice(1);
+    let plain = id;
+    try {
+      plain = decodeURIComponent(id);
+    } catch {
+    }
+    if (!ids.has(id) && !ids.has(plain)) a.replaceWith(...a.childNodes);
+  }
+  return box.innerHTML.trim();
+}
+function BookToc({ entries, offsetTop, content, onSave }) {
+  const [picked, setPicked] = reactExports.useState();
+  const [busy, setBusy] = reactExports.useState(false);
+  const [said, setSaid] = reactExports.useState();
+  const picking = !!picked;
+  const pieces = reactExports.useMemo(() => picking && content.current ? bookPieces(content.current, entries) : void 0, [picking, entries, content]);
+  const cut = reactExports.useMemo(() => pieces && picked ? pieces.cut(picked) : [], [pieces, picked]);
+  const btn = "chip flex-none rounded-md px-2 py-0.5 disabled:opacity-50";
+  if (!picked || !pieces) return /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex flex-wrap items-center gap-2 text-[12.5px]", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-pick-start": true, className: btn, title: "把书里的文章挑出来，每篇单独存进稍后阅读", onClick: () => {
+        setSaid(void 0);
+        setPicked(/* @__PURE__ */ new Set());
+      }, children: "☑ 选文章另存" }),
+      said && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { "data-pick-said": true, role: "status", className: "muted min-w-0", children: [
+        said.text,
+        said.open && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ml-1.5 underline", style: { color: "var(--link)" }, onClick: said.open, children: "打开" })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(ArticleTocList, { entries, offsetTop })
+  ] });
+  const toggle = (which, on) => setPicked((old) => {
+    const s = new Set(old);
+    for (const i of which) {
+      if (on) s.add(i);
+      else s.delete(i);
+    }
+    return s;
+  });
+  const withText = entries.map((_, i) => i).filter((i) => pieces.own[i]);
+  const all = withText.length > 0 && withText.every((i) => picked.has(i));
+  const inside = new Set([...picked].flatMap((i) => pieces.under(i)));
+  const save = async () => {
+    setBusy(true);
+    try {
+      const articles = cut.map(({ index, range }) => ({
+        title: entries[index].label,
+        content: pieceHtml(range, entries[index].label),
+        anchor: entries[index].el.id,
+        range
+      }));
+      setSaid(await onSave(articles));
+      setPicked(void 0);
+    } catch (e) {
+      setSaid({ text: `没有存成：${e instanceof Error ? e.message : String(e)}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "bar sticky -top-4 z-10 -mx-1 mb-2 px-1 py-2 text-[12.5px]", "data-pick-bar": true, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            "data-pick-save": true,
+            className: "flex-none rounded-md px-2.5 py-0.5 font-medium text-white disabled:opacity-50",
+            style: { background: "var(--link)" },
+            disabled: busy || !cut.length,
+            onClick: () => void save(),
+            children: busy ? "正在保存…" : cut.length ? `另存为 ${cut.length} 篇` : "另存"
+          }
+        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-pick-all": true, className: btn, disabled: busy, onClick: () => setPicked(new Set(all ? [] : withText)), children: all ? "全不选" : "全选" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, disabled: busy, onClick: () => {
+          setPicked(void 0);
+          setSaid(void 0);
+        }, children: "取消" })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted mt-1.5 leading-snug", children: said?.text ?? "勾选的每一条单独存成一篇；勾上级会连同下面的小节存成一篇，小节也勾上就分开存。" })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(ArticleTocList, { entries, offsetTop, pick: {
+      state: (i) => picked.has(i) ? "on" : inside.has(i) ? "inside" : pieces.own[i] || pieces.under(i).some((k) => pieces.own[k]) ? "off" : "empty",
+      toggle: (i) => {
+        if (!busy) toggle([i], !picked.has(i));
+      },
+      below: (i) => {
+        const ks = pieces.under(i).filter((k) => pieces.own[k]);
+        if (!ks.length) return void 0;
+        const on = ks.every((k) => picked.has(k));
+        return { count: ks.length, on, toggle: () => {
+          if (!busy) toggle(ks, !on);
+        } };
+      }
+    } })
+  ] });
+}
+async function savePieces(bookId, book, articles) {
+  const list = await listPages();
+  const parent = list.find((p) => p.id === bookId);
+  const tags = parent ? tagsOf(parent) : [];
+  const key = LOCAL_HL_PREFIX + book.url.split("#")[0];
+  const marks = (await chrome.storage.local.get(key))[key] ?? {};
+  const now = Date.now();
+  const ids = [];
+  const recs = [];
+  let updated = 0;
+  for (const [i, a] of articles.entries()) {
+    const url = `markread://chapter/${encodeURIComponent(bookId)}/${encodeURIComponent(a.anchor)}`;
+    const same = findSamePage(list, url);
+    if (same) updated++;
+    const id = same?.id ?? crypto.randomUUID();
+    const savedAt = same?.savedAt ?? new Date(now - i).toISOString();
+    await putArticle({ id, title: a.title, url, siteName: book.title, byline: book.byline, content: a.content, savedAt });
+    if (a.marks.length) await editHighlights(url, (saved) => {
+      for (const m of a.marks) if (marks[m]) saved[m] ??= { ...marks[m] };
+    });
+    ids.push(id);
+    recs.push({
+      ...same ?? (tags.length ? { tags } : {}),
+      id,
+      title: a.title,
+      url,
+      siteName: book.title,
+      byline: book.byline || void 0,
+      savedAt,
+      size: new Blob([a.content]).size,
+      pending: true,
+      uploadError: void 0,
+      archived: void 0,
+      ...same?.done ? { done: false } : {},
+      updatedAt: now
+    });
+  }
+  const byId = new Map(recs.map((r) => [r.id, r]));
+  await editPages((l) => [...recs.filter((r) => !l.some((p) => p.id === r.id)), ...l.map((p) => byId.get(p.id) ?? p)]);
+  void tagNew(ids).finally(() => chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
+  }));
+  return { ids, updated };
 }
 const OPEN_SAVED_KEY = "readerOpenSaved";
 const SIDEBAR_MIN_VIEWPORT = 1100;
@@ -891,6 +1146,20 @@ function Reader() {
       children: iconsOnly ? archived ? "放回" : "🗄" : archived ? "取消归档" : "🗄 归档"
     }
   );
+  const tocList = toc.fromBook && archiveId && archived !== void 0 && view.kind === "ready" ? /* @__PURE__ */ jsxRuntimeExports.jsx(BookToc, { entries: toc.entries, offsetTop: bars.top, content, onSave: async (articles) => {
+    const within = (r, m) => r.compareBoundaryPoints(Range.START_TO_START, m) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, m) >= 0;
+    const { ids, updated } = await savePieces(archiveId, { title: view.title, byline: view.byline, url: view.url }, articles.map(({ range, ...a }) => ({
+      ...a,
+      marks: [...painted.current].filter(([, m]) => within(range, m)).map(([id]) => id)
+    })));
+    return {
+      text: `已存成 ${ids.length} 篇，在 Inbox 里${updated ? `（其中 ${updated} 篇以前存过，已更新）` : ""}。`,
+      open: () => {
+        if (EMBED) window.parent.postMessage({ source: "markread-settings", type: "open-page", id: ids[0] }, location.origin);
+        else window.open(chrome.runtime.getURL(`reader/index.html?saved=${encodeURIComponent(ids[0])}`));
+      }
+    };
+  } }) : /* @__PURE__ */ jsxRuntimeExports.jsx(ArticleTocList, { entries: toc.entries, offsetTop: bars.top });
   const deleteButton = archiveId && archived !== void 0 && view.kind === "ready" && /* @__PURE__ */ jsxRuntimeExports.jsx(
     "button",
     {
@@ -1033,7 +1302,7 @@ function Reader() {
                   }
                 )
               ] }),
-              notesTab === "toc" ? /* @__PURE__ */ jsxRuntimeExports.jsx(ArticleTocList, { entries: toc.entries, offsetTop: bars.top }) : marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，点「高亮」或「解释」，高亮、解释和笔记会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
+              notesTab === "toc" ? tocList : marks.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted text-[13px] leading-relaxed", children: "在正文里选中文字，点「高亮」或「解释」，高亮、解释和笔记会列在这里。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, true)) })
             ] })
           ]
         }
@@ -1069,7 +1338,7 @@ function Reader() {
                 /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "flex-1 text-[14px] font-semibold", children: "目录" }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "muted px-1.5 text-[15px] leading-none", "aria-label": "收起目录", title: "收起目录", onClick: () => setTocOpen(false), children: "»" })
               ] }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx(ArticleTocList, { entries: toc.entries, offsetTop: bars.top })
+              tocList
             ]
           }
         )

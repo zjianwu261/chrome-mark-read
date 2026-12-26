@@ -23,6 +23,8 @@ import { ResizeHandle } from '../shared/ResizeHandle'
 import { ReadingControls } from '../shared/ReadingControls'
 import { ReadingProgress } from '../shared/ReadingProgress'
 import { ArticleTocList, useArticleToc } from '../shared/ArticleToc'
+import { BookToc } from './BookToc'
+import { savePieces } from './savePieces'
 import { DEFAULT_PREFS, NOTES_WIDTH, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs } from '../shared/readerPrefs'
 
 const OPEN_SAVED_KEY = 'readerOpenSaved'
@@ -549,6 +551,22 @@ export function Reader() {
       {iconsOnly ? (archived ? '放回' : '🗄') : archived ? '取消归档' : '🗄 归档'}
     </button>
   )
+  /** 目录; a converted book's chapters can also be saved as articles of their own. */
+  const tocList = toc.fromBook && archiveId && archived !== undefined && view.kind === 'ready' ? (
+    <BookToc entries={toc.entries} offsetTop={bars.top} content={content} onSave={async (articles) => {
+      const within = (r: Range, m: Range) => r.compareBoundaryPoints(Range.START_TO_START, m) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, m) >= 0
+      const { ids, updated } = await savePieces(archiveId, { title: view.title, byline: view.byline, url: view.url }, articles.map(({ range, ...a }) => ({
+        ...a, marks: [...painted.current].filter(([, m]) => within(range, m)).map(([id]) => id),
+      })))
+      return {
+        text: `已存成 ${ids.length} 篇，在 Inbox 里${updated ? `（其中 ${updated} 篇以前存过，已更新）` : ''}。`,
+        open: () => {
+          if (EMBED) window.parent.postMessage({ source: 'markread-settings', type: 'open-page', id: ids[0] }, location.origin)
+          else window.open(chrome.runtime.getURL(`reader/index.html?saved=${encodeURIComponent(ids[0])}`))
+        },
+      }
+    }} />
+  ) : <ArticleTocList entries={toc.entries} offsetTop={bars.top} />
   const deleteButton = archiveId && archived !== undefined && view.kind === 'ready' && (
     <button data-delete aria-label="删除" className="chip flex-none rounded-md px-2 py-0.5 hover:!text-red-600" title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
       onClick={() => void remove(view.title)}>{iconsOnly ? '🗑' : '🗑 删除'}</button>
@@ -645,7 +663,7 @@ export function Reader() {
               <button className="muted flex-none rounded px-1.5 text-[15px] leading-none hover:text-[var(--link)]" title="隐藏批注栏" aria-label="隐藏批注栏"
                 onClick={() => updatePrefs({ sidebar: false })}>»</button>
             </div>
-            {notesTab === 'toc' ? <ArticleTocList entries={toc.entries} offsetTop={bars.top} />
+            {notesTab === 'toc' ? tocList
               : marks.length === 0
               ? <p className="muted text-[13px] leading-relaxed">在正文里选中文字，点「高亮」或「解释」，高亮、解释和笔记会列在这里。</p>
               : <ul>{orderedMarks.map((m) => markItem(m, true))}</ul>}
@@ -666,7 +684,7 @@ export function Reader() {
               <h2 className="flex-1 text-[14px] font-semibold">目录</h2>
               <button className="muted px-1.5 text-[15px] leading-none" aria-label="收起目录" title="收起目录" onClick={() => setTocOpen(false)}>»</button>
             </div>
-            <ArticleTocList entries={toc.entries} offsetTop={bars.top} />
+            {tocList}
           </nav>
         </>
       ) : (
