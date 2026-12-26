@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useScrolledAway } from './useScrolledAway'
 
 const icon = (d: string) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
@@ -19,19 +19,7 @@ const ICONS = {
 export function Dock({ eink, onTurn, archived, marks, onMarks, shareUrl, title, onArchive, onDelete, onRefetch }: {
   eink: boolean; onTurn?: (dir: 1 | -1) => void; archived: boolean; marks?: number; onMarks: () => void; shareUrl?: string; title?: string; onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void
 }) {
-  const [hidden, setHidden] = useState(false)
-  useEffect(() => {
-    let last = scrollY
-    const onScroll = () => {
-      const y = scrollY
-      const atEnd = y + innerHeight >= document.documentElement.scrollHeight - 40
-      if (atEnd || y < 60) setHidden(false)
-      else if (Math.abs(y - last) > 8) setHidden(y > last)
-      last = y
-    }
-    addEventListener('scroll', onScroll, { passive: true })
-    return () => removeEventListener('scroll', onScroll)
-  }, [])
+  const hidden = useScrolledAway()
   const share = async () => {
     if (!shareUrl) return
     if (navigator.share) { try { await navigator.share({ url: shareUrl, title }) } catch { /* cancelled */ } }

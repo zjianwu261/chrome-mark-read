@@ -17,6 +17,7 @@ import { loadMarks, markUrl, marksFor, onMarks } from './marks'
 import { getPos, loadArrows, loadMargin, MARGIN, pushReading, READ_DONE, saveArrows, saveMargin, setPos, touchRead } from './prefs'
 import { takeSharePos, useShareReturn } from './shareReturn'
 import { useEinkPaging } from './useEinkPaging'
+import { slideUp, useScrolledAway } from './useScrolledAway'
 import { usePinchSize } from './usePinchSize'
 import { APP_VERSION } from './version'
 
@@ -148,10 +149,14 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
   const [touchLog, setTouchLogState] = useState(touchLogOn)
   const { pageInfo, pageMask, turnRef } = useEinkPaging(eink, article, `${prefs.size} ${prefs.font} ${prefs.width} ${margin}`)
 
+  // 水墨屏模式 turns whole pages, measured from under the header: there it stays.
+  const away = useScrolledAway() && !showPrefs && !eink
+
   const theme = prefs.theme
   return (
     <div className="reader min-h-screen" data-theme={theme}>
-      <header className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
+      <div className="fixed inset-x-0 top-0 z-[11] h-[env(safe-area-inset-top)]" style={{ background: 'var(--bg)' }} />
+      <header style={slideUp(away)} className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <button onClick={onBack} className="px-2 py-1 text-[15px] text-[var(--link)]">‹ 列表</button>
         <div className="muted min-w-0 flex-1 truncate text-center text-sm">{article?.siteName || page?.siteName}{pageInfo && <span className="ml-2 tabular-nums">{pageInfo}</span>}</div>
         {onStar && page && <StarButton on={isStarred(page)} size={21} className="px-2 py-1" onChange={onStar} />}

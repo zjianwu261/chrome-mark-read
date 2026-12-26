@@ -1,6 +1,6 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-13HhknFK.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
 import { r as reactExports, j as jsxRuntimeExports, b as articleIds, g as getArticle, a as putArticle, c as clientExports } from "./idb-DmL6rQjH.js";
-import { c as DOCS_TAG, T as TAG_MAX, r as removeTag, d as renameTag, e as addTags, t as tagsOf, s as setTags, f as countTags, g as allTagsOf, h as tagPages, i as importFiles } from "./importFiles-BPcybTkf.js";
+import { c as DOCS_TAG, T as TAG_MAX, r as removeTag, d as renameTag, e as addTags, t as tagsOf, s as setTags, f as countTags, g as allTagsOf, h as tagPages, i as importFiles } from "./importFiles-CRmMZk6P.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, l as listPages, e as editPages } from "./pages-BaO_STGz.js";
 import { p as putHistory } from "./history-DMMPXfsy.js";
@@ -26,10 +26,12 @@ function SortMenu({ sort, onSort, large }) {
     window.addEventListener("click", outside, true);
     window.addEventListener("keydown", esc);
     window.addEventListener("blur", close);
+    window.addEventListener("scroll", close, { capture: true, passive: true });
     return () => {
       window.removeEventListener("click", outside, true);
       window.removeEventListener("keydown", esc);
       window.removeEventListener("blur", close);
+      window.removeEventListener("scroll", close, true);
     };
   }, [open]);
   const icon = large ? 18 : 14;

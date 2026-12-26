@@ -18,7 +18,8 @@ export function SortMenu({ sort, onSort, large }: { sort: SortKey; onSort: (sort
     window.addEventListener('click', outside, true)
     window.addEventListener('keydown', esc)
     window.addEventListener('blur', close) // a click into the reader's frame
-    return () => { window.removeEventListener('click', outside, true); window.removeEventListener('keydown', esc); window.removeEventListener('blur', close) }
+    window.addEventListener('scroll', close, { capture: true, passive: true })
+    return () => { window.removeEventListener('click', outside, true); window.removeEventListener('keydown', esc); window.removeEventListener('blur', close); window.removeEventListener('scroll', close, true) }
   }, [open])
   const icon = large ? 18 : 14
   return (

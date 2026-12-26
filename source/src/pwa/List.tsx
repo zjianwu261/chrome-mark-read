@@ -10,6 +10,7 @@ import { signIn } from './google'
 import { clipboardLink } from './Inbox'
 import { getPos, getReadAt, loadSort, saveSort } from './prefs'
 import { SwipeRow } from './Swipe'
+import { slideUp, useScrolledAway } from './useScrolledAway'
 import { APP_VERSION, forceUpdate } from './version'
 
 type View = 'inbox' | 'done' | 'star' | 'archive'
@@ -32,6 +33,7 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
   const [tagPick, setTagPick] = useState(() => sessionStorage.getItem('mr-tag') || undefined)
   const setTag = (t: string | undefined) => { setTagPick(t); setTagsOpen(false); if (t) sessionStorage.setItem('mr-tag', t); else sessionStorage.removeItem('mr-tag') }
   const [tagsOpen, setTagsOpen] = useState(false)
+  const away = useScrolledAway() && !searching && !tagsOpen
   const live = pages.filter((p) => !p.archived)
   const finished = (p: SavedPageEntry) => isDone(p, getPos(p.id))
   const inboxPages = live.filter((p) => !finished(p))
@@ -51,7 +53,9 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
 
   return (
     <div className="mx-auto min-h-screen max-w-2xl bg-white pb-[env(safe-area-inset-bottom)]">
-      <header className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+10px)] backdrop-blur">
+      {/* Keeps the titles out from under the phone's clock while the header is away. */}
+      <div className="fixed inset-x-0 top-0 z-[11] h-[env(safe-area-inset-top)] bg-white" />
+      <header style={slideUp(away)} className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+10px)] backdrop-blur">
         <div className="mb-2 flex items-center gap-1">
           <h1 className="flex-1 whitespace-nowrap text-lg font-semibold">稍后阅读 <span onClick={(e) => { const now = Date.now(); const el = e.currentTarget; if (now - Number(el.dataset.t || 0) < 400) { el.textContent = '正在更新…'; void forceUpdate() } el.dataset.t = String(now) }} title="双击：强制更新到最新版" className="select-none align-middle text-xs font-normal text-gray-400">v{APP_VERSION}</span></h1>
           <button onClick={onSync} disabled={syncing} className="rounded-lg px-2 py-1 text-sm text-[#2563EB] disabled:opacity-50">{syncing ? '同步中…' : '刷新'}</button>

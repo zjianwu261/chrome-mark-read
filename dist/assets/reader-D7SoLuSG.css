@@ -555,6 +555,10 @@
     z-index: 50;
   }
 
+  .z-\[11\] {
+    z-index: 11;
+  }
+
   .z-\[15\] {
     z-index: 15;
   }
@@ -789,6 +793,10 @@
 
   .h-\[30px\] {
     height: 30px;
+  }
+
+  .h-\[env\(safe-area-inset-top\)\] {
+    height: env(safe-area-inset-top);
   }
 
   .h-full {
