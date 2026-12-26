@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useDismiss } from '../shared/useDismiss'
+import type { View } from '../shared/places'
 
-export type View = 'inbox' | 'done' | 'star' | 'archive'
 const PLACES: [View, string][] = [['inbox', 'Inbox'], ['done', '读完'], ['star', '★ 星标'], ['archive', '归档']]
 
 /** One button for what the list shows (「Inbox 34 ▾」, or just the tag: there's no room for both); it opens the places and, below them, the tags of the current one. The menu hangs from the header. */

@@ -2,7 +2,7 @@ import { r as reactExports, j as jsxRuntimeExports, N as NOTE_MAX, e as editHigh
 import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-DHBwmuUn.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./history-DMMPXfsy.js";
 import { a as Markdown } from "./Markdown-DWHRjjWY.js";
-import { g as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-DWvMKBhE.js";
+import { g as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-DYaBUn0a.js";
 const isField = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 const keyOf = (e) => e.key.length === 1 ? e.key.toUpperCase() : /^(?:Key|Digit)(.)$/.exec(e.code)?.[1];
 function Toolbar(props) {

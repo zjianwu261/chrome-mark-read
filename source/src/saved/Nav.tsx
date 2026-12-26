@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { setArchived, setDone, setStarred, toInbox } from '../shared/pageEdits'
+import type { View } from '../shared/places'
 import { SortMenu, type SortKey } from '../shared/SortMenu'
 import { DOCS_TAG, TAG_MAX, addTags, removeTag, renameTag } from '../shared/tags'
 
-/** Where a page is: Inbox, 读完 or 归档; ★ picks the starred ones out of all three. */
-export type View = 'inbox' | 'done' | 'star' | 'archive'
 export const PAGE_DRAG_TYPE = 'application/x-markread-page'
 
 interface Props {
@@ -58,10 +57,10 @@ export function Nav({ roomy, tagged, syncing, onRefresh, view, counts, tags, tag
   const look = (key: string, on: boolean) => `rounded-md border px-1 py-0.5 text-[12px] whitespace-nowrap ${over === key ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]'
     : on ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'}`
   const PLACES: [View, string, string, (id: string) => void][] = [
-    ['inbox', 'Inbox', '还没读完的文章', (id) => void toInbox(id)],
+    ['inbox', 'Inbox', '还没读完、也没加星或归档的文章（拖到这里会去掉星标和归档）', (id) => void toInbox(id)],
     ['done', '读完', '读到末尾的文章，自动进来', (id) => void setDone([id], true)],
-    ['star', '★ 星标', '加了星标、想再读的文章，含已归档的', (id) => void setStarred(id, true)],
-    ['archive', '归档', '暂时不看的', (id) => void setArchived([id], true)],
+    ['star', '★ 星标', '想反复读的文章（不在 Inbox 里）', (id) => void setStarred(id, true)],
+    ['archive', '归档', '读完了、觉得还有用的文章', (id) => void setArchived([id], true)],
   ]
   const name = PLACES.find(([v]) => v === view)![1]
   const own = tag && tag !== DOCS_TAG ? tag : undefined

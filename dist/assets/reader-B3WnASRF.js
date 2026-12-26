@@ -1,8 +1,8 @@
 import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, e as editHighlights, S as SAVED_PAGES_KEY, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-DmL6rQjH.js";
-import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-pTTGmPc0.js";
+import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-FywsRMJl.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, c as setArchived, a as setDone, S as StarButton, s as setStarred, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete } from "./ResizeHandle-DWvMKBhE.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, c as setArchived, a as setDone, S as StarButton, s as setStarred, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete } from "./ResizeHandle-DYaBUn0a.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-BaO_STGz.js";
 import { t as tagsOf, c as tagNew } from "./autoTag-D7F1WpqY.js";
 import "./InlineExplanation-DHBwmuUn.js";
@@ -1164,7 +1164,7 @@ function Reader() {
           "data-archive": true,
           className: chip,
           onClick: () => void setArchived([archiveId], !archived),
-          title: archived ? `放回${done ? "「读完」" : " Inbox"}` : "归档后离开 Inbox 和「读完」，在「归档」里能找到",
+          title: archived ? `放回${done ? "「读完」" : starred ? "「★ 星标」" : " Inbox"}` : "归档：读完了、觉得还有用的。离开 Inbox 和「读完」，在「归档」里能找到",
           children: archived ? "取消归档" : brief ? "归档" : "🗄 归档"
         }
       ),
@@ -1187,7 +1187,7 @@ function Reader() {
             setDoneState(!done);
             void setDone([archiveId], !done);
           },
-          title: done ? "放回 Inbox" : "标为读完，离开 Inbox（读到末尾会自动标）",
+          title: done ? "改回没读完（没加星、没归档的回到 Inbox）" : "标为读完，离开 Inbox（读到末尾会自动标）",
           children: done ? "✓ 已读完" : "读完"
         }
       ),

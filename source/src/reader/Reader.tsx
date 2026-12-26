@@ -575,13 +575,13 @@ export function Reader() {
     <>
       {saved && <>
         <button data-archive className={chip} onClick={() => void setArchived([archiveId], !archived)}
-          title={archived ? `放回${done ? '「读完」' : ' Inbox'}` : '归档后离开 Inbox 和「读完」，在「归档」里能找到'}>
+          title={archived ? `放回${done ? '「读完」' : starred ? '「★ 星标」' : ' Inbox'}` : '归档：读完了、觉得还有用的。离开 Inbox 和「读完」，在「归档」里能找到'}>
           {archived ? '取消归档' : brief ? '归档' : '🗄 归档'}
         </button>
         <button data-delete className={`${chip} hover:!text-red-600`} title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
           onClick={() => void remove(view.title)}>{brief ? '删除' : '🗑 删除'}</button>
         <button data-done className={chip} onClick={() => { setDoneState(!done); void setDone([archiveId], !done) }}
-          title={done ? '放回 Inbox' : '标为读完，离开 Inbox（读到末尾会自动标）'}>{done ? '✓ 已读完' : '读完'}</button>
+          title={done ? '改回没读完（没加星、没归档的回到 Inbox）' : '标为读完，离开 Inbox（读到末尾会自动标）'}>{done ? '✓ 已读完' : '读完'}</button>
         <StarButton on={starred} size={15} label={!brief} className={chip} onChange={(v) => { setStarredState(v); void setStarred(archiveId, v) }} />
       </>}
       {/^https?:/i.test(view.url) && <button data-original className={chip} title="打开原网页" onClick={() => void chrome.tabs.create({ url: view.url })}>{brief ? '原网页' : '打开原网页'}</button>}

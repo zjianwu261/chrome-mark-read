@@ -4,7 +4,7 @@ import { i as importFiles } from "./importFiles-BqsM5qBQ.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, l as listPages, e as editPages } from "./pages-BaO_STGz.js";
 import { p as putHistory } from "./history-DMMPXfsy.js";
-import { t as toInbox, a as setDone, s as setStarred, c as setArchived, f as isDone, e as READ_DONE, i as isStarred, h as StarIcon, S as StarButton, l as loadPrefs, o as onPrefsChanged, R as ResizeHandle, j as READ_POS_PREFIX, b as askAndDelete } from "./ResizeHandle-DWvMKBhE.js";
+import { t as toInbox, a as setDone, s as setStarred, c as setArchived, f as isDone, e as READ_DONE, i as isStarred, h as StarIcon, S as StarButton, l as loadPrefs, o as onPrefsChanged, R as ResizeHandle, j as READ_POS_PREFIX, b as askAndDelete } from "./ResizeHandle-DYaBUn0a.js";
 import { d as DOCS_TAG, T as TAG_MAX, r as removeTag, e as renameTag, f as addTags, t as tagsOf, s as setTags, g as countTags, h as allTagsOf, i as tagPages } from "./autoTag-D7F1WpqY.js";
 function useDismiss(open, box, onClose) {
   reactExports.useEffect(() => {
@@ -113,10 +113,10 @@ function Nav({ roomy, tagged, syncing, onRefresh, view, counts, tags, tag, onVie
   });
   const look = (key, on) => `rounded-md border px-1 py-0.5 text-[12px] whitespace-nowrap ${over === key ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : on ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"}`;
   const PLACES = [
-    ["inbox", "Inbox", "还没读完的文章", (id) => void toInbox(id)],
+    ["inbox", "Inbox", "还没读完、也没加星或归档的文章（拖到这里会去掉星标和归档）", (id) => void toInbox(id)],
     ["done", "读完", "读到末尾的文章，自动进来", (id) => void setDone([id], true)],
-    ["star", "★ 星标", "加了星标、想再读的文章，含已归档的", (id) => void setStarred(id, true)],
-    ["archive", "归档", "暂时不看的", (id) => void setArchived([id], true)]
+    ["star", "★ 星标", "想反复读的文章（不在 Inbox 里）", (id) => void setStarred(id, true)],
+    ["archive", "归档", "读完了、觉得还有用的文章", (id) => void setArchived([id], true)]
   ];
   const name = PLACES.find(([v]) => v === view)[1];
   const own = tag && tag !== DOCS_TAG ? tag : void 0;
@@ -368,7 +368,7 @@ function PageCard({ page: p, active, knownTags, onTag, progress, readAt, local, 
             className: "absolute bottom-1 right-1 card-actions items-center gap-0.5 rounded-md border border-gray-200 bg-white px-1 text-[11px] text-gray-500 shadow-sm",
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(StarButton, { on: isStarred(p), size: 13, className: btn, onChange: (v) => void setStarred(p.id, v) }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => void setDone([p.id], !done), className: btn, title: done ? "放回 Inbox" : "标为读完，离开 Inbox", children: done ? "未读完" : "读完" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => void setDone([p.id], !done), className: btn, title: done ? "改回没读完（没加星、没归档的回到 Inbox）" : "标为读完，离开 Inbox", children: done ? "未读完" : "读完" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx(
                 "button",
                 {
@@ -394,6 +394,16 @@ function PageCard({ page: p, active, knownTags, onTag, progress, readAt, local, 
     }
   );
 }
+function byPlace(pages, finished) {
+  const live = pages.filter((p) => !p.archived);
+  return {
+    inbox: live.filter((p) => !finished(p) && !isStarred(p)),
+    done: live.filter(finished),
+    star: pages.filter(isStarred),
+    archive: pages.filter((p) => p.archived)
+  };
+}
+const countPlaces = (places) => ({ inbox: places.inbox.length, done: places.done.length, star: places.star.length, archive: places.archive.length });
 const LAYOUT_KEY = "savedLayout";
 const LEFT = { min: 260, max: 640, def: 360 };
 const VIEW_KEY = "mr-view";
@@ -645,8 +655,8 @@ function SavedPages() {
   const all = pages ?? [];
   const live = all.filter((p) => !p.archived);
   const finished = (p) => isDone(p, progress[p.id]);
-  const inboxPages = live.filter((p) => !finished(p));
-  const inView = view === "star" ? all.filter(isStarred) : view === "archive" ? all.filter((p) => p.archived) : view === "done" ? live.filter(finished) : inboxPages;
+  const places = byPlace(all, finished);
+  const inView = places[view];
   const tags = countTags(inView);
   const knownTags = countTags(all).filter(([t]) => t !== DOCS_TAG);
   const tag = tagPick && countTags(all).some(([t]) => t === tagPick) ? tagPick : void 0;
@@ -683,7 +693,7 @@ function SavedPages() {
     }
   };
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0);
-  const first = live.find((p) => p.id === firstId.current) ?? [...inboxPages].sort(inOrder)[0] ?? live[0];
+  const first = live.find((p) => p.id === firstId.current) ?? [...places.inbox].sort(inOrder)[0] ?? live[0];
   firstId.current = first?.id;
   const syncPercent = Math.round(syncUsed / chrome.storage.sync.QUOTA_BYTES * 100);
   const pendingCount = (pages ?? []).filter((p) => p.pending).length;
@@ -738,7 +748,7 @@ function SavedPages() {
                 onRefresh: () => void (drive.connected ? chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
                 }) : connectDrive()),
                 view,
-                counts: { inbox: inboxPages.length, done: live.length - inboxPages.length, star: all.filter((p) => isStarred(p)).length, archive: all.length - live.length },
+                counts: countPlaces(places),
                 tags,
                 tag,
                 onView: setView,
@@ -835,7 +845,7 @@ function SavedPages() {
           children: [
             tagging && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mb-1 truncate px-1 text-[11.5px] text-[#2563EB]", "data-tagging": true, children: tagging }),
             importBusy && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mb-2 truncate text-[11px] text-[#2563EB]", children: importBusy }),
-            pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : tag ? `这里没有带「${tag}」标签的文章。` : view === "archive" ? "没有归档的文章。" : view === "done" ? "还没有读完的文章。读到末尾的会自动出现在这里。" : view === "star" ? "还没有加星的文章。想以后再读的，点文章上的 ☆，或把它拖到「★」上。" : all.length ? "Inbox 清空了。" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { ref: pageList, className: "space-y-1", children: shown.map((p) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+            pages === null ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] text-gray-400", children: "加载中…" }) : shown.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-16 text-center text-[13px] leading-relaxed text-gray-400", children: q ? "没有匹配的结果" : tag ? `这里没有带「${tag}」标签的文章。` : view === "archive" ? "没有归档的文章。" : view === "done" ? "还没有读完的文章。读到末尾的会自动出现在这里。" : view === "star" ? "还没有加星的文章。想反复读的，点文章上的 ☆，或把它拖到「★」上。" : all.length ? "Inbox 清空了。" : "还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { ref: pageList, className: "space-y-1", children: shown.map((p) => /* @__PURE__ */ jsxRuntimeExports.jsx(
               PageCard,
               {
                 page: p,

@@ -7,13 +7,13 @@ import { articleIds, getArticle, putArticle } from '../shared/idb'
 import { askAndDelete } from '../shared/deletePage'
 import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
 import { READ_POS_PREFIX, isDone, type ReadPos } from '../shared/readPos'
-import { Nav, type View } from './Nav'
+import { Nav } from './Nav'
 import { tagPages } from '../shared/autoTag'
 import { DOCS_TAG, allTagsOf, countTags, setTags, tagsOf } from '../shared/tags'
 import { importFiles } from '../shared/importFiles'
 import { PageCard, formatSize } from './PageCard'
 import { DEFAULT_SORT, SORTS, type SortKey } from '../shared/SortMenu'
-import { isStarred } from '../shared/Star'
+import { byPlace, countPlaces, type View } from '../shared/places'
 import { ResizeHandle } from '../shared/ResizeHandle'
 
 /** Left column width / visibility of the 稍后阅读 page, remembered across visits. */
@@ -246,8 +246,8 @@ export function SavedPages() {
   const all = pages ?? []
   const live = all.filter((p) => !p.archived)
   const finished = (p: SavedPageEntry) => isDone(p, progress[p.id])
-  const inboxPages = live.filter((p) => !finished(p))
-  const inView = view === 'star' ? all.filter(isStarred) : view === 'archive' ? all.filter((p) => p.archived) : view === 'done' ? live.filter(finished) : inboxPages
+  const places = byPlace(all, finished)
+  const inView = places[view]
   const tags = countTags(inView)
   const knownTags = countTags(all).filter(([t]) => t !== DOCS_TAG)
   // The chosen tag may be gone by now (renamed, removed, none left here).
@@ -292,7 +292,7 @@ export function SavedPages() {
 
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
   // Opened on its own: the top one of Inbox (in the usual order, the article read last).
-  const first = live.find((p) => p.id === firstId.current) ?? [...inboxPages].sort(inOrder)[0] ?? live[0]
+  const first = live.find((p) => p.id === firstId.current) ?? [...places.inbox].sort(inOrder)[0] ?? live[0]
   firstId.current = first?.id
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
   const pendingCount = (pages ?? []).filter((p) => p.pending).length
@@ -319,7 +319,7 @@ export function SavedPages() {
                 onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setSearching(false) } }}
                 className="mr-1 h-7 min-w-0 flex-1 rounded-md border border-[#2563EB] bg-white px-2 text-[13px] text-gray-800 outline-none" />
             ) : <>
-              <Nav roomy={layout.left >= 320} tagged={shown.length} syncing={!!drive.syncing || connecting} onRefresh={() => void (drive.connected ? chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {}) : connectDrive())} view={view} counts={{ inbox: inboxPages.length, done: live.length - inboxPages.length, star: all.filter((p) => isStarred(p)).length, archive: all.length - live.length }}
+              <Nav roomy={layout.left >= 320} tagged={shown.length} syncing={!!drive.syncing || connecting} onRefresh={() => void (drive.connected ? chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {}) : connectDrive())} view={view} counts={countPlaces(places)}
                 tags={tags} tag={tag} onView={setView} onTag={setTag} untagged={untagged.length} onAutoTag={() => void autoTag()} tagging={tagging}
                 sort={sort} onSort={(k) => saveLayout({ sort: k })} />
               <button onClick={() => setSearching(true)} title="搜索" aria-label="搜索" className={iconBtn}>
@@ -375,7 +375,7 @@ export function SavedPages() {
             <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>
           ) : shown.length === 0 ? (
             <div className="py-16 text-center text-[13px] leading-relaxed text-gray-400">
-{q ? '没有匹配的结果' : tag ? `这里没有带「${tag}」标签的文章。` : view === 'archive' ? '没有归档的文章。' : view === 'done' ? '还没有读完的文章。读到末尾的会自动出现在这里。' : view === 'star' ? '还没有加星的文章。想以后再读的，点文章上的 ☆，或把它拖到「★」上。' : all.length ? 'Inbox 清空了。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
+{q ? '没有匹配的结果' : tag ? `这里没有带「${tag}」标签的文章。` : view === 'archive' ? '没有归档的文章。' : view === 'done' ? '还没有读完的文章。读到末尾的会自动出现在这里。' : view === 'star' ? '还没有加星的文章。想反复读的，点文章上的 ☆，或把它拖到「★」上。' : all.length ? 'Inbox 清空了。' : '还没有保存任何网页。在网页上点扩展图标 →「保存正文」，或按 Alt+Shift+S。'}
             </div>
           ) : (
             <ul ref={pageList} className="space-y-1">

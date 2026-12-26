@@ -244,7 +244,7 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
             {/* Reading to the end marks it by itself; this shows it, and changes it either way. */}
             {onDone && page && (
               <div className="mb-6 mt-10 border-t pt-6 text-center" style={{ borderColor: 'var(--line)' }}>
-                <button className="chip rounded-lg px-4 py-2 text-sm" onClick={() => onDone(!isDone(page, getPos(id)))}>{isDone(page, getPos(id)) ? '✓ 已读完 · 放回 Inbox' : '标为读完'}</button>
+                <button className="chip rounded-lg px-4 py-2 text-sm" onClick={() => onDone(!isDone(page, getPos(id)))}>{isDone(page, getPos(id)) ? `✓ 已读完 · ${page.archived || isStarred(page) ? '改回没读完' : '放回 Inbox'}` : '标为读完'}</button>
               </div>
             )}
           </article>

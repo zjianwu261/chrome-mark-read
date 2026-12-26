@@ -89,7 +89,7 @@ export function PageCard({ page: p, active, knownTags, onTag, progress, readAt, 
       <div hidden={draft != null} onClick={(e) => e.stopPropagation()} data-card-actions
         className="absolute bottom-1 right-1 card-actions items-center gap-0.5 rounded-md border border-gray-200 bg-white px-1 text-[11px] text-gray-500 shadow-sm">
         <StarButton on={isStarred(p)} size={13} className={btn} onChange={(v) => void setStarred(p.id, v)} />
-        <button onClick={() => void setDone([p.id], !done)} className={btn} title={done ? '放回 Inbox' : '标为读完，离开 Inbox'}>{done ? '未读完' : '读完'}</button>
+        <button onClick={() => void setDone([p.id], !done)} className={btn} title={done ? '改回没读完（没加星、没归档的回到 Inbox）' : '标为读完，离开 Inbox'}>{done ? '未读完' : '读完'}</button>
         <button onClick={() => void setArchived([p.id], !p.archived)} className={btn}
           title={p.archived ? '取消归档' : '归档后离开 Inbox，在「归档」里能找到'}>{p.archived ? '取消归档' : '归档'}</button>
         <button onClick={onDelete} className={btn + ' hover:text-red-600'}>删除</button>

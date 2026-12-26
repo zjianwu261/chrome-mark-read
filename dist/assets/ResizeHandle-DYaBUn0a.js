@@ -60,7 +60,7 @@ function StarButton({ on, onChange, size = 14, label = false, className = "", st
       type: "button",
       "aria-pressed": on,
       "aria-label": "星标",
-      title: on ? "取消星标" : "加星标：以后想再读的",
+      title: on ? "取消星标" : "加星标：想反复读的，离开 Inbox，在「★ 星标」里找",
       style,
       className: `inline-flex items-center gap-1 ${className}`,
       onClick: (e) => {
@@ -83,7 +83,7 @@ async function setDone(ids, done) {
   await editPages((list) => list.map((p) => set.has(p.id) && p.done !== done ? { ...p, done, updatedAt: Date.now() } : p));
 }
 async function toInbox(id) {
-  await editPages((list) => list.map((p) => p.id === id && (p.archived || p.done !== false) ? { ...p, archived: void 0, done: false, updatedAt: Date.now() } : p));
+  await editPages((list) => list.map((p) => p.id === id && (p.archived || p.done !== false || isStarred(p)) ? { ...p, archived: void 0, done: false, ...isStarred(p) ? { rating: void 0 } : {}, updatedAt: Date.now() } : p));
 }
 async function setStarred(id, on) {
   await editPages((list) => list.map((p) => p.id === id && isStarred(p) !== on ? { ...p, rating: on ? STARRED : void 0, updatedAt: Date.now() } : p));

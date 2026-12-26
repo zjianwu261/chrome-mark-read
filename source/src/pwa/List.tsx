@@ -3,12 +3,13 @@ import { fileBadge, isDocEntry } from '../shared/books'
 import type { SavedPageEntry } from '../shared/messages'
 import { isDone } from '../shared/readPos'
 import { SortMenu, type SortKey } from '../shared/SortMenu'
+import { byPlace, countPlaces, type View } from '../shared/places'
 import { StarIcon, isStarred } from '../shared/Star'
 import { allTagsOf, countTags, tagsOf } from '../shared/tags'
 import { FullscreenButton } from './FullscreenButton'
 import { signIn } from './google'
 import { clipboardLink } from './Inbox'
-import { PlaceMenu, type View } from './PlaceMenu'
+import { PlaceMenu } from './PlaceMenu'
 import { getPos, getReadAt, loadSort, saveSort } from './prefs'
 import { SwipeRow } from './Swipe'
 import { slideUp, useScrolledAway } from './useScrolledAway'
@@ -32,10 +33,9 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
   const [tagPick, setTagPick] = useState(() => sessionStorage.getItem('mr-tag') || undefined)
   const setTag = (t: string | undefined) => { setTagPick(t); if (t) sessionStorage.setItem('mr-tag', t); else sessionStorage.removeItem('mr-tag') }
   const away = useScrolledAway() && !searching
-  const live = pages.filter((p) => !p.archived)
   const finished = (p: SavedPageEntry) => isDone(p, getPos(p.id))
-  const inboxPages = live.filter((p) => !finished(p))
-  const inView = view === 'star' ? pages.filter(isStarred) : view === 'archive' ? pages.filter((p) => p.archived) : view === 'done' ? live.filter(finished) : inboxPages
+  const places = byPlace(pages, finished)
+  const inView = places[view]
   const tags = countTags(inView)
   const tag = tagPick && pages.some((p) => allTagsOf(p).includes(tagPick)) ? tagPick : undefined
   const [sort, setSort] = useState<SortKey>(loadSort)
@@ -55,7 +55,7 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
       <header style={slideUp(away)} className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+10px)] backdrop-blur">
         <div className="mb-2 flex items-center gap-1">
           <h1 className="mr-1 shrink-0 whitespace-nowrap text-base font-semibold">稍后阅读 <span onClick={(e) => { const now = Date.now(); const el = e.currentTarget; if (now - Number(el.dataset.t || 0) < 400) { el.textContent = '正在更新…'; void forceUpdate() } el.dataset.t = String(now) }} title="双击：强制更新到最新版" className="select-none align-middle text-xs font-normal text-gray-400">v{APP_VERSION}</span></h1>
-          <PlaceMenu view={view} counts={{ inbox: inboxPages.length, done: live.length - inboxPages.length, star: pages.filter((p) => isStarred(p)).length, archive: pages.length - live.length }}
+          <PlaceMenu view={view} counts={countPlaces(places)}
             tags={tags} tag={tag} tagged={inView.filter((p) => !tag || allTagsOf(p).includes(tag)).length} onView={(v) => go(() => { setView(v); setTag(undefined) })} onTag={(t) => go(() => setTag(t))} />
           <span className="flex-1" />
           <button onClick={onSync} disabled={syncing} aria-label={syncing ? '同步中' : '刷新'} className="shrink-0 rounded-lg px-1.5 py-1 text-[#2563EB] disabled:opacity-50">
