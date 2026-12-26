@@ -30,6 +30,12 @@ test('service worker answers its messages', async () => {
   assert.equal((c.storage.local.data.savedPages as unknown[]).length, 1)
   const id = (c.storage.local.data.savedPages as { id: string }[])[0].id
   assert.ok(await getArticle(id))
+  // Edited by hand and archived: saving the page again brings it back into the list and leaves the text alone.
+  const rec = () => (c.storage.local.data.savedPages as { edited?: boolean; archived?: boolean; title: string }[])[0]
+  await c.storage.local.set({ savedPages: [{ ...rec(), edited: true, archived: true }] })
+  const again = await send({ type: 'SAVE_PAGE', article: { title: 'New', content: '<p>new</p>', url: 'https://ex.com/1', byline: '', siteName: 'ex' } }) as { ok: boolean; message: string }
+  assert.match(again.message, /没有覆盖/)
+  assert.deepEqual([(await getArticle(id))?.content, rec().title, rec().archived, rec().edited], ['<p>hi</p>', 'T', undefined, true])
   assert.deepEqual(await send({ type: 'PAGE_DELETE', id }), { ok: true })
   assert.equal((c.storage.local.data.savedPages as { deleted?: boolean }[])[0].deleted, true)
   assert.equal(await getArticle(id), undefined)

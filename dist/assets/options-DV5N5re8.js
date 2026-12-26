@@ -1,5 +1,5 @@
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-DmL6rQjH.js";
-import { I as IMPORT_ACCEPT, i as importFiles } from "./importFiles-C9Tkf2de.js";
+import { I as IMPORT_ACCEPT, i as importFiles } from "./importFiles-CKWmgs0v.js";
 import { s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, g as getSettings, d as defaultActions, a as saveSettings } from "./history-DMMPXfsy.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";

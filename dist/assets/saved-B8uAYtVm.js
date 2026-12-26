@@ -1,10 +1,10 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-13HhknFK.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
 import { r as reactExports, j as jsxRuntimeExports, b as articleIds, g as getArticle, a as putArticle, c as clientExports } from "./idb-DmL6rQjH.js";
-import { i as importFiles } from "./importFiles-C9Tkf2de.js";
+import { i as importFiles } from "./importFiles-CKWmgs0v.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { e as editPages, i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, l as listPages } from "./pages-Dmezn2Po.js";
 import { p as putHistory } from "./history-DMMPXfsy.js";
-import { t as toInbox, a as setDone, s as setStarred, c as setArchived, f as isDone, e as READ_DONE, i as isStarred, h as StarIcon, S as StarButton, l as loadPrefs, o as onPrefsChanged, R as ResizeHandle, j as READ_POS_PREFIX, b as askAndDelete } from "./ResizeHandle-B65VrYiP.js";
+import { t as toInbox, a as setDone, s as setStarred, c as setArchived, f as isDone, e as READ_DONE, i as isStarred, j as StarIcon, S as StarButton, l as loadPrefs, o as onPrefsChanged, R as ResizeHandle, k as READ_POS_PREFIX, g as REFETCH_EDITED, b as askAndDelete } from "./ResizeHandle-m9M2bQY4.js";
 import { d as DOCS_TAG, T as TAG_MAX, r as removeTag, e as renameTag, f as addTags, t as tagsOf, s as setTags, g as countTags, h as allTagsOf, i as tagPages } from "./autoTag-DEWMivZe.js";
 function useDismiss(open, box, onClose) {
   reactExports.useEffect(() => {
@@ -616,11 +616,18 @@ function SavedPages() {
   const [progress, setProgress] = reactExports.useState({});
   const [readAt, setReadAt] = reactExports.useState({});
   const [sel, setSel] = reactExports.useState();
+  const unsaved = reactExports.useRef(false);
+  const mayLeave = () => {
+    if (unsaved.current && !confirm("正在编辑的文章有改动还没保存，离开会丢掉。要离开吗？")) return false;
+    unsaved.current = false;
+    return true;
+  };
   const openImported = reactExports.useRef(() => {
   });
   reactExports.useEffect(() => {
     const onMessage = (e) => {
       const d = e.data;
+      if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "unsaved") unsaved.current = !!d.on;
       if (e.origin === location.origin && d?.source === "markread-settings" && d.type === "open-page" && d.id) openImported.current(d.id);
     };
     window.addEventListener("message", onMessage);
@@ -716,13 +723,14 @@ function SavedPages() {
   const [refetch, setRefetch] = reactExports.useState({});
   const [reloadNonce, setReloadNonce] = reactExports.useState(0);
   const refetchPage = async (p) => {
+    if (p.edited && !confirm(REFETCH_EDITED)) return;
     setRefetch((r) => ({ ...r, [p.id]: "正在重新抓取…" }));
     const res = await chrome.runtime.sendMessage({ type: "PAGE_REFETCH", id: p.id }).catch((e) => ({ ok: false, error: String(e) }));
     setRefetch((r) => {
       const { [p.id]: _x, ...rest } = r;
       return res?.ok ? rest : { ...rest, [p.id]: `失败：${res?.error ?? "后台没有响应"}` };
     });
-    if (res?.ok) setReloadNonce((n) => n + 1);
+    if (res?.ok && !unsaved.current) setReloadNonce((n) => n + 1);
   };
   const remove = async (p) => {
     await askAndDelete(p);
@@ -736,7 +744,10 @@ function SavedPages() {
     const q2 = cand ? `saved=${encodeURIComponent(cand)}` : `url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`;
     return chrome.runtime.getURL(`reader/index.html?${q2}&embed=1`);
   };
-  const openReader = (url, title, id) => setSel({ key: id ?? url, src: readerSrc(url, title, id) });
+  const openReader = (url, title, id) => {
+    const next = { key: id ?? url, src: readerSrc(url, title, id) };
+    if (next.src === current?.src || mayLeave()) setSel(next);
+  };
   const [converting, setConverting] = reactExports.useState({});
   const convertBook = async (p) => {
     const say = (m) => setConverting((c) => ({ ...c, [p.id]: m }));
@@ -788,7 +799,7 @@ function SavedPages() {
   };
   const openById = async (id) => {
     const p = (await listPages()).find((x) => x.id === id);
-    if (p) setSel({ key: id, src: p.kind === "pdf" ? chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(id)}`) : p.kind === "ebook" ? chrome.runtime.getURL(`book/index.html#saved=${encodeURIComponent(id)}&embed=1`) : readerSrc(p.url, p.title, id) });
+    if (p && (p.id === current?.key || mayLeave())) setSel({ key: id, src: p.kind === "pdf" ? chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(id)}`) : p.kind === "ebook" ? chrome.runtime.getURL(`book/index.html#saved=${encodeURIComponent(id)}&embed=1`) : readerSrc(p.url, p.title, id) });
   };
   openImported.current = (id) => {
     setSettingsOpen(false);
@@ -845,6 +856,7 @@ function SavedPages() {
     if (!pages) return;
     const { all: all2, shown: before } = seen.current;
     if (sel && all2.has(sel.key) && !pages.some((p) => p.id === sel.key)) {
+      unsaved.current = false;
       const i = before.indexOf(sel.key);
       const next = i < 0 ? void 0 : [...before.slice(i + 1), ...before.slice(0, i).reverse()].map((id) => pages.find((p) => p.id === id)).find((p) => p);
       if (next) openReader(next.url, next.title, next.id);
@@ -874,6 +886,9 @@ function SavedPages() {
   const syncPercent = Math.round(syncUsed / chrome.storage.sync.QUOTA_BYTES * 100);
   const pendingCount = (pages ?? []).filter((p) => p.pending).length;
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : void 0);
+  reactExports.useEffect(() => {
+    unsaved.current = false;
+  }, [current?.src, reloadNonce]);
   const pageList = reactExports.useRef(null);
   const listed = !!current && shown.some((p) => p.id === current.key);
   reactExports.useEffect(() => {

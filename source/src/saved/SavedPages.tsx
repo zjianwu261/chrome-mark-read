@@ -6,6 +6,7 @@ import type { DriveState } from '../background/drive'
 import { articleIds, getArticle, putArticle } from '../shared/idb'
 import { askAndDelete } from '../shared/deletePage'
 import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
+import { REFETCH_EDITED } from '../shared/pageEdits'
 import { READ_POS_PREFIX, isDone, type ReadPos } from '../shared/readPos'
 import { Nav } from './Nav'
 import { tagPages } from '../shared/autoTag'
@@ -76,11 +77,19 @@ export function SavedPages() {
   const [readAt, setReadAt] = useState<Record<string, number>>({})
   /** What the right-hand reader shows; undefined = the first one of Inbox. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
+  /** The article on the right is being edited and has changes: opening another one asks first. */
+  const unsaved = useRef(false)
+  const mayLeave = () => {
+    if (unsaved.current && !confirm('正在编辑的文章有改动还没保存，离开会丢掉。要离开吗？')) return false
+    unsaved.current = false
+    return true
+  }
   // 设置 → 导入 → 「去看看」: close the settings and show that file.
   const openImported = useRef<(id: string) => void>(() => {})
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      const d = e.data as { source?: string; type?: string; id?: string }
+      const d = e.data as { source?: string; type?: string; id?: string; on?: boolean }
+      if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'unsaved') unsaved.current = !!d.on
       if (e.origin === location.origin && d?.source === 'markread-settings' && d.type === 'open-page' && d.id) openImported.current(d.id)
     }
     window.addEventListener('message', onMessage)
@@ -166,10 +175,11 @@ export function SavedPages() {
   const [refetch, setRefetch] = useState<Record<string, string>>({})
   const [reloadNonce, setReloadNonce] = useState(0)
   const refetchPage = async (p: SavedPageEntry) => {
+    if (p.edited && !confirm(REFETCH_EDITED)) return
     setRefetch((r) => ({ ...r, [p.id]: '正在重新抓取…' }))
     const res = await chrome.runtime.sendMessage({ type: 'PAGE_REFETCH', id: p.id }).catch((e) => ({ ok: false, error: String(e) })) as { ok: boolean; error?: string }
     setRefetch((r) => { const { [p.id]: _x, ...rest } = r; return res?.ok ? rest : { ...rest, [p.id]: `失败：${res?.error ?? '后台没有响应'}` } })
-    if (res?.ok) setReloadNonce((n) => n + 1)
+    if (res?.ok && !unsaved.current) setReloadNonce((n) => n + 1)
   }
 
   const remove = async (p: SavedPageEntry) => {
@@ -187,8 +197,10 @@ export function SavedPages() {
     const q = cand ? `saved=${encodeURIComponent(cand)}` : `url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`
     return chrome.runtime.getURL(`reader/index.html?${q}&embed=1`)
   }
-  const openReader = (url: string, title: string, id?: string) =>
-    setSel({ key: id ?? url, src: readerSrc(url, title, id) })
+  const openReader = (url: string, title: string, id?: string) => {
+    const next = { key: id ?? url, src: readerSrc(url, title, id) }
+    if (next.src === current?.src || mayLeave()) setSel(next)
+  }
 
   // Local PDFs and e-books: the file itself goes into IndexedDB (read by the PDF / e-book reader) and is uploaded to Drive as is.
   // 转成网页: an e-book as one saved article (chapters in order, pictures inlined, a 目录 on top); the book stays.
@@ -235,7 +247,7 @@ export function SavedPages() {
   /** A saved page's own record in the reader (also right after importing, before the list has reloaded). */
   const openById = async (id: string) => {
     const p = (await listPages()).find((x) => x.id === id)
-    if (p) setSel({ key: id, src: p.kind === 'pdf' ? chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(id)}`)
+    if (p && (p.id === current?.key || mayLeave())) setSel({ key: id, src: p.kind === 'pdf' ? chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(id)}`)
       : p.kind === 'ebook' ? chrome.runtime.getURL(`book/index.html#saved=${encodeURIComponent(id)}&embed=1`) : readerSrc(p.url, p.title, id) })
   }
   openImported.current = (id) => { setSettingsOpen(false); void openById(id) }
@@ -299,6 +311,7 @@ export function SavedPages() {
     if (!pages) return
     const { all, shown: before } = seen.current
     if (sel && all.has(sel.key) && !pages.some((p) => p.id === sel.key)) {
+      unsaved.current = false
       const i = before.indexOf(sel.key)
       const next = i < 0 ? undefined : [...before.slice(i + 1), ...before.slice(0, i).reverse()].map((id) => pages.find((p) => p.id === id)).find((p) => p)
       if (next) openReader(next.url, next.title, next.id)
@@ -329,6 +342,7 @@ export function SavedPages() {
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
   const pendingCount = (pages ?? []).filter((p) => p.pending).length
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : undefined)
+  useEffect(() => { unsaved.current = false }, [current?.src, reloadNonce]) // another text there: nothing of it is changed
   // Keep the article being read in sight in the list (opened, next one after a deletion, another view or tag chosen).
   const pageList = useRef<HTMLDivElement>(null)
   const listed = !!current && shown.some((p) => p.id === current.key)

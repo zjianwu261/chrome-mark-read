@@ -6,7 +6,7 @@ import { TextIndex, squash } from '../shared/findText'
 import { openSavedPages } from '../shared/openSaved'
 import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
 import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainMatch, type ExplainEntry, type HighlightRecord } from '../shared/sync'
-import { getArticle } from '../shared/idb'
+import { getArticle, putArticle } from '../shared/idb'
 import { mountToolbar } from '../content/ui/mountToolbar'
 import type { HighlightAction } from '../content/ui/Root'
 import { Markdown } from '../shared/Markdown'
@@ -14,10 +14,11 @@ import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { fetchRemoteArticle } from './remote'
 import { rangeAtPoint } from '../shared/caret'
 import { READ_DONE, isDone, posKey, type ReadPos } from '../shared/readPos'
-import { listPages } from '../shared/pages'
+import { editPages, listPages } from '../shared/pages'
 import { setArchived, setDone, setStarred } from '../shared/pageEdits'
 import { StarButton, isStarred } from '../shared/Star'
 import { SAVED_PAGES_KEY } from '../shared/messages'
+import { REFETCH_EDITED } from '../shared/pageEdits'
 import { askAndDelete } from '../shared/deletePage'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { ReadingControls } from '../shared/ReadingControls'
@@ -25,6 +26,8 @@ import { ReadingProgress } from '../shared/ReadingProgress'
 import { ArticleTocList, useArticleToc } from '../shared/ArticleToc'
 import { BookToc } from './BookToc'
 import { savePieces } from './savePieces'
+import { EditBar } from './EditBar'
+import { editedHtml, isEmptyHtml, startEditing } from './editText'
 import { DEFAULT_PREFS, NOTES_WIDTH, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs } from '../shared/readerPrefs'
 
 const OPEN_SAVED_KEY = 'readerOpenSaved'
@@ -34,7 +37,7 @@ const SIDEBAR_MIN_VIEWPORT = 1100
 const SIDEBAR_MIN_EMBED = 900
 /** Embedded: from these widths on, the bar has room for full button labels / for everything in one row. */
 const BAR_FULL_LABELS = 1300
-const BAR_ONE_ROW = 1000
+const BAR_ONE_ROW = 1060
 const REFETCHING = '正在重新抓取…'
 
 type View =
@@ -86,7 +89,7 @@ export function Reader() {
   const notesTab = toc.entries.length ? tabPick ?? (toc.fromBook ? 'toc' : 'marks') : 'marks'
   // A converted e-book's 目录 / in-book links (#mrb-…): scroll there, below the sticky toolbar.
   useEffect(() => {
-    const f = (e: MouseEvent) => { jumpToBookAnchor(e, topBar.current?.getBoundingClientRect().bottom ?? 0) }
+    const f = (e: MouseEvent) => { if (!editingRef.current || !content.current?.contains(e.target as Node)) jumpToBookAnchor(e, topBar.current?.getBoundingClientRect().bottom ?? 0) }
     document.addEventListener('click', f)
     return () => document.removeEventListener('click', f)
   }, [])
@@ -143,6 +146,7 @@ export function Reader() {
     setView({ kind: 'loading' })
     const a = await getArticle(id).catch(() => undefined)
     if (savedRef.current !== id) return
+    setEditText(undefined)
     if (!a) {
       setView({ kind: 'error', message: '这篇保存的正文在本机缓存里找不到了。' })
       return
@@ -264,6 +268,7 @@ export function Reader() {
   const [refetching, setRefetching] = useState<string>()
   const refetch = async () => {
     if (!archiveId || refetching === REFETCHING) return
+    if ((await listPages()).find((p) => p.id === archiveId)?.edited && !confirm(REFETCH_EDITED)) return
     setRefetching(REFETCHING)
     const res = await chrome.runtime.sendMessage({ type: 'PAGE_REFETCH', id: archiveId }).catch((e) => ({ ok: false, error: String(e) })) as { ok: boolean; error?: string }
     if (res?.ok) location.reload()
@@ -277,6 +282,61 @@ export function Reader() {
     chrome.storage.onChanged.addListener(listener)
     return () => chrome.storage.onChanged.removeListener(listener)
   }, [archiveId])
+
+  // ---- 编辑: change the saved text itself (typos, leftover ads); the page's record and highlights stay. ----
+  const [editText, setEditText] = useState<{ dirty: boolean; busy?: boolean; error?: string }>()
+  const isEditing = !!editText
+  const editingRef = useRef(false)
+  editingRef.current = isEditing
+  const titleEl = useRef<HTMLHeadingElement>(null)
+  const saveText = useRef<() => void>(() => {})
+  /** Show the text anew (the edited one, or the old one again), at the same place. */
+  const showText = async (change: { title?: string; html?: string }) => {
+    if (view.kind !== 'ready') return
+    const y = window.scrollY
+    setEditText(undefined)
+    setView({ kind: 'loading' }) // what was typed goes away with the old elements
+    await new Promise((r) => setTimeout(r))
+    setView({ ...view, ...change })
+    setTimeout(() => window.scrollTo({ top: y }))
+  }
+  saveText.current = () => void (async () => {
+    const root = content.current
+    if (!root || !archiveId || view.kind !== 'ready' || !editText?.dirty || editText.busy) return
+    setEditText({ dirty: true, busy: true })
+    try {
+      const html = editedHtml(root)
+      const title = titleEl.current?.textContent?.replace(/\s+/g, ' ').trim() || view.title
+      if (isEmptyHtml(html)) throw new Error('正文是空的，没有保存')
+      const art = await getArticle(archiveId)
+      if (!art) throw new Error('这台电脑上找不到这篇的正文')
+      await putArticle({ ...art, title, content: html })
+      await editPages((l) => l.map((p) => p.id === archiveId ? { ...p, title, edited: true, size: new Blob([html]).size, pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
+      if (TAB_MODE) document.title = title
+      await showText({ title, html })
+      void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
+    } catch (e) {
+      setEditText({ dirty: true, error: `没有保存：${e instanceof Error ? e.message : String(e)}` })
+    }
+  })()
+  const cancelEdit = () => {
+    if (!editText?.dirty) setEditText(undefined)
+    else if (confirm('放弃这次的改动？')) void showText({})
+  }
+  useEffect(() => {
+    if (!isEditing || !content.current || !titleEl.current) return
+    return startEditing(content.current, titleEl.current, () => setEditText((e) => e && (e.dirty && !e.error ? e : { dirty: true })), () => saveText.current())
+  }, [isEditing])
+  // Unsaved changes: closing asks; so does the list page before it opens another article here.
+  const unsaved = !!editText?.dirty
+  useEffect(() => {
+    if (!unsaved) return
+    const tell = (on: boolean) => { if (EMBED) window.parent.postMessage({ source: 'markread-reader', type: 'unsaved', on }, location.origin) }
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    tell(true)
+    window.addEventListener('beforeunload', ask)
+    return () => { tell(false); window.removeEventListener('beforeunload', ask) }
+  }, [unsaved])
 
   const remove = async (title: string) => {
     if (!await askAndDelete({ id: archiveId, title }) || EMBED) return // embedded: the list moves on to the next one
@@ -440,6 +500,7 @@ export function Reader() {
   const sourceRef = useRef({ url: '', title: '' })
   sourceRef.current = view.kind === 'ready' ? { url: view.url, title: view.title } : { url: '', title: '' }
   const getMarkAtPoint = useCallback((x: number, y: number) => {
+    if (editingRef.current) return
     const hit = rangeAtPoint(painted.current, x, y)
     const act = hit && highlightRef.current(hit[1])
     return act ? { ...act, range: hit[1] } : undefined
@@ -447,7 +508,7 @@ export function Reader() {
   /** Article text, plus the 高亮与解释 column / list (解释 · 词典 · Anki work there; 高亮 / 笔记 only in the article). */
   const acceptRange = useCallback((range: Range) => {
     const node = range.commonAncestorContainer
-    if (content.current?.contains(node)) return true
+    if (content.current?.contains(node)) return !editingRef.current // (while editing, a selection is for the edit bar)
     const el = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement
     return !!el?.closest('[data-notes]')
   }, [])
@@ -552,11 +613,11 @@ export function Reader() {
   const tocList = toc.fromBook && archiveId && archived !== undefined && view.kind === 'ready' ? (
     <BookToc entries={toc.entries} offsetTop={bars.top} content={content} onSave={async (articles) => {
       const within = (r: Range, m: Range) => r.compareBoundaryPoints(Range.START_TO_START, m) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, m) >= 0
-      const { ids, updated } = await savePieces(archiveId, { title: view.title, byline: view.byline, url: view.url }, articles.map(({ range, ...a }) => ({
+      const { ids, updated, kept } = await savePieces(archiveId, { title: view.title, byline: view.byline, url: view.url }, articles.map(({ range, ...a }) => ({
         ...a, marks: [...painted.current].filter(([, m]) => within(range, m)).map(([id]) => id),
       })))
       return {
-        text: `已存成 ${ids.length} 篇，在 Inbox 里${updated ? `（其中 ${updated} 篇以前存过，已更新）` : ''}。`,
+        text: `已存成 ${ids.length} 篇，在 Inbox 里${updated ? `（其中 ${updated} 篇以前存过，已更新）` : ''}${kept ? `（其中 ${kept} 篇你编辑过正文，保留没动）` : ''}。`,
         open: () => {
           if (EMBED) window.parent.postMessage({ source: 'markread-settings', type: 'open-page', id: ids[0] }, location.origin)
           else window.open(chrome.runtime.getURL(`reader/index.html?saved=${encodeURIComponent(ids[0])}`))
@@ -584,6 +645,7 @@ export function Reader() {
           title={done ? '改回没读完（没加星、没归档的回到 Inbox）' : '标为读完，离开 Inbox（读到末尾会自动标）'}>{done ? '✓ 已读完' : '读完'}</button>
         <StarButton on={starred} size={15} label={!brief} className={chip} onChange={(v) => { setStarredState(v); void setStarred(archiveId, v) }} />
       </>}
+      {saved && !view.remote && <button data-edit className={chip} title="编辑：改正文和标题，删掉多余的段落、图片" onClick={() => setEditText({ dirty: false })}>{brief ? '编辑' : '✎ 编辑'}</button>}
       {/^https?:/i.test(view.url) && <button data-original className={chip} title="打开原网页" onClick={() => void chrome.tabs.create({ url: view.url })}>{brief ? '原网页' : '打开原网页'}</button>}
       {archiveId && !view.remote && /^https?:/i.test(view.url) && (
         <button data-refetch aria-label="重新抓取" className={chip} onClick={() => void refetch()} disabled={refetching === REFETCHING}
@@ -599,6 +661,7 @@ export function Reader() {
     <div className="reader flex min-h-screen flex-col" data-theme={prefs.theme}>
       {/* One row above the text: which article this is (the list on the left marks the same one), then the reading settings. */}
       <div ref={topBar} className={`bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `px-4 ${twoRows ? 'flex-wrap gap-x-3 gap-y-1.5' : 'gap-3'}` : 'flex-wrap gap-2 px-3'}`}>
+        {editText && view.kind === 'ready' ? <EditBar root={() => content.current} dirty={editText.dirty} busy={!!editText.busy} error={editText.error} onSave={() => saveText.current()} onCancel={cancelEdit} /> : <>
         {EMBED && view.kind === 'ready' && (
           <span className={`flex min-w-0 items-center gap-2 ${twoRows ? `basis-full ${vw < 480 ? 'flex-wrap' : ''}` : 'flex-1'}`} data-reading-title title={view.title}>
             <span className="h-3.5 w-1 flex-none rounded-full" style={{ background: 'var(--link)' }} aria-hidden />
@@ -611,6 +674,7 @@ export function Reader() {
         {!EMBED && <>
           <button onClick={openOptions} className="chip rounded-lg px-2 py-1 text-[15px] leading-none" title="设置" aria-label="设置">⚙</button>
           <button onClick={openManager} className="chip flex-none rounded-lg px-2.5 py-1 text-[13px]">管理</button>
+        </>}
         </>}
       </div>
 
@@ -626,18 +690,18 @@ export function Reader() {
         {view.kind === 'ready' && (
           <article className="reader-article mx-auto" data-font={prefs.font}
             style={{ fontSize: prefs.size, maxWidth: TAB_MODE ? WIDTHS[prefs.width].max : 680 }}>
-            {!EMBED && articleActions && (
+            {!EMBED && !isEditing && articleActions && (
               <div className="muted mb-3 flex flex-wrap items-center gap-2 text-[.78em]">
                 {articleActions}
                 {showBack && <button className="chip rounded-md px-2 py-0.5" onClick={backToLive}>返回当前网页</button>}
               </div>
             )}
             {refetching && refetching !== REFETCHING && <p role="status" className="mb-3 text-[.78em] text-red-600">{refetching}</p>}
-            <h1>{view.title}</h1>
+            <h1 ref={titleEl} contentEditable={isEditing || undefined} suppressContentEditableWarning>{view.title}</h1>
             <p className="muted" style={{ fontSize: '.8em', margin: '0 0 1.6em' }}>
               {[view.byline, view.siteName].filter(Boolean).join(' · ')}
             </p>
-            <div ref={content} dangerouslySetInnerHTML={{ __html: view.html }} />
+            <div ref={content} data-article-text contentEditable={isEditing || undefined} suppressContentEditableWarning spellCheck={false} dangerouslySetInnerHTML={{ __html: view.html }} />
             <style>{MARKDOWN_CSS}</style>
             {marks.length > 0 && !sidebarVisible && (
               <section className="mt-10 border-t pt-4" data-notes style={{ borderColor: 'var(--line)', fontSize: '.88em' }}>

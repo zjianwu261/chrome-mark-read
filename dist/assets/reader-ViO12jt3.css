@@ -1946,6 +1946,10 @@
     color: var(--color-white);
   }
 
+  .italic {
+    font-style: italic;
+  }
+
   .tabular-nums {
     --tw-numeric-spacing: tabular-nums;
     font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );
@@ -2391,6 +2395,20 @@ html, body {
   border: 0;
   border-top: 1px solid var(--line);
   margin: 1.5em 0;
+}
+
+.reader-article [contenteditable="true"] {
+  outline: 1px dashed var(--link);
+  outline-offset: 8px;
+  border-radius: 2px;
+}
+
+.reader-article h1[contenteditable="true"] {
+  outline-offset: 4px;
+}
+
+.reader-article [contenteditable="true"] img {
+  cursor: pointer;
 }
 
 .reader-article ::highlight(reader-mark) {

@@ -29,9 +29,16 @@ export async function savePage(tab: chrome.tabs.Tab | undefined, given?: SavePag
     const url = article.url || tab?.url || ''
     const title = article.title || tab?.title || '未命名'
     const siteName = article.siteName || (url ? new URL(url).hostname : '')
-    const content = await inlineImages(article.content)
     // Already saved (same URL): refresh that record's content instead of adding a second copy.
     const same = url ? findSamePage(await listPages(), url) : undefined
+    const md = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
+    // Edited by hand: the text stays; saving again only brings the page back into the list.
+    if (same?.edited && !opts.keepArchived) {
+      await editPages((list) => list.map((p) => p.id === same.id && (p.archived || p.done) ? { ...p, archived: undefined, done: p.done ? false : p.done, updatedAt: Date.now() } : p))
+      return { ok: true, status: same.pending ? 'offline' : 'uploaded', existed: { savedAt: same.savedAt, wasArchived: !!same.archived },
+        message: `已经保存过（${md(same.savedAt)}）。正文你编辑过，所以没有覆盖${same.archived ? '，已从归档放回列表' : ''}；要换成网页现在的内容，在阅读页点「重新抓取」` }
+    }
+    const content = await inlineImages(article.content)
     const id = same?.id ?? crypto.randomUUID()
     const savedAt = same?.savedAt ?? new Date().toISOString()
     const byline = article.byline || ''
@@ -41,12 +48,11 @@ export async function savePage(tab: chrome.tabs.Tab | undefined, given?: SavePag
     if (same) {
       // Same Drive file is overwritten on upload; tags and reading position stay; saving again takes it out of 归档 and 读完.
       await editPages((list) => list.map((p) => p.id === id
-        ? { ...p, title, siteName, byline, size, ...(opts.keepArchived ? {} : { archived: undefined, ...(p.done ? { done: false } : {}) }), pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
+        ? { ...p, title, siteName, byline, size, edited: undefined, ...(opts.keepArchived ? {} : { archived: undefined, ...(p.done ? { done: false } : {}) }), pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
     } else {
       await editPages((list) => [{ id, title, url, siteName, byline, savedAt, size, pending: true, updatedAt: Date.now() }, ...list])
       void tagNew([id])
     }
-    const md = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
     const head = same
       ? `已经保存过（${md(same.savedAt)}），没有重复添加，内容已更新${same.archived && !opts.keepArchived ? '，并从归档放回列表' : ''}`
       : '已保存到稍后阅读'

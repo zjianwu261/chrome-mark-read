@@ -78,6 +78,7 @@ async function setArchived(ids, archived) {
   const set = new Set(ids);
   await editPages((list) => list.map((p) => set.has(p.id) && !!p.archived !== archived ? { ...p, archived: archived || void 0, updatedAt: Date.now() } : p));
 }
+const REFETCH_EDITED = "这篇的正文你编辑过。重新抓取会用原网页的内容覆盖，你的改动会丢掉。继续？";
 async function setDone(ids, done) {
   const set = new Set(ids);
   await editPages((list) => list.map((p) => set.has(p.id) && p.done !== done ? { ...p, done, updatedAt: Date.now() } : p));
@@ -156,10 +157,11 @@ export {
   savePrefs as d,
   READ_DONE as e,
   isDone as f,
-  SIZE as g,
-  StarIcon as h,
+  REFETCH_EDITED as g,
+  SIZE as h,
   isStarred as i,
-  READ_POS_PREFIX as j,
+  StarIcon as j,
+  READ_POS_PREFIX as k,
   loadPrefs as l,
   onPrefsChanged as o,
   posKey as p,

@@ -12,7 +12,7 @@ export interface NewArticle { title: string; content: string; /** The chapter's 
  * tags, and the highlights / notes made in them. The address says which chapter of which book it is, so
  * saving the same one again updates the article instead of adding a second one.
  */
-export async function savePieces(bookId: string, book: { title: string; byline: string; url: string }, articles: NewArticle[]): Promise<{ ids: string[]; updated: number }> {
+export async function savePieces(bookId: string, book: { title: string; byline: string; url: string }, articles: NewArticle[]): Promise<{ ids: string[]; updated: number; kept: number }> {
   const list = await listPages()
   const parent = list.find((p) => p.id === bookId)
   const tags = parent ? tagsOf(parent) : []
@@ -22,9 +22,12 @@ export async function savePieces(bookId: string, book: { title: string; byline: 
   const ids: string[] = []
   const recs: SavedPageEntry[] = []
   let updated = 0
+  let kept = 0
   for (const [i, a] of articles.entries()) {
     const url = `markread://chapter/${encodeURIComponent(bookId)}/${encodeURIComponent(a.anchor)}`
     const same = findSamePage(list, url)
+    // Edited by hand since: not overwritten.
+    if (same?.edited) { kept++; ids.push(same.id); continue }
     if (same) updated++
     const id = same?.id ?? crypto.randomUUID()
     // A little apart, so that lists (newest first) show them in the book's order.
@@ -38,5 +41,5 @@ export async function savePieces(bookId: string, book: { title: string; byline: 
   const byId = new Map(recs.map((r) => [r.id, r]))
   await editPages((l) => [...recs.filter((r) => !l.some((p) => p.id === r.id)), ...l.map((p) => byId.get(p.id) ?? p)])
   void tagNew(ids).finally(() => chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {}))
-  return { ids, updated }
+  return { ids, updated, kept }
 }

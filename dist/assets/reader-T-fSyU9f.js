@@ -1,8 +1,8 @@
 import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, e as editHighlights, S as SAVED_PAGES_KEY, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-DmL6rQjH.js";
-import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-CiAUAiG6.js";
+import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-CFM1O6br.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, c as setArchived, a as setDone, S as StarButton, s as setStarred, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete } from "./ResizeHandle-B65VrYiP.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, c as setArchived, a as setDone, S as StarButton, s as setStarred, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete, g as REFETCH_EDITED } from "./ResizeHandle-m9M2bQY4.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-Dmezn2Po.js";
 import { t as tagsOf, c as tagNew } from "./autoTag-DEWMivZe.js";
 import "./InlineExplanation-DHBwmuUn.js";
@@ -554,9 +554,15 @@ async function savePieces(bookId, book, articles) {
   const ids = [];
   const recs = [];
   let updated = 0;
+  let kept = 0;
   for (const [i, a] of articles.entries()) {
     const url = `markread://chapter/${encodeURIComponent(bookId)}/${encodeURIComponent(a.anchor)}`;
     const same = findSamePage(list, url);
+    if (same?.edited) {
+      kept++;
+      ids.push(same.id);
+      continue;
+    }
     if (same) updated++;
     const id = same?.id ?? crypto.randomUUID();
     const savedAt = same?.savedAt ?? new Date(now - i).toISOString();
@@ -585,13 +591,139 @@ async function savePieces(bookId, book, articles) {
   await editPages((l) => [...recs.filter((r) => !l.some((p) => p.id === r.id)), ...l.map((p) => byId.get(p.id) ?? p)]);
   void tagNew(ids).finally(() => chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
   }));
-  return { ids, updated };
+  return { ids, updated, kept };
+}
+const BLOCK = "p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,figure,table,dl,hr,img,video";
+const MEDIA = "img,video,audio,picture,table,hr";
+function blockAt(node, root) {
+  const el = node instanceof Element ? node : node.parentElement;
+  if (!el || el === root) return node;
+  const hit = el.closest(BLOCK);
+  if (hit && root.contains(hit) && hit !== root) return hit.matches(MEDIA) ? hit.closest("figure") ?? hit : hit;
+  return el.querySelector(BLOCK) ? node : el;
+}
+function removeBlocks(root) {
+  const sel = getSelection();
+  if (!sel?.rangeCount) return false;
+  const r = sel.getRangeAt(0);
+  if (!root.contains(r.commonAncestorContainer) || r.commonAncestorContainer === root && r.collapsed) return false;
+  const start = r.startContainer.childNodes[r.startOffset] ?? r.startContainer;
+  const first = blockAt(start, root);
+  let last = r.collapsed ? first : blockAt(r.endContainer.childNodes[r.endOffset - 1] ?? r.endContainer, root);
+  if (last !== first && last instanceof Element) {
+    const into = document.createRange();
+    into.setStart(last, 0);
+    if (into.comparePoint(r.endContainer, r.endOffset) >= 0) into.setEnd(r.endContainer, r.endOffset);
+    if (!into.toString().trim() && !into.cloneContents().querySelector(MEDIA) && !last.matches(MEDIA)) {
+      const all = [...root.querySelectorAll(BLOCK)];
+      const prev = all[all.indexOf(last) - 1];
+      last = prev && first.compareDocumentPosition(prev) & Node.DOCUMENT_POSITION_FOLLOWING ? prev : first;
+    }
+  }
+  const range = document.createRange();
+  range.setStartBefore(first);
+  range.setEndAfter(last);
+  if (range.collapsed || root === first) return false;
+  sel.removeAllRanges();
+  sel.addRange(range);
+  return document.execCommand("delete");
+}
+function editedHtml(root) {
+  const doc = new DOMParser().parseFromString(sanitize(root.innerHTML), "text/html");
+  for (const el of doc.body.querySelectorAll("span,font")) if (!el.id && !el.getAttribute("lang")) el.replaceWith(...el.childNodes);
+  for (const el of [...doc.body.querySelectorAll("p,h1,h2,h3,h4,h5,h6,li,blockquote,figcaption,figure,ul,ol,a,b,i,strong,em")].reverse()) {
+    if (!el.textContent?.trim() && !el.id && !el.querySelector(MEDIA + ",[id]")) {
+      if (el.textContent && /^(A|B|I|STRONG|EM)$/.test(el.tagName)) el.replaceWith(el.textContent);
+      else el.remove();
+    }
+  }
+  doc.body.normalize();
+  return doc.body.innerHTML.trim();
+}
+const isEmptyHtml = (html) => {
+  const b = new DOMParser().parseFromString(html, "text/html").body;
+  return !b.textContent?.trim() && !b.querySelector(MEDIA);
+};
+function toggleBlock(tag) {
+  const node = getSelection()?.anchorNode;
+  const el = node instanceof Element ? node : node?.parentElement;
+  if (tag === "blockquote" && el?.closest("blockquote")) {
+    document.execCommand("outdent");
+    const now = getSelection()?.anchorNode;
+    if (!(now instanceof Element ? now : now?.parentElement)?.closest("p,li,h1,h2,h3,h4,h5,h6,pre,td")) document.execCommand("formatBlock", false, "p");
+  } else document.execCommand("formatBlock", false, tag === "h2" && el?.closest("h1,h2,h3,h4,h5,h6") ? "p" : tag);
+}
+function startEditing(root, title, onChange, onSave) {
+  document.execCommand("styleWithCSS", false, "false");
+  document.execCommand("defaultParagraphSeparator", false, "p");
+  const paste = (e) => {
+    e.preventDefault();
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    if (text) document.execCommand("insertText", false, e.currentTarget === title ? text.replace(/\s+/g, " ") : text.replace(/\r/g, "").replace(/\n{2,}/g, "\n"));
+  };
+  const drop = (e) => {
+    if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+  };
+  const click = (e) => {
+    const img = e.target.closest("img,video");
+    if (!img) return;
+    const r = document.createRange();
+    r.selectNode(img);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(r);
+  };
+  const key = (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      onSave();
+    } else if (e.key === "Enter" && e.target === title) {
+      e.preventDefault();
+      if (!e.isComposing) root.focus();
+    }
+  };
+  for (const el of [root, title]) {
+    el.addEventListener("input", onChange);
+    el.addEventListener("paste", paste);
+  }
+  root.addEventListener("drop", drop);
+  root.addEventListener("click", click);
+  document.addEventListener("keydown", key);
+  root.focus({ preventScroll: true });
+  return () => {
+    for (const el of [root, title]) {
+      el.removeEventListener("input", onChange);
+      el.removeEventListener("paste", paste);
+    }
+    root.removeEventListener("drop", drop);
+    root.removeEventListener("click", click);
+    document.removeEventListener("keydown", key);
+  };
+}
+function EditBar({ root, dirty, busy, error, onSave, onCancel }) {
+  const tool = (label, title, run, cls = "") => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: `chip flex-none whitespace-nowrap rounded-md px-2 py-0.5 ${cls}`, title, "aria-label": title, onMouseDown: (e) => e.preventDefault(), onClick: run, children: label });
+  const cmd = (name) => () => void document.execCommand(name);
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5", "data-edit-bar": true, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none font-medium", style: { color: "var(--link)" }, children: "✎ 正在编辑" }),
+    tool("↶", "撤销（Ctrl+Z）", cmd("undo")),
+    tool("↷", "重做（Ctrl+Shift+Z）", cmd("redo")),
+    tool(/* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: "B" }), "加粗（Ctrl+B）", cmd("bold")),
+    tool(/* @__PURE__ */ jsxRuntimeExports.jsx("i", { children: "I" }), "斜体（Ctrl+I）", cmd("italic")),
+    tool("标题", "变成小标题，再点一次变回正文", () => toggleBlock("h2")),
+    tool("引用", "变成引用，再点一次变回正文", () => toggleBlock("blockquote")),
+    tool("删整段", "删掉光标所在（或选中的）整段、图片", () => {
+      const el = root();
+      if (el) removeBlocks(el);
+    }, "hover:!text-red-600"),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { role: error ? "alert" : void 0, className: `min-w-0 flex-1 truncate ${error ? "text-red-600" : "muted"}`, title: error, children: error ?? (dirty ? "有改动，还没保存" : "直接在正文和标题里改") }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-cancel": true, className: "chip flex-none rounded-md px-2.5 py-0.5", disabled: busy, onClick: onCancel, children: "取消" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-save": true, className: "flex-none rounded-md bg-[#2563EB] px-3 py-0.5 font-medium text-white disabled:opacity-50", disabled: busy || !dirty, title: "保存（Ctrl+S）", onClick: onSave, children: busy ? "正在保存…" : "保存" })
+  ] });
 }
 const OPEN_SAVED_KEY = "readerOpenSaved";
 const SIDEBAR_MIN_VIEWPORT = 1100;
 const SIDEBAR_MIN_EMBED = 900;
 const BAR_FULL_LABELS = 1300;
-const BAR_ONE_ROW = 1e3;
+const BAR_ONE_ROW = 1060;
 const REFETCHING = "正在重新抓取…";
 const isReadable = (url) => !!url && /^(https?|file):/.test(url);
 const formatDay = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
@@ -630,7 +762,7 @@ function Reader() {
   const notesTab = toc.entries.length ? tabPick ?? (toc.fromBook ? "toc" : "marks") : "marks";
   reactExports.useEffect(() => {
     const f = (e) => {
-      jumpToBookAnchor(e, topBar.current?.getBoundingClientRect().bottom ?? 0);
+      if (!editingRef.current || !content.current?.contains(e.target)) jumpToBookAnchor(e, topBar.current?.getBoundingClientRect().bottom ?? 0);
     };
     document.addEventListener("click", f);
     return () => document.removeEventListener("click", f);
@@ -684,6 +816,7 @@ function Reader() {
     setView({ kind: "loading" });
     const a = await getArticle(id).catch(() => void 0);
     if (savedRef.current !== id) return;
+    setEditText(void 0);
     if (!a) {
       setView({ kind: "error", message: "这篇保存的正文在本机缓存里找不到了。" });
       return;
@@ -795,6 +928,7 @@ function Reader() {
   const [refetching, setRefetching] = reactExports.useState();
   const refetch = async () => {
     if (!archiveId || refetching === REFETCHING) return;
+    if ((await listPages()).find((p) => p.id === archiveId)?.edited && !confirm(REFETCH_EDITED)) return;
     setRefetching(REFETCHING);
     const res = await chrome.runtime.sendMessage({ type: "PAGE_REFETCH", id: archiveId }).catch((e) => ({ ok: false, error: String(e) }));
     if (res?.ok) location.reload();
@@ -815,6 +949,64 @@ function Reader() {
     chrome.storage.onChanged.addListener(listener);
     return () => chrome.storage.onChanged.removeListener(listener);
   }, [archiveId]);
+  const [editText, setEditText] = reactExports.useState();
+  const isEditing = !!editText;
+  const editingRef = reactExports.useRef(false);
+  editingRef.current = isEditing;
+  const titleEl = reactExports.useRef(null);
+  const saveText = reactExports.useRef(() => {
+  });
+  const showText = async (change) => {
+    if (view.kind !== "ready") return;
+    const y = window.scrollY;
+    setEditText(void 0);
+    setView({ kind: "loading" });
+    await new Promise((r) => setTimeout(r));
+    setView({ ...view, ...change });
+    setTimeout(() => window.scrollTo({ top: y }));
+  };
+  saveText.current = () => void (async () => {
+    const root = content.current;
+    if (!root || !archiveId || view.kind !== "ready" || !editText?.dirty || editText.busy) return;
+    setEditText({ dirty: true, busy: true });
+    try {
+      const html2 = editedHtml(root);
+      const title = titleEl.current?.textContent?.replace(/\s+/g, " ").trim() || view.title;
+      if (isEmptyHtml(html2)) throw new Error("正文是空的，没有保存");
+      const art = await getArticle(archiveId);
+      if (!art) throw new Error("这台电脑上找不到这篇的正文");
+      await putArticle({ ...art, title, content: html2 });
+      await editPages((l) => l.map((p) => p.id === archiveId ? { ...p, title, edited: true, size: new Blob([html2]).size, pending: true, uploadError: void 0, updatedAt: Date.now() } : p));
+      if (TAB_MODE) document.title = title;
+      await showText({ title, html: html2 });
+      void chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
+      });
+    } catch (e) {
+      setEditText({ dirty: true, error: `没有保存：${e instanceof Error ? e.message : String(e)}` });
+    }
+  })();
+  const cancelEdit = () => {
+    if (!editText?.dirty) setEditText(void 0);
+    else if (confirm("放弃这次的改动？")) void showText({});
+  };
+  reactExports.useEffect(() => {
+    if (!isEditing || !content.current || !titleEl.current) return;
+    return startEditing(content.current, titleEl.current, () => setEditText((e) => e && (e.dirty && !e.error ? e : { dirty: true })), () => saveText.current());
+  }, [isEditing]);
+  const unsaved = !!editText?.dirty;
+  reactExports.useEffect(() => {
+    if (!unsaved) return;
+    const tell = (on) => {
+      if (EMBED) window.parent.postMessage({ source: "markread-reader", type: "unsaved", on }, location.origin);
+    };
+    const ask = (e) => e.preventDefault();
+    tell(true);
+    window.addEventListener("beforeunload", ask);
+    return () => {
+      tell(false);
+      window.removeEventListener("beforeunload", ask);
+    };
+  }, [unsaved]);
   const remove = async (title) => {
     if (!await askAndDelete({ id: archiveId, title }) || EMBED) return;
     if (TAB_MODE) setView({ kind: "error", message: "已删除，可以关闭这个页面了。" });
@@ -997,13 +1189,14 @@ function Reader() {
   const sourceRef = reactExports.useRef({ url: "", title: "" });
   sourceRef.current = view.kind === "ready" ? { url: view.url, title: view.title } : { url: "", title: "" };
   const getMarkAtPoint = reactExports.useCallback((x, y) => {
+    if (editingRef.current) return;
     const hit = rangeAtPoint(painted.current, x, y);
     const act = hit && highlightRef.current(hit[1]);
     return act ? { ...act, range: hit[1] } : void 0;
   }, []);
   const acceptRange = reactExports.useCallback((range) => {
     const node = range.commonAncestorContainer;
-    if (content.current?.contains(node)) return true;
+    if (content.current?.contains(node)) return !editingRef.current;
     const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
     return !!el?.closest("[data-notes]");
   }, []);
@@ -1139,12 +1332,12 @@ function Reader() {
   const openManager = () => openSavedPages();
   const tocList = toc.fromBook && archiveId && archived !== void 0 && view.kind === "ready" ? /* @__PURE__ */ jsxRuntimeExports.jsx(BookToc, { entries: toc.entries, offsetTop: bars.top, content, onSave: async (articles) => {
     const within = (r, m) => r.compareBoundaryPoints(Range.START_TO_START, m) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, m) >= 0;
-    const { ids, updated } = await savePieces(archiveId, { title: view.title, byline: view.byline, url: view.url }, articles.map(({ range, ...a }) => ({
+    const { ids, updated, kept } = await savePieces(archiveId, { title: view.title, byline: view.byline, url: view.url }, articles.map(({ range, ...a }) => ({
       ...a,
       marks: [...painted.current].filter(([, m]) => within(range, m)).map(([id]) => id)
     })));
     return {
-      text: `已存成 ${ids.length} 篇，在 Inbox 里${updated ? `（其中 ${updated} 篇以前存过，已更新）` : ""}。`,
+      text: `已存成 ${ids.length} 篇，在 Inbox 里${updated ? `（其中 ${updated} 篇以前存过，已更新）` : ""}${kept ? `（其中 ${kept} 篇你编辑过正文，保留没动）` : ""}。`,
       open: () => {
         if (EMBED) window.parent.postMessage({ source: "markread-settings", type: "open-page", id: ids[0] }, location.origin);
         else window.open(chrome.runtime.getURL(`reader/index.html?saved=${encodeURIComponent(ids[0])}`));
@@ -1196,6 +1389,7 @@ function Reader() {
         void setStarred(archiveId, v);
       } })
     ] }),
+    saved && !view.remote && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit": true, className: chip, title: "编辑：改正文和标题，删掉多余的段落、图片", onClick: () => setEditText({ dirty: false }), children: brief ? "编辑" : "✎ 编辑" }),
     /^https?:/i.test(view.url) && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-original": true, className: chip, title: "打开原网页", onClick: () => void chrome.tabs.create({ url: view.url }), children: brief ? "原网页" : "打开原网页" }),
     archiveId && !view.remote && /^https?:/i.test(view.url) && /* @__PURE__ */ jsxRuntimeExports.jsx(
       "button",
@@ -1212,7 +1406,7 @@ function Reader() {
     !(EMBED && vw < 480) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "data-saved-at": true, className: "muted flex-none whitespace-nowrap", title: view.remote ? "已从原网页提取 · 已缓存" : `已保存${when && ` · ${when}`}`, children: view.remote ? brief ? "已缓存" : "已从原网页提取 · 已缓存" : brief ? when.slice(5) || "已保存" : `已保存${when && ` · ${when}`}` })
   ] });
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "reader flex min-h-screen flex-col", "data-theme": prefs.theme, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: topBar, className: `bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `px-4 ${twoRows ? "flex-wrap gap-x-3 gap-y-1.5" : "gap-3"}` : "flex-wrap gap-2 px-3"}`, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: topBar, className: `bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `px-4 ${twoRows ? "flex-wrap gap-x-3 gap-y-1.5" : "gap-3"}` : "flex-wrap gap-2 px-3"}`, children: editText && view.kind === "ready" ? /* @__PURE__ */ jsxRuntimeExports.jsx(EditBar, { root: () => content.current, dirty: editText.dirty, busy: !!editText.busy, error: editText.error, onSave: () => saveText.current(), onCancel: cancelEdit }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
       EMBED && view.kind === "ready" && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: `flex min-w-0 items-center gap-2 ${twoRows ? `basis-full ${vw < 480 ? "flex-wrap" : ""}` : "flex-1"}`, "data-reading-title": true, title: view.title, children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "h-3.5 w-1 flex-none rounded-full", style: { background: "var(--link)" }, "aria-hidden": true }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `truncate font-medium ${vw < 480 ? "max-w-[calc(100%-12px)]" : "min-w-0"}`, style: { color: "var(--link)" }, children: view.title }),
@@ -1223,7 +1417,7 @@ function Reader() {
         /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openOptions, className: "chip rounded-lg px-2 py-1 text-[15px] leading-none", title: "设置", "aria-label": "设置", children: "⚙" }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openManager, className: "chip flex-none rounded-lg px-2.5 py-1 text-[13px]", children: "管理" })
       ] })
-    ] }),
+    ] }) }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-1 items-start", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1 px-5 py-6", children: [
         view.kind === "loading" && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted py-16 text-center text-sm", children: view.message ?? "正在提取正文…" }),
@@ -1238,14 +1432,14 @@ function Reader() {
             "data-font": prefs.font,
             style: { fontSize: prefs.size, maxWidth: TAB_MODE ? WIDTHS[prefs.width].max : 680 },
             children: [
-              !EMBED && articleActions && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "muted mb-3 flex flex-wrap items-center gap-2 text-[.78em]", children: [
+              !EMBED && !isEditing && articleActions && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "muted mb-3 flex flex-wrap items-center gap-2 text-[.78em]", children: [
                 articleActions,
                 showBack && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-0.5", onClick: backToLive, children: "返回当前网页" })
               ] }),
               refetching && refetching !== REFETCHING && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "status", className: "mb-3 text-[.78em] text-red-600", children: refetching }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: view.title }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { ref: titleEl, contentEditable: isEditing || void 0, suppressContentEditableWarning: true, children: view.title }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted", style: { fontSize: ".8em", margin: "0 0 1.6em" }, children: [view.byline, view.siteName].filter(Boolean).join(" · ") }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: content, dangerouslySetInnerHTML: { __html: view.html } }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: content, "data-article-text": true, contentEditable: isEditing || void 0, suppressContentEditableWarning: true, spellCheck: false, dangerouslySetInnerHTML: { __html: view.html } }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: MARKDOWN_CSS }),
               marks.length > 0 && !sidebarVisible && /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mt-10 border-t pt-4", "data-notes": true, style: { borderColor: "var(--line)", fontSize: ".88em" }, children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { style: { marginTop: 0 }, children: [

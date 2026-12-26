@@ -1,0 +1,27 @@
+import { removeBlocks, toggleBlock } from './editText'
+
+/** In place of the reading bar while the article's text is being edited. */
+export function EditBar({ root, dirty, busy, error, onSave, onCancel }: {
+  root: () => HTMLElement | null; dirty: boolean; busy: boolean; error?: string; onSave: () => void; onCancel: () => void
+}) {
+  // mousedown would take the selection (and the cursor) out of the text.
+  const tool = (label: React.ReactNode, title: string, run: () => void, cls = '') => (
+    <button className={`chip flex-none whitespace-nowrap rounded-md px-2 py-0.5 ${cls}`} title={title} aria-label={title} onMouseDown={(e) => e.preventDefault()} onClick={run}>{label}</button>
+  )
+  const cmd = (name: string) => () => void document.execCommand(name)
+  return (
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5" data-edit-bar>
+      <span className="flex-none font-medium" style={{ color: 'var(--link)' }}>✎ 正在编辑</span>
+      {tool('↶', '撤销（Ctrl+Z）', cmd('undo'))}
+      {tool('↷', '重做（Ctrl+Shift+Z）', cmd('redo'))}
+      {tool(<b>B</b>, '加粗（Ctrl+B）', cmd('bold'))}
+      {tool(<i>I</i>, '斜体（Ctrl+I）', cmd('italic'))}
+      {tool('标题', '变成小标题，再点一次变回正文', () => toggleBlock('h2'))}
+      {tool('引用', '变成引用，再点一次变回正文', () => toggleBlock('blockquote'))}
+      {tool('删整段', '删掉光标所在（或选中的）整段、图片', () => { const el = root(); if (el) removeBlocks(el) }, 'hover:!text-red-600')}
+      <span role={error ? 'alert' : undefined} className={`min-w-0 flex-1 truncate ${error ? 'text-red-600' : 'muted'}`} title={error}>{error ?? (dirty ? '有改动，还没保存' : '直接在正文和标题里改')}</span>
+      <button data-edit-cancel className="chip flex-none rounded-md px-2.5 py-0.5" disabled={busy} onClick={onCancel}>取消</button>
+      <button data-edit-save className="flex-none rounded-md bg-[#2563EB] px-3 py-0.5 font-medium text-white disabled:opacity-50" disabled={busy || !dirty} title="保存（Ctrl+S）" onClick={onSave}>{busy ? '正在保存…' : '保存'}</button>
+    </div>
+  )
+}

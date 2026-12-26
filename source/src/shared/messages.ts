@@ -157,6 +157,8 @@ export interface SavedPageEntry {
   done?: boolean
   /** 5 = starred (see shared/Star.tsx). Shared between devices. */
   rating?: number
+  /** Its text was edited by hand: saving the page again leaves it alone, 重新抓取 asks first. Shared between devices. */
+  edited?: boolean
   deleted?: boolean
   /** The Drive file was moved to trash by this device. Local only. */
   fileTrashed?: boolean

@@ -8,6 +8,9 @@ export async function setArchived(ids: string[], archived: boolean) {
     ? { ...p, archived: archived || undefined, updatedAt: Date.now() } : p))
 }
 
+/** Asked before 重新抓取 replaces a text that was edited by hand. */
+export const REFETCH_EDITED = '这篇的正文你编辑过。重新抓取会用原网页的内容覆盖，你的改动会丢掉。继续？'
+
 /** 读完 / back to unread, by hand. */
 export async function setDone(ids: string[], done: boolean) {
   const set = new Set(ids)

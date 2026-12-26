@@ -87,7 +87,7 @@ export function App() {
     void writePage(p.id, { rating }, (ps) => ps.map((x) => x.id === p.id ? { ...x, rating } : x))
   /** 重新抓取 from the phone: the computer does it (via inbox.json), then the new copy comes down on the next open. */
   const requestRefetch = async (p: SavedPageEntry) => {
-    if (!confirm('请电脑重新打开原网页抓取正文，覆盖现在保存的内容？（高亮、阅读位置、标签保留）')) return
+    if (!confirm(p.edited ? '这篇的正文你在电脑上编辑过。请电脑重新抓取原网页会覆盖它，改动会丢掉。继续？' : '请电脑重新打开原网页抓取正文，覆盖现在保存的内容？（高亮、阅读位置、标签保留）')) return
     try {
       const now = Date.now()
       setInbox(await editInbox((cur) => {
