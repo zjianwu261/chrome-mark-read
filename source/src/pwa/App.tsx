@@ -145,7 +145,7 @@ export function App() {
 
   if (!configured()) return <Setup />
 
-  const settings = showSettings && <AiSettings onClose={() => setShowSettings(false)} />
+  const settings = showSettings && <AiSettings onClose={() => setShowSettings(false)} onSignOut={() => { setShowSettings(false); if (open) closeArticle(); signOut(); setNeedLogin(true); setPages(undefined) }} />
   if (open) {
     const page = pages?.find((p) => p.id === open)
     return <>
@@ -180,7 +180,6 @@ export function App() {
   return <>{settings}{addSheet}<List onSettings={() => setShowSettings(true)} onAdd={(url) => setAdding(url ? { url, title: '' } : undefined)}
     inbox={<InboxSection items={inbox} onChange={setInbox} />} pages={pages ?? []} loading={!pages} syncing={syncing} syncedAt={syncedAt} status={status ?? signError}
     needLogin={needLogin} offline={offline} onSync={() => void sync()} onOpen={openArticle}
-    onSignOut={() => { signOut(); setNeedLogin(true); setPages(undefined) }}
     onArchive={(p) => void changePage(p, p.archived ? 'unarchive' : 'archive')} onDelete={(p) => void changePage(p, 'delete')} />{toastView}</>
 }
 

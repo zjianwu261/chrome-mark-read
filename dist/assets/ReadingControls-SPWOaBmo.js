@@ -1,12 +1,47 @@
-import { j as jsxRuntimeExports, r as reactExports, N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, c as clientExports } from "./idb-DmL6rQjH.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-BbDKm0Bt.js";
+import { r as reactExports, j as jsxRuntimeExports, N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, c as clientExports } from "./idb-DmL6rQjH.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-5T3I-e1p.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./history-DMMPXfsy.js";
 import { a as Markdown } from "./Markdown-DWHRjjWY.js";
 import { g as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-DWvMKBhE.js";
+const isField = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+const keyOf = (e) => e.key.length === 1 ? e.key.toUpperCase() : /^(?:Key|Digit)(.)$/.exec(e.code)?.[1];
 function Toolbar(props) {
-  const mark = (label) => !!props.savedLabels?.has(label);
-  const dot = (label) => mark(label) ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "ie-saved-dot", "aria-label": "已保存" }) : null;
   const others = props.actions.filter((a) => a.enabled && a.id !== "explain" && a.kind !== "dictionary");
+  let n = 0;
+  const buttons = [
+    { id: "explain", label: "解释", hotkey: "E", title: "解释", saved: props.savedLabels?.has("解释"), run: props.onExplain },
+    ...props.highlightLabel ? [{ id: "highlight", label: props.highlightLabel, hotkey: "H", title: props.highlightLabel, run: props.onHighlight }] : [],
+    // 笔记 lives in the explanation panel (write after reading); an existing mark can still edit its note here.
+    ...props.highlightLabel === "取消高亮" && props.onNote ? [{ id: "note", label: "笔记", hotkey: "N", title: "写笔记", run: props.onNote }] : [],
+    // The user's own buttons: 1, 2, 3 … in their order.
+    ...others.map((action) => {
+      const anki = action.kind === "anki";
+      return {
+        id: action.id,
+        label: action.label,
+        hotkey: anki ? "A" : ++n < 10 ? String(n) : void 0,
+        saved: !anki && props.savedLabels?.has(action.label),
+        title: anki ? "高亮并加入 Anki（需要打开 Anki 并安装 AnkiConnect）" : action.label,
+        run: () => props.onAction(action)
+      };
+    }),
+    { id: "copy", label: "复制", hotkey: "C", title: "复制选中的文字", run: props.onCopy }
+  ];
+  const current = reactExports.useRef(buttons);
+  current.current = buttons;
+  reactExports.useEffect(() => {
+    const onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || isField(e.composedPath()[0])) return;
+      const key = keyOf(e);
+      const hit = key && current.current.find((b) => b.hotkey === key);
+      if (!hit) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      hit.run();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(
     "div",
     {
@@ -14,25 +49,11 @@ function Toolbar(props) {
       style: { left: props.x, top: props.y },
       onMouseDown: (event) => event.preventDefault(),
       children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { onClick: props.onExplain, title: mark("解释") ? "已保存过：点击直接查看" : void 0, children: [
-          "解释",
-          dot("解释")
-        ] }),
-        props.highlightLabel && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onHighlight, children: props.highlightLabel }),
-        props.highlightLabel === "取消高亮" && props.onNote && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onNote, children: "笔记" }),
-        others.map((action) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
-          "button",
-          {
-            onClick: () => props.onAction(action),
-            title: action.kind === "anki" ? "高亮并加入 Anki（需要打开 Anki 并安装 AnkiConnect）" : mark(action.label) ? "已保存过：点击直接查看" : void 0,
-            children: [
-              action.label,
-              action.kind !== "anki" && dot(action.label)
-            ]
-          },
-          action.id
-        )),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: props.onCopy, title: "复制选中的文字", children: "复制" }),
+        buttons.map((b) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { onClick: b.run, "aria-keyshortcuts": b.hotkey, title: (b.saved ? "已保存过：直接查看" : b.title) + (b.hotkey ? `（按 ${b.hotkey}）` : ""), children: [
+          b.label,
+          b.saved && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "ie-saved-dot", "aria-label": "已保存" }),
+          b.hotkey && /* @__PURE__ */ jsxRuntimeExports.jsx("kbd", { className: "ie-key", "aria-hidden": true, children: b.hotkey })
+        ] }, b.id)),
         props.status && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "ie-toolbar-status", role: "status", children: props.status })
       ]
     }

@@ -8,22 +8,21 @@ import { allTagsOf, countTags, tagsOf } from '../shared/tags'
 import { FullscreenButton } from './FullscreenButton'
 import { signIn } from './google'
 import { clipboardLink } from './Inbox'
+import { PlaceMenu, type View } from './PlaceMenu'
 import { getPos, getReadAt, loadSort, saveSort } from './prefs'
 import { SwipeRow } from './Swipe'
 import { slideUp, useScrolledAway } from './useScrolledAway'
 import { APP_VERSION, forceUpdate } from './version'
-
-type View = 'inbox' | 'done' | 'star' | 'archive'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
 
 interface ListProps {
   onArchive: (p: SavedPageEntry) => void; onDelete: (p: SavedPageEntry) => void
   onSettings: () => void; onAdd: (url?: string) => void; inbox: React.ReactNode; pages: SavedPageEntry[]; loading: boolean; syncing: boolean; syncedAt?: string; status?: string; needLogin: boolean
-  offline: Set<string>; onSync: () => void; onOpen: (id: string) => void; onSignOut: () => void
+  offline: Set<string>; onSync: () => void; onOpen: (id: string) => void
 }
 
-export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen, onSignOut }: ListProps) {
+export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loading, syncing, syncedAt, status, needLogin, offline, onSync, onOpen }: ListProps) {
   const [q, setQ] = useState('')
   /** Searching is rare: a magnifier in the top row, its field takes the place of 「添加链接」 while open. */
   const [searching, setSearching] = useState(false)
@@ -31,9 +30,8 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
   const [view, setViewState] = useState<View>(() => { const v = sessionStorage.getItem('mr-view'); return v === 'done' || v === 'star' || v === 'archive' ? v : 'inbox' })
   const setView = (v: View) => { setViewState(v); sessionStorage.setItem('mr-view', v) }
   const [tagPick, setTagPick] = useState(() => sessionStorage.getItem('mr-tag') || undefined)
-  const setTag = (t: string | undefined) => { setTagPick(t); setTagsOpen(false); if (t) sessionStorage.setItem('mr-tag', t); else sessionStorage.removeItem('mr-tag') }
-  const [tagsOpen, setTagsOpen] = useState(false)
-  const away = useScrolledAway() && !searching && !tagsOpen
+  const setTag = (t: string | undefined) => { setTagPick(t); if (t) sessionStorage.setItem('mr-tag', t); else sessionStorage.removeItem('mr-tag') }
+  const away = useScrolledAway() && !searching
   const live = pages.filter((p) => !p.archived)
   const finished = (p: SavedPageEntry) => isDone(p, getPos(p.id))
   const inboxPages = live.filter((p) => !finished(p))
@@ -48,8 +46,7 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
   if (sort === 'title') shown.sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, 'zh'))
   // 最近阅读: opened ones first (newest first), never-opened ones after them by date added.
   else if (sort === 'read') shown.sort((a, b) => (getReadAt(b.id) - getReadAt(a.id)) || (b.savedAt ?? '').localeCompare(a.savedAt ?? ''))
-  const look = (on: boolean) => `shrink-0 rounded-full border px-[7px] py-1 text-[13px] ${on ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]' : 'border-gray-200 text-gray-600'}`
-  const chip = (v: View, label: string, n: number) => <button onClick={() => { setView(v); setQ(''); setSearching(false) }} aria-pressed={view === v} className={look(view === v)}>{label}<span className="ml-[3px] text-[11px] tabular-nums opacity-70">{n}</span></button>
+  const go = (act: () => void) => { act(); setQ(''); setSearching(false); scrollTo(0, 0) }
 
   return (
     <div className="mx-auto min-h-screen max-w-2xl bg-white pb-[env(safe-area-inset-bottom)]">
@@ -57,16 +54,17 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
       <div className="fixed inset-x-0 top-0 z-[11] h-[env(safe-area-inset-top)] bg-white" />
       <header style={slideUp(away)} className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+10px)] backdrop-blur">
         <div className="mb-2 flex items-center gap-1">
-          <h1 className="flex-1 whitespace-nowrap text-lg font-semibold">稍后阅读 <span onClick={(e) => { const now = Date.now(); const el = e.currentTarget; if (now - Number(el.dataset.t || 0) < 400) { el.textContent = '正在更新…'; void forceUpdate() } el.dataset.t = String(now) }} title="双击：强制更新到最新版" className="select-none align-middle text-xs font-normal text-gray-400">v{APP_VERSION}</span></h1>
-          <button onClick={onSync} disabled={syncing} className="rounded-lg px-2 py-1 text-sm text-[#2563EB] disabled:opacity-50">{syncing ? '同步中…' : '刷新'}</button>
-          <button onClick={() => { setSearching(!searching); setQ('') }} aria-label="搜索" aria-pressed={searching} className={`rounded-lg px-1.5 py-1 ${searching ? 'text-[#2563EB]' : 'text-gray-500'}`}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+          <h1 className="mr-1 shrink-0 whitespace-nowrap text-base font-semibold">稍后阅读 <span onClick={(e) => { const now = Date.now(); const el = e.currentTarget; if (now - Number(el.dataset.t || 0) < 400) { el.textContent = '正在更新…'; void forceUpdate() } el.dataset.t = String(now) }} title="双击：强制更新到最新版" className="select-none align-middle text-xs font-normal text-gray-400">v{APP_VERSION}</span></h1>
+          <PlaceMenu view={view} counts={{ inbox: inboxPages.length, done: live.length - inboxPages.length, star: pages.filter((p) => isStarred(p)).length, archive: pages.length - live.length }}
+            tags={tags} tag={tag} tagged={inView.filter((p) => !tag || allTagsOf(p).includes(tag)).length} onView={(v) => go(() => { setView(v); setTag(undefined) })} onTag={(t) => go(() => setTag(t))} />
+          <span className="flex-1" />
+          <button onClick={onSync} disabled={syncing} aria-label={syncing ? '同步中' : '刷新'} className="shrink-0 rounded-lg px-1.5 py-1 text-[#2563EB] disabled:opacity-50">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={syncing ? 'animate-spin' : ''}><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg>
           </button>
           <FullscreenButton className="rounded-lg px-1.5 py-1 text-gray-500" />
-          <button onClick={onSettings} className="rounded-lg px-2 py-1 text-sm text-gray-500" aria-label="设置">⚙</button>
-          <button onClick={() => { if (confirm('退出 Google 登录？这台设备上缓存的文章会保留。')) onSignOut() }} className="rounded-lg px-2 py-1 text-sm text-gray-400">退出</button>
+          <button onClick={onSettings} className="shrink-0 rounded-lg px-1.5 py-1 text-sm text-gray-500" aria-label="设置">⚙</button>
         </div>
-        <div className="mb-2 flex gap-2">
+        <div className="flex gap-1">
           {searching ? (
             <div className="flex h-10 min-w-0 flex-1 items-center rounded-xl bg-gray-100">
               <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索标题、网站、标签" type="text" inputMode="search" enterKeyHint="search" aria-label="搜索标题、网站、标签"
@@ -79,25 +77,13 @@ export function List({ onArchive, onDelete, onSettings, onAdd, inbox, pages, loa
               {'clipboard' in navigator && <button onClick={() => void clipboardLink().then(onAdd)} aria-label="粘贴链接" className="shrink-0 px-3 text-[15px] text-[#2563EB]">粘贴</button>}
             </div>
           )}
-        </div>
-        <div className="flex flex-wrap gap-1 pb-1">
-          {chip('inbox', 'Inbox', inboxPages.length)}
-          {chip('done', '读完', live.length - inboxPages.length)}
-          {chip('star', '★', pages.filter((p) => isStarred(p)).length)}
-          {chip('archive', '归档', pages.length - live.length)}
-          {/* The rest of the line; a long tag is cut short rather than pushing ⇅ to the next one. */}
-          <div className="flex min-w-0 flex-1 basis-[84px] items-center gap-0.5">
-          {tag ? <button onClick={() => setTag(undefined)} className={`${look(true)} min-w-0 !shrink truncate`} aria-label={`取消标签 ${tag}`}>#{tag} ✕</button>
-            : <button onClick={() => setTagsOpen(!tagsOpen)} aria-expanded={tagsOpen} className={look(tagsOpen)}>标签 {tagsOpen ? '▴' : '▾'}</button>}
-          <SortMenu large sort={sort} onSort={(k) => { setSort(k); saveSort(k) }} />
+          <div className="flex shrink-0">
+            <button onClick={() => { setSearching(!searching); setQ('') }} aria-label="搜索" aria-pressed={searching} className={`flex h-10 w-9 shrink-0 items-center justify-center rounded-lg ${searching ? 'text-[#2563EB]' : 'text-gray-500'}`}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+            </button>
+            <SortMenu large sort={sort} onSort={(k) => { setSort(k); saveSort(k) }} />
           </div>
         </div>
-        {tagsOpen && !tag && (
-          <div className="mt-1 flex max-h-[40vh] flex-wrap gap-2 overflow-y-auto pb-1" data-tag-panel>
-            {tags.map(([t, n]) => <button key={t} onClick={() => setTag(t)} className={look(false)}>#{t} <span className="text-gray-400">{n}</span></button>)}
-            {!tags.length && <p className="text-xs text-gray-400">这里的文章还没有标签。标签由电脑上的插件打：保存新文章时自动打，或在电脑的「标签」里一次打完。</p>}
-          </div>
-        )}
       </header>
 
       {needLogin && <button onClick={() => signIn(false)} className="m-4 block w-[calc(100%-2rem)] rounded-xl bg-[#2563EB] px-4 py-3 text-white">用 Google 登录，同步最新列表</button>}

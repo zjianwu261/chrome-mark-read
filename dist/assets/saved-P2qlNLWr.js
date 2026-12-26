@@ -1,40 +1,46 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-13HhknFK.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
 import { r as reactExports, j as jsxRuntimeExports, b as articleIds, g as getArticle, a as putArticle, c as clientExports } from "./idb-DmL6rQjH.js";
-import { c as DOCS_TAG, T as TAG_MAX, r as removeTag, d as renameTag, e as addTags, t as tagsOf, s as setTags, f as countTags, g as allTagsOf, h as tagPages, i as importFiles } from "./importFiles-CRmMZk6P.js";
+import { c as DOCS_TAG, T as TAG_MAX, r as removeTag, d as renameTag, e as addTags, t as tagsOf, s as setTags, f as countTags, g as allTagsOf, h as tagPages, i as importFiles } from "./importFiles-DwTDmEon.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, l as listPages, e as editPages } from "./pages-BaO_STGz.js";
 import { p as putHistory } from "./history-DMMPXfsy.js";
 import { t as toInbox, a as setDone, s as setStarred, c as setArchived, f as isDone, e as READ_DONE, i as isStarred, h as StarIcon, S as StarButton, l as loadPrefs, o as onPrefsChanged, R as ResizeHandle, j as READ_POS_PREFIX, b as askAndDelete } from "./ResizeHandle-DWvMKBhE.js";
+function useDismiss(open, box, onClose) {
+  reactExports.useEffect(() => {
+    if (!open) return;
+    const inside = (e) => e.target instanceof Node && !!box.current?.contains(e.target);
+    const click = (e) => {
+      if (!inside(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    const scroll = (e) => {
+      if (!inside(e)) onClose();
+    };
+    const esc = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("click", click, true);
+    window.addEventListener("scroll", scroll, { capture: true, passive: true });
+    window.addEventListener("keydown", esc);
+    window.addEventListener("blur", onClose);
+    return () => {
+      window.removeEventListener("click", click, true);
+      window.removeEventListener("scroll", scroll, true);
+      window.removeEventListener("keydown", esc);
+      window.removeEventListener("blur", onClose);
+    };
+  }, [open]);
+}
 const SORTS = { read: "最近阅读", added: "最近添加", title: "标题" };
 const DEFAULT_SORT = "read";
 function SortMenu({ sort, onSort, large }) {
   const [open, setOpen] = reactExports.useState(false);
   const box = reactExports.useRef(null);
-  reactExports.useEffect(() => {
-    if (!open) return;
-    const close = () => setOpen(false);
-    const outside = (e) => {
-      if (!box.current?.contains(e.target)) {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-      }
-    };
-    const esc = (e) => {
-      if (e.key === "Escape") close();
-    };
-    window.addEventListener("click", outside, true);
-    window.addEventListener("keydown", esc);
-    window.addEventListener("blur", close);
-    window.addEventListener("scroll", close, { capture: true, passive: true });
-    return () => {
-      window.removeEventListener("click", outside, true);
-      window.removeEventListener("keydown", esc);
-      window.removeEventListener("blur", close);
-      window.removeEventListener("scroll", close, true);
-    };
-  }, [open]);
-  const icon = large ? 18 : 14;
+  useDismiss(open, box, () => setOpen(false));
+  const icon = large ? 20 : 14;
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: box, className: "relative flex-none", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx(
       "button",
@@ -45,11 +51,11 @@ function SortMenu({ sort, onSort, large }) {
         "aria-label": "排序",
         title: `排序：${SORTS[sort]}`,
         onClick: () => setOpen(!open),
-        className: `flex items-center justify-center rounded-md hover:bg-gray-200/70 ${large ? "h-[30px] w-7" : "h-[24px] w-5"} ${sort === DEFAULT_SORT ? "text-gray-500 hover:text-gray-800" : "text-[#2563EB]"}`,
+        className: `flex items-center justify-center rounded-md hover:bg-gray-200/70 ${large ? "h-10 w-9" : "h-[24px] w-5"} ${sort === DEFAULT_SORT ? "text-gray-500 hover:text-gray-800" : "text-[#2563EB]"}`,
         children: /* @__PURE__ */ jsxRuntimeExports.jsx("svg", { width: icon, height: icon, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, children: /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" }) })
       }
     ),
-    open && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { role: "menu", "aria-label": "排序", className: `absolute right-0 z-40 flex flex-col rounded-lg border border-gray-200 bg-white p-1 text-gray-700 shadow-lg ${large ? "top-9 w-36 text-[15px]" : "top-8 w-28 text-[12px]"}`, children: Object.keys(SORTS).map((k) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+    open && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { role: "menu", "aria-label": "排序", className: `absolute right-0 z-40 flex flex-col rounded-lg border border-gray-200 bg-white p-1 text-gray-700 shadow-lg ${large ? "top-11 w-36 text-[15px]" : "top-8 w-28 text-[12px]"}`, children: Object.keys(SORTS).map((k) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
       "button",
       {
         role: "menuitemradio",
@@ -69,7 +75,7 @@ function SortMenu({ sort, onSort, large }) {
   ] });
 }
 const PAGE_DRAG_TYPE = "application/x-markread-page";
-function Nav({ width, view, counts, tags, tag, onView, onTag, untagged, onAutoTag, tagging, sort, onSort }) {
+function Nav({ roomy, tagged, syncing, onRefresh, view, counts, tags, tag, onView, onTag, untagged, onAutoTag, tagging, sort, onSort }) {
   const [open, setOpen] = reactExports.useState(false);
   const [filter, setFilter] = reactExports.useState("");
   const [draft, setDraft] = reactExports.useState();
@@ -104,42 +110,79 @@ function Nav({ width, view, counts, tags, tag, onView, onTag, untagged, onAutoTa
       if (id) act(id);
     }
   });
-  const roomy = width >= 314 + 6.5 * Object.values(counts).join("").length;
   const look = (key, on) => `rounded-md border px-1 py-0.5 text-[12px] whitespace-nowrap ${over === key ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : on ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"}`;
-  const place = (v, label, title, act) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { "data-view": v, "aria-pressed": view === v, title, onClick: () => onView(v), ...dropProps(v, act), className: look(v, view === v), children: [
-    label,
-    (roomy || view === v) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "ml-[3px] text-[10.5px] tabular-nums opacity-60", children: counts[v] })
-  ] });
+  const PLACES = [
+    ["inbox", "Inbox", "还没读完的文章", (id) => void toInbox(id)],
+    ["done", "读完", "读到末尾的文章，自动进来", (id) => void setDone([id], true)],
+    ["star", "★ 星标", "加了星标、想再读的文章，含已归档的", (id) => void setStarred(id, true)],
+    ["archive", "归档", "暂时不看的", (id) => void setArchived([id], true)]
+  ];
+  const name = PLACES.find(([v]) => v === view)[1];
   const own = tag && tag !== DOCS_TAG ? tag : void 0;
   const rename = async () => {
-    const name = own && draft?.trim() ? await renameTag(own, draft) : void 0;
+    const name2 = own && draft?.trim() ? await renameTag(own, draft) : void 0;
     setDraft(void 0);
-    if (name) onTag(name);
+    if (name2) onTag(name2);
   };
   const shown = tags.filter(([t]) => t.toLowerCase().includes(filter.trim().toLowerCase()));
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("nav", { "aria-label": "Inbox、读完、星标、归档和标签", className: "flex min-w-0 flex-1 items-center gap-[3px]", children: [
-    place("inbox", "Inbox", "还没读完的文章（把读完、归档的文章拖到这里放回）", (id) => void toInbox(id)),
-    place("done", "读完", "读到末尾的文章，自动进来（也可以把文章拖到这里）", (id) => void setDone([id], true)),
-    place("star", "★", "加了星标、想再读的文章，含已归档的（把文章拖到这里加星）", (id) => void setStarred(id, true)),
-    place("archive", "归档", "读完或暂时不看的（把文章拖到这里归档）", (id) => void setArchived([id], true)),
-    /* @__PURE__ */ jsxRuntimeExports.jsx(
-      "button",
-      {
-        "data-tags": true,
-        "aria-expanded": open,
-        title: "按标签筛选、AI 打标签",
-        className: `flex-none ${look("tags", !!tag)}`,
-        onClick: () => setOpen(!open),
-        onDragEnter: (e) => {
-          if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) setOpen(true);
-        },
-        children: "标签"
-      }
-    ),
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("nav", { "aria-label": "Inbox、读完、星标、归档和标签", className: "flex min-w-0 flex-1 items-center gap-1", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex h-[26px] min-w-0 items-center rounded-md border border-[#2563EB] bg-blue-50 text-[13px] text-[#2563EB]", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          "data-place": true,
+          "aria-expanded": open,
+          title: "切换 Inbox、读完、星标、归档，或按标签筛选（也可以把文章拖到这里再放进某一项）",
+          onClick: () => setOpen(!open),
+          onDragEnter: (e) => {
+            if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) setOpen(true);
+          },
+          className: "flex h-full min-w-0 items-center gap-1.5 px-2 font-medium",
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "truncate", children: [
+              name,
+              tag && ` · #${tag}`
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none text-[11px] font-normal tabular-nums opacity-70", children: tag ? tagged : counts[view] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none text-[9px]", "aria-hidden": true, children: open ? "▲" : "▼" })
+          ]
+        }
+      ),
+      tag && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "aria-label": "取消标签筛选", title: "取消标签筛选", className: "h-full flex-none pl-0.5 pr-2 text-[11px]", onClick: () => onTag(void 0), children: "✕" })
+    ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(SortMenu, { sort, onSort }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { "data-refresh": true, onClick: onRefresh, disabled: syncing, "aria-label": "刷新", title: "刷新：马上和 Google Drive 同步", className: "flex h-7 flex-none items-center gap-1 rounded-md px-1.5 text-[12px] hover:bg-gray-200/70 hover:text-gray-800", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round", className: syncing ? "animate-spin" : "", "aria-hidden": true, children: /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" }) }),
+      roomy && (syncing ? "同步中…" : "刷新")
+    ] }),
     open && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fixed inset-0 z-30", onClick: () => setOpen(false), onDragOver: () => setOpen(false) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: panel, "data-tag-panel": true, className: "absolute inset-x-2 top-10 z-40 flex max-h-[60vh] flex-col gap-2 rounded-lg border border-gray-200 bg-white p-2 text-[12px] text-gray-700 shadow-lg", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: panel, "data-tag-panel": true, className: "absolute inset-x-2 top-10 z-40 flex max-h-[75vh] max-w-[340px] flex-col gap-2 rounded-lg border border-gray-200 bg-white p-2 text-[12px] text-gray-700 shadow-lg", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex-none text-[13px]", children: PLACES.map(([v, label, title, act]) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "button",
+          {
+            "data-view": v,
+            "aria-pressed": view === v,
+            title,
+            onClick: () => {
+              onView(v);
+              setOpen(false);
+            },
+            ...dropProps(v, act),
+            className: `flex w-full items-center rounded-md px-2 py-1.5 text-left ${over === v ? "bg-blue-50 text-[#2563EB] outline outline-1 outline-[#2563EB]" : view === v ? "bg-blue-50 font-semibold text-[#2563EB]" : "hover:bg-gray-100"}`,
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1", children: label }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[11px] font-normal tabular-nums text-gray-400", children: counts[v] })
+            ]
+          },
+          v
+        )) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "-mb-1 flex-none border-t border-gray-200 px-1 pt-2 text-[11px] text-gray-400", children: [
+          "「",
+          name,
+          "」里的标签"
+        ] }),
         tags.length > 12 && /* @__PURE__ */ jsxRuntimeExports.jsx(
           "input",
           {
@@ -351,7 +394,7 @@ function PageCard({ page: p, active, knownTags, onTag, progress, readAt, local, 
   );
 }
 const LAYOUT_KEY = "savedLayout";
-const LEFT = { min: 330, max: 640, def: 360 };
+const LEFT = { min: 260, max: 640, def: 360 };
 const VIEW_KEY = "mr-view";
 const TAG_KEY = "mr-tag";
 const formatDate = (iso) => new Date(iso).toLocaleString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -400,6 +443,7 @@ function SavedPages() {
     setViewState(v);
     sessionStorage.setItem(VIEW_KEY, v);
     setSearch("");
+    setTag(void 0);
   };
   const setTag = (t) => {
     setTagPick(t);
@@ -687,7 +731,11 @@ function SavedPages() {
             /* @__PURE__ */ jsxRuntimeExports.jsx(
               Nav,
               {
-                width: layout.left,
+                roomy: layout.left >= 320,
+                tagged: shown.length,
+                syncing: !!drive.syncing || connecting,
+                onRefresh: () => void (drive.connected ? chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
+                }) : connectDrive()),
                 view,
                 counts: { inbox: inboxPages.length, done: live.length - inboxPages.length, star: all.filter((p) => isStarred(p)).length, archive: all.length - live.length },
                 tags,
@@ -722,7 +770,7 @@ function SavedPages() {
           ),
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => saveLayout({ leftHidden: true }), title: "隐藏左栏", "aria-label": "隐藏左栏", className: iconBtn, children: "«" })
         ] }),
-        tag && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-1 flex items-center gap-1 text-[11.5px] text-[#2563EB]", "data-tag-filter": true, children: [
+        tag && (searching || search) && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-1 flex items-center gap-1 text-[11.5px] text-[#2563EB]", "data-tag-filter": true, children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "min-w-0 truncate", children: [
             "只看 ",
             /* @__PURE__ */ jsxRuntimeExports.jsxs("b", { className: "font-semibold", children: [

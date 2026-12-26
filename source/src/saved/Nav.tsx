@@ -8,8 +8,12 @@ export type View = 'inbox' | 'done' | 'star' | 'archive'
 export const PAGE_DRAG_TYPE = 'application/x-markread-page'
 
 interface Props {
-  /** Of the whole column; the numbers give way when it is too narrow for all of them. */
-  width: number
+  /** The column is wide enough for the word next to the 刷新 icon. */
+  roomy: boolean
+  /** How many pages here have the chosen tag. */
+  tagged: number
+  syncing: boolean
+  onRefresh: () => void
   view: View
   counts: Record<View, number>
   /** Tags of the pages in this view, most used first. */
@@ -25,8 +29,8 @@ interface Props {
   onSort: (sort: SortKey) => void
 }
 
-/** Inbox / 读完 / ★ / 归档, one button that opens the list of tags, and the order of the list. Pages can be dropped onto all of them. */
-export function Nav({ width, view, counts, tags, tag, onView, onTag, untagged, onAutoTag, tagging, sort, onSort }: Props) {
+/** One button for what the list shows (「Inbox 34 ▼」: opens the places and the tags of the current one; pages can be dropped onto all of them), the order, and 刷新. */
+export function Nav({ roomy, tagged, syncing, onRefresh, view, counts, tags, tag, onView, onTag, untagged, onAutoTag, tagging, sort, onSort }: Props) {
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState('')
   const [draft, setDraft] = useState<string>()
@@ -51,15 +55,15 @@ export function Nav({ width, view, counts, tags, tag, onView, onTag, untagged, o
       if (id) act(id)
     },
   })
-  // About 6.5px per digit, and 314px for everything else in the line.
-  const roomy = width >= 314 + 6.5 * Object.values(counts).join('').length
   const look = (key: string, on: boolean) => `rounded-md border px-1 py-0.5 text-[12px] whitespace-nowrap ${over === key ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]'
     : on ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'}`
-  const place = (v: View, label: string, title: string, act: (id: string) => void) => (
-    <button data-view={v} aria-pressed={view === v} title={title} onClick={() => onView(v)} {...dropProps(v, act)} className={look(v, view === v)}>
-      {label}{(roomy || view === v) && <span className="ml-[3px] text-[10.5px] tabular-nums opacity-60">{counts[v]}</span>}
-    </button>
-  )
+  const PLACES: [View, string, string, (id: string) => void][] = [
+    ['inbox', 'Inbox', '还没读完的文章', (id) => void toInbox(id)],
+    ['done', '读完', '读到末尾的文章，自动进来', (id) => void setDone([id], true)],
+    ['star', '★ 星标', '加了星标、想再读的文章，含已归档的', (id) => void setStarred(id, true)],
+    ['archive', '归档', '暂时不看的', (id) => void setArchived([id], true)],
+  ]
+  const name = PLACES.find(([v]) => v === view)![1]
   const own = tag && tag !== DOCS_TAG ? tag : undefined
   const rename = async () => {
     const name = own && draft?.trim() ? await renameTag(own, draft) : undefined
@@ -69,18 +73,35 @@ export function Nav({ width, view, counts, tags, tag, onView, onTag, untagged, o
   const shown = tags.filter(([t]) => t.toLowerCase().includes(filter.trim().toLowerCase()))
 
   return (
-    <nav aria-label="Inbox、读完、星标、归档和标签" className="flex min-w-0 flex-1 items-center gap-[3px]">
-      {place('inbox', 'Inbox', '还没读完的文章（把读完、归档的文章拖到这里放回）', (id) => void toInbox(id))}
-      {place('done', '读完', '读到末尾的文章，自动进来（也可以把文章拖到这里）', (id) => void setDone([id], true))}
-      {place('star', '★', '加了星标、想再读的文章，含已归档的（把文章拖到这里加星）', (id) => void setStarred(id, true))}
-      {place('archive', '归档', '读完或暂时不看的（把文章拖到这里归档）', (id) => void setArchived([id], true))}
-      <button data-tags aria-expanded={open} title="按标签筛选、AI 打标签" className={`flex-none ${look('tags', !!tag)}`} onClick={() => setOpen(!open)}
-        onDragEnter={(e) => { if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) setOpen(true) }}>标签</button>
+    <nav aria-label="Inbox、读完、星标、归档和标签" className="flex min-w-0 flex-1 items-center gap-1">
+      <div className="flex h-[26px] min-w-0 items-center rounded-md border border-[#2563EB] bg-blue-50 text-[13px] text-[#2563EB]">
+        <button data-place aria-expanded={open} title="切换 Inbox、读完、星标、归档，或按标签筛选（也可以把文章拖到这里再放进某一项）" onClick={() => setOpen(!open)}
+          onDragEnter={(e) => { if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) setOpen(true) }} className="flex h-full min-w-0 items-center gap-1.5 px-2 font-medium">
+          <span className="truncate">{name}{tag && ` · #${tag}`}</span>
+          <span className="flex-none text-[11px] font-normal tabular-nums opacity-70">{tag ? tagged : counts[view]}</span>
+          <span className="flex-none text-[9px]" aria-hidden>{open ? '▲' : '▼'}</span>
+        </button>
+        {tag && <button aria-label="取消标签筛选" title="取消标签筛选" className="h-full flex-none pl-0.5 pr-2 text-[11px]" onClick={() => onTag(undefined)}>✕</button>}
+      </div>
       <SortMenu sort={sort} onSort={onSort} />
+      <span className="flex-1" />
+      <button data-refresh onClick={onRefresh} disabled={syncing} aria-label="刷新" title="刷新：马上和 Google Drive 同步" className="flex h-7 flex-none items-center gap-1 rounded-md px-1.5 text-[12px] hover:bg-gray-200/70 hover:text-gray-800">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={syncing ? 'animate-spin' : ''} aria-hidden><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg>
+        {roomy && (syncing ? '同步中…' : '刷新')}
+      </button>
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} onDragOver={() => setOpen(false)} />
-          <div ref={panel} data-tag-panel className="absolute inset-x-2 top-10 z-40 flex max-h-[60vh] flex-col gap-2 rounded-lg border border-gray-200 bg-white p-2 text-[12px] text-gray-700 shadow-lg">
+          <div ref={panel} data-tag-panel className="absolute inset-x-2 top-10 z-40 flex max-h-[75vh] max-w-[340px] flex-col gap-2 rounded-lg border border-gray-200 bg-white p-2 text-[12px] text-gray-700 shadow-lg">
+            <div className="flex-none text-[13px]">
+              {PLACES.map(([v, label, title, act]) => (
+                <button key={v} data-view={v} aria-pressed={view === v} title={title} onClick={() => { onView(v); setOpen(false) }} {...dropProps(v, act)}
+                  className={`flex w-full items-center rounded-md px-2 py-1.5 text-left ${over === v ? 'bg-blue-50 text-[#2563EB] outline outline-1 outline-[#2563EB]' : view === v ? 'bg-blue-50 font-semibold text-[#2563EB]' : 'hover:bg-gray-100'}`}>
+                  <span className="flex-1">{label}</span><span className="text-[11px] font-normal tabular-nums text-gray-400">{counts[v]}</span>
+                </button>
+              ))}
+            </div>
+            <div className="-mb-1 flex-none border-t border-gray-200 px-1 pt-2 text-[11px] text-gray-400">「{name}」里的标签</div>
             {tags.length > 12 && (
               <input type="search" autoFocus value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="找标签…" aria-label="找标签"
                 onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) { onTag(shown[0][0]); setOpen(false) } }}

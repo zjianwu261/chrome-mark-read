@@ -1,10 +1,10 @@
 import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-DmL6rQjH.js";
 import { O as Overlayer } from "./view-BDW4FABV.js";
 import { B as BOOK_MIME, l as listPages } from "./pages-BaO_STGz.js";
-import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-CPi26egL.js";
+import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-SPWOaBmo.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as StarButton, s as setStarred, i as isStarred, a as setDone, b as askAndDelete, W as WIDTHS, R as ResizeHandle, c as setArchived, d as savePrefs } from "./ResizeHandle-DWvMKBhE.js";
 import "./preload-helper-DChMlIcJ.js";
-import "./InlineExplanation-BbDKm0Bt.js";
+import "./InlineExplanation-5T3I-e1p.js";
 import "./Markdown-DWHRjjWY.js";
 import "./history-DMMPXfsy.js";
 function fixedEnd(range, x, y) {
@@ -141,7 +141,13 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
       else if (e.key === "ArrowRight") turn(1);
       else if (e.key === "PageUp" || e.key === "ArrowUp" || e.key === "AudioVolumeUp") turn(-1, false);
       else if (e.key === "PageDown" || e.key === "ArrowDown" || e.key === " " || e.key === "AudioVolumeDown") turn(1, false);
-      else return;
+      else {
+        if (t2?.ownerDocument !== document) {
+          const { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } = e;
+          if (!document.dispatchEvent(new KeyboardEvent("keydown", { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat, bubbles: true, cancelable: true }))) e.preventDefault();
+        }
+        return;
+      }
       e.preventDefault();
     };
     const tapAt = (x, e) => {

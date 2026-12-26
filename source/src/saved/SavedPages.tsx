@@ -18,7 +18,7 @@ import { ResizeHandle } from '../shared/ResizeHandle'
 
 /** Left column width / visibility of the 稍后阅读 page, remembered across visits. */
 const LAYOUT_KEY = 'savedLayout'
-const LEFT = { min: 330, max: 640, def: 360 }
+const LEFT = { min: 260, max: 640, def: 360 }
 interface Layout { left: number; leftHidden: boolean; sort?: SortKey }
 /** Inbox / 读完 / ★ / 归档 and the tag chosen in this tab (a reload keeps them; a newly opened page starts at Inbox). */
 const VIEW_KEY = 'mr-view'
@@ -60,7 +60,7 @@ export function SavedPages() {
   const [tagging, setTagging] = useState('')
   const [view, setViewState] = useState<View>(() => { const v = sessionStorage.getItem(VIEW_KEY); return v === 'done' || v === 'star' || v === 'archive' ? v : 'inbox' })
   const [tagPick, setTagPick] = useState(() => sessionStorage.getItem(TAG_KEY) || undefined)
-  const setView = (v: View) => { setViewState(v); sessionStorage.setItem(VIEW_KEY, v); setSearch('') }
+  const setView = (v: View) => { setViewState(v); sessionStorage.setItem(VIEW_KEY, v); setSearch(''); setTag(undefined) }
   const setTag = (t: string | undefined) => { setTagPick(t); if (t) sessionStorage.setItem(TAG_KEY, t); else sessionStorage.removeItem(TAG_KEY) }
   const [drive, setDrive] = useState<DriveState>({ connected: false, status: '未连接' })
   /** The search field is a button until it is needed (and stays open while it filters). */
@@ -310,7 +310,7 @@ export function SavedPages() {
         <ResizeHandle edge="right" width={layout.left} min={LEFT.min} max={LEFT.max} defaultWidth={LEFT.def}
           onChange={(w) => setLayout((l) => ({ ...l, left: w }))} onCommit={(w) => saveLayout({ left: w })} />
         <div className="flex-none px-3 pb-1.5 pt-2">
-          {/* The only line above the list: where (Inbox / ★ / 归档), tags, and the rest as icons. The search field opens over the first part. */}
+          {/* The only line above the list: where (Inbox / 读完 / ★ / 归档, tags), order, 刷新, and the rest as icons. The search field opens over the first part. */}
           <div className="flex h-7 items-center gap-0.5 text-gray-500">
             {searching || search ? (
               <input type="search" autoFocus placeholder="搜索全部文章（含归档）和标签…" value={search} aria-label="搜索"
@@ -319,7 +319,7 @@ export function SavedPages() {
                 onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setSearching(false) } }}
                 className="mr-1 h-7 min-w-0 flex-1 rounded-md border border-[#2563EB] bg-white px-2 text-[13px] text-gray-800 outline-none" />
             ) : <>
-              <Nav width={layout.left} view={view} counts={{ inbox: inboxPages.length, done: live.length - inboxPages.length, star: all.filter((p) => isStarred(p)).length, archive: all.length - live.length }}
+              <Nav roomy={layout.left >= 320} tagged={shown.length} syncing={!!drive.syncing || connecting} onRefresh={() => void (drive.connected ? chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {}) : connectDrive())} view={view} counts={{ inbox: inboxPages.length, done: live.length - inboxPages.length, star: all.filter((p) => isStarred(p)).length, archive: all.length - live.length }}
                 tags={tags} tag={tag} onView={setView} onTag={setTag} untagged={untagged.length} onAutoTag={() => void autoTag()} tagging={tagging}
                 sort={sort} onSort={(k) => saveLayout({ sort: k })} />
               <button onClick={() => setSearching(true)} title="搜索" aria-label="搜索" className={iconBtn}>
@@ -334,7 +334,8 @@ export function SavedPages() {
             <button onClick={() => saveLayout({ leftHidden: true })} title="隐藏左栏" aria-label="隐藏左栏" className={iconBtn}>«</button>
           </div>
 
-          {tag && (
+          {/* (Otherwise the button above says it.) */}
+          {tag && (searching || search) && (
             <div className="mt-1 flex items-center gap-1 text-[11.5px] text-[#2563EB]" data-tag-filter>
               <span className="min-w-0 truncate">只看 <b className="font-semibold">#{tag}</b> · {shown.length} 篇</span>
               <button aria-label="取消标签筛选" title="取消标签筛选" className="flex-none rounded px-1 hover:bg-gray-200/70" onClick={() => setTag(undefined)}>✕</button>

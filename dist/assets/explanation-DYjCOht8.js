@@ -1,5 +1,5 @@
 import { c as clientExports, j as jsxRuntimeExports } from "./idb-DmL6rQjH.js";
-import { S as SHADOW_CSS, I as InlineExplanation } from "./InlineExplanation-BbDKm0Bt.js";
+import { S as SHADOW_CSS, I as InlineExplanation } from "./InlineExplanation-5T3I-e1p.js";
 import { g as getSettings, D as DEFAULT_ACTIONS, r as recordHistory } from "./history-DMMPXfsy.js";
 import "./Markdown-DWHRjjWY.js";
 const root = clientExports.createRoot(document.getElementById("root"));

@@ -5,7 +5,7 @@ import { DEFAULT_AI, loadAi, saveAi, type AiPrefs } from './ai'
 import { APP_VERSION } from './version'
 
 /** 划词解释 needs a model: provider, key and model live only on this phone. */
-export function AiSettings({ onClose }: { onClose: () => void }) {
+export function AiSettings({ onClose, onSignOut }: { onClose: () => void; onSignOut: () => void }) {
   const [p, setP] = useState<AiPrefs>(loadAi)
   const models = p.provider === 'deepseek' ? DEEPSEEK_MODELS : p.provider === 'openai' ? OPENAI_MODELS : []
   const field = 'w-full rounded-xl bg-gray-100 px-3 py-2 text-[16px] outline-none'
@@ -13,7 +13,7 @@ export function AiSettings({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-50 overflow-y-auto bg-white text-gray-900">
       <div className="mx-auto max-w-md px-4 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-[calc(env(safe-area-inset-top)+12px)]">
         <div className="mb-4 flex items-center">
-          <h1 className="flex-1 text-lg font-semibold">划词解释设置 <span className="text-xs font-normal text-gray-400">MarkRead {APP_VERSION}</span></h1>
+          <h1 className="flex-1 text-lg font-semibold">设置 · 划词解释 <span className="text-xs font-normal text-gray-400">MarkRead {APP_VERSION}</span></h1>
           <button onClick={onClose} className="px-2 py-1 text-[15px] text-gray-500">取消</button>
         </div>
         <label className="mb-1 block text-sm text-gray-500">模型服务</label>
@@ -39,6 +39,9 @@ export function AiSettings({ onClose }: { onClose: () => void }) {
         <p className="mb-6 mt-3 text-xs text-gray-400">这些设置只存在这台手机上，不会同步，也不会上传到 Drive。Key 只会发给你选的模型服务商。</p>
         <button onClick={() => { saveAi(p); onClose() }} className="w-full rounded-xl bg-[#2563EB] px-4 py-3 font-medium text-white">保存</button>
         {p !== DEFAULT_AI && p.apiKey && <button onClick={() => { const d = { ...DEFAULT_AI }; setP(d); saveAi(d) }} className="mt-3 w-full py-2 text-sm text-red-600">清除 Key</button>}
+        <div className="mt-8 border-t border-gray-100 pt-3">
+          <button onClick={() => { if (confirm('退出 Google 登录？这台设备上缓存的文章会保留。')) onSignOut() }} className="w-full py-2 text-sm text-gray-500">退出 Google 登录</button>
+        </div>
       </div>
     </div>
   )
