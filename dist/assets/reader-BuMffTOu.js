@@ -2,7 +2,7 @@ import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExp
 import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-pTTGmPc0.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, W as WIDTHS, a as setDone, S as StarButton, s as setStarred, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete, c as setArchived } from "./ResizeHandle-DWvMKBhE.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, c as setArchived, a as setDone, S as StarButton, s as setStarred, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete } from "./ResizeHandle-DWvMKBhE.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-BaO_STGz.js";
 import { t as tagsOf, c as tagNew } from "./autoTag-D7F1WpqY.js";
 import "./InlineExplanation-DHBwmuUn.js";
@@ -590,6 +590,9 @@ async function savePieces(bookId, book, articles) {
 const OPEN_SAVED_KEY = "readerOpenSaved";
 const SIDEBAR_MIN_VIEWPORT = 1100;
 const SIDEBAR_MIN_EMBED = 900;
+const BAR_FULL_LABELS = 1300;
+const BAR_ONE_ROW = 1e3;
+const REFETCHING = "正在重新抓取…";
 const isReadable = (url) => !!url && /^(https?|file):/.test(url);
 const formatDay = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
 function squashedOffset(root, range) {
@@ -791,8 +794,8 @@ function Reader() {
   const [done, setDoneState] = reactExports.useState(false);
   const [refetching, setRefetching] = reactExports.useState();
   const refetch = async () => {
-    if (!archiveId || refetching === "正在重新抓取…") return;
-    setRefetching("正在重新抓取…");
+    if (!archiveId || refetching === REFETCHING) return;
+    setRefetching(REFETCHING);
     const res = await chrome.runtime.sendMessage({ type: "PAGE_REFETCH", id: archiveId }).catch((e) => ({ ok: false, error: String(e) }));
     if (res?.ok) location.reload();
     else setRefetching(`重新抓取失败：${res?.error ?? "后台没有响应"}`);
@@ -918,47 +921,47 @@ function Reader() {
       return { id: JSON.stringify([start, end]), mark: { start, end, text, prefix } };
     };
     const existingId = inside[0]?.[0];
-    const targetOf = (saved) => {
-      let target = existingId ? saved[existingId] : void 0;
+    const targetOf = (saved2) => {
+      let target = existingId ? saved2[existingId] : void 0;
       if (!target) {
         const m = newMark();
-        target = saved[m.id] ??= m.mark;
+        target = saved2[m.id] ??= m.mark;
       }
       return target;
     };
-    const setNote = (note) => writeMarks((saved) => {
-      const target = targetOf(saved);
+    const setNote = (note) => writeMarks((saved2) => {
+      const target = targetOf(saved2);
       if (note) target.note = note.slice(0, NOTE_MAX);
       else delete target.note;
     });
     const flat = (s) => (s ?? "").replace(/\s+/g, " ").trim();
     const known = marksRef.current.find((m) => m.id === existingId);
     const exactId = existingId && flat(known?.text) === flat(text) ? existingId : void 0;
-    const explainTarget = (saved) => {
-      if (exactId && saved[exactId]) return saved[exactId];
+    const explainTarget = (saved2) => {
+      if (exactId && saved2[exactId]) return saved2[exactId];
       const m = newMark();
-      return saved[m.id] ??= m.mark;
+      return saved2[m.id] ??= m.mark;
     };
-    const addExplain = (entry) => writeMarks((saved) => {
-      const t = explainTarget(saved);
+    const addExplain = (entry) => writeMarks((saved2) => {
+      const t = explainTarget(saved2);
       t.explain = pushExplain(t.explain, entry);
     });
-    const removeExplain = (match) => writeMarks((saved) => {
+    const removeExplain = (match) => writeMarks((saved2) => {
       const id = exactId ?? newMark().id;
-      const target = saved[id];
+      const target = saved2[id];
       if (!target) return;
       const left = dropExplain(target.explain, match);
       if (left) target.explain = left;
       else delete target.explain;
-      if (!exactId && !target.note && !target.explain) delete saved[id];
+      if (!exactId && !target.note && !target.explain) delete saved2[id];
     });
     const explains = exactId ? known?.explain : marksRef.current.find((m) => m.id === newMark().id)?.explain;
     if (inside.length) {
       return {
         label: "取消高亮",
         apply: async () => {
-          await writeMarks((saved) => {
-            for (const [id] of inside) delete saved[id];
+          await writeMarks((saved2) => {
+            for (const [id] of inside) delete saved2[id];
           });
         },
         note: known?.note,
@@ -984,8 +987,8 @@ function Reader() {
           if (res?.ok) return;
         }
         const m = newMark();
-        await writeMarks((saved) => {
-          saved[m.id] = m.mark;
+        await writeMarks((saved2) => {
+          saved2[m.id] = m.mark;
         });
       }
     };
@@ -1006,15 +1009,15 @@ function Reader() {
   }, []);
   reactExports.useEffect(() => mountToolbar({ getHighlightAction, acceptRange, getMarkAtPoint, getSource: () => sourceRef.current }), [getHighlightAction, acceptRange, getMarkAtPoint]);
   const unmark = async (id) => {
-    if (pageUrl) await editHighlights(pageUrl, (saved) => {
-      delete saved[id];
+    if (pageUrl) await editHighlights(pageUrl, (saved2) => {
+      delete saved2[id];
     });
   };
   const saveNote = async (id, draft) => {
-    await writeMarks((saved) => {
-      if (!saved[id]) return;
-      if (draft.trim()) saved[id].note = draft.trim().slice(0, NOTE_MAX);
-      else delete saved[id].note;
+    await writeMarks((saved2) => {
+      if (!saved2[id]) return;
+      if (draft.trim()) saved2[id].note = draft.trim().slice(0, NOTE_MAX);
+      else delete saved2[id].note;
     });
     setEditing(void 0);
   };
@@ -1126,26 +1129,14 @@ function Reader() {
         /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "hidden group-open:inline", style: { color: "var(--link)" }, children: "收起" })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(Markdown, { text: e.text }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "muted text-[.9em] hover:text-red-600", onClick: () => void writeMarks((saved) => {
-        saved[m.id]?.explain?.splice(i, 1);
-        if (saved[m.id] && !saved[m.id].explain?.length) delete saved[m.id].explain;
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "muted text-[.9em] hover:text-red-600", onClick: () => void writeMarks((saved2) => {
+        saved2[m.id]?.explain?.splice(i, 1);
+        if (saved2[m.id] && !saved2[m.id].explain?.length) delete saved2[m.id].explain;
       }), children: "删除这条解释" })
     ] }, i))
   ] }, m.id);
   const openOptions = () => void chrome.runtime.sendMessage({ type: "OPEN_OPTIONS" });
   const openManager = () => openSavedPages();
-  const iconsOnly = EMBED && vw < 760;
-  const archiveButton = archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
-    "button",
-    {
-      "data-archive": true,
-      "aria-label": archived ? "取消归档" : "归档",
-      className: "chip flex-none rounded-md px-2 py-0.5",
-      onClick: () => void setArchived([archiveId], !archived),
-      title: archived ? `放回${done ? "「读完」" : " Inbox"}` : "归档后离开 Inbox 和「读完」，在「归档」里能找到",
-      children: iconsOnly ? archived ? "放回" : "🗄" : archived ? "取消归档" : "🗄 归档"
-    }
-  );
   const tocList = toc.fromBook && archiveId && archived !== void 0 && view.kind === "ready" ? /* @__PURE__ */ jsxRuntimeExports.jsx(BookToc, { entries: toc.entries, offsetTop: bars.top, content, onSave: async (articles) => {
     const within = (r, m) => r.compareBoundaryPoints(Range.START_TO_START, m) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, m) >= 0;
     const { ids, updated } = await savePieces(archiveId, { title: view.title, byline: view.byline, url: view.url }, articles.map(({ range, ...a }) => ({
@@ -1160,24 +1151,72 @@ function Reader() {
       }
     };
   } }) : /* @__PURE__ */ jsxRuntimeExports.jsx(ArticleTocList, { entries: toc.entries, offsetTop: bars.top });
-  const deleteButton = archiveId && archived !== void 0 && view.kind === "ready" && /* @__PURE__ */ jsxRuntimeExports.jsx(
-    "button",
-    {
-      "data-delete": true,
-      "aria-label": "删除",
-      className: "chip flex-none rounded-md px-2 py-0.5 hover:!text-red-600",
-      title: "从稍后阅读里删除（Google Drive 上的文件移到回收站）",
-      onClick: () => void remove(view.title),
-      children: iconsOnly ? "🗑" : "🗑 删除"
-    }
-  );
+  const brief = EMBED && vw < BAR_FULL_LABELS;
+  const twoRows = EMBED && vw < BAR_ONE_ROW;
+  const chip = "chip flex-none whitespace-nowrap rounded-md px-2 py-0.5";
+  const saved = !!archiveId && archived !== void 0;
+  const when = view.kind === "ready" && view.savedAt ? formatDay(view.savedAt) : "";
+  const articleActions = view.kind === "ready" && (savedId || TAB_MODE) && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+    saved && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          "data-archive": true,
+          className: chip,
+          onClick: () => void setArchived([archiveId], !archived),
+          title: archived ? `放回${done ? "「读完」" : " Inbox"}` : "归档后离开 Inbox 和「读完」，在「归档」里能找到",
+          children: archived ? "取消归档" : brief ? "归档" : "🗄 归档"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          "data-delete": true,
+          className: `${chip} hover:!text-red-600`,
+          title: "从稍后阅读里删除（Google Drive 上的文件移到回收站）",
+          onClick: () => void remove(view.title),
+          children: brief ? "删除" : "🗑 删除"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          "data-done": true,
+          className: chip,
+          onClick: () => {
+            setDoneState(!done);
+            void setDone([archiveId], !done);
+          },
+          title: done ? "放回 Inbox" : "标为读完，离开 Inbox（读到末尾会自动标）",
+          children: done ? "✓ 已读完" : "读完"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(StarButton, { on: starred, size: 15, label: !brief, className: chip, onChange: (v) => {
+        setStarredState(v);
+        void setStarred(archiveId, v);
+      } })
+    ] }),
+    /^https?:/i.test(view.url) && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-original": true, className: chip, title: "打开原网页", onClick: () => void chrome.tabs.create({ url: view.url }), children: brief ? "原网页" : "打开原网页" }),
+    archiveId && !view.remote && /^https?:/i.test(view.url) && /* @__PURE__ */ jsxRuntimeExports.jsx(
+      "button",
+      {
+        "data-refetch": true,
+        "aria-label": "重新抓取",
+        className: chip,
+        onClick: () => void refetch(),
+        disabled: refetching === REFETCHING,
+        title: "重新抓取：重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）",
+        children: refetching === REFETCHING ? "正在抓取…" : brief ? "↻" : "↻ 重新抓取"
+      }
+    ),
+    !(EMBED && vw < 480) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "data-saved-at": true, className: "muted flex-none whitespace-nowrap", title: view.remote ? "已从原网页提取 · 已缓存" : `已保存${when && ` · ${when}`}`, children: view.remote ? brief ? "已缓存" : "已从原网页提取 · 已缓存" : brief ? when.slice(5) || "已保存" : `已保存${when && ` · ${when}`}` })
+  ] });
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "reader flex min-h-screen flex-col", "data-theme": prefs.theme, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: topBar, className: `bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? "gap-3 px-4" : "flex-wrap gap-2 px-3"}`, children: [
-      EMBED && view.kind === "ready" && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "flex min-w-0 flex-1 items-center gap-2", "data-reading-title": true, title: view.title, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: topBar, className: `bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `px-4 ${twoRows ? "flex-wrap gap-x-3 gap-y-1.5" : "gap-3"}` : "flex-wrap gap-2 px-3"}`, children: [
+      EMBED && view.kind === "ready" && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: `flex min-w-0 items-center gap-2 ${twoRows ? `basis-full ${vw < 480 ? "flex-wrap" : ""}` : "flex-1"}`, "data-reading-title": true, title: view.title, children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "h-3.5 w-1 flex-none rounded-full", style: { background: "var(--link)" }, "aria-hidden": true }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 truncate font-medium", style: { color: "var(--link)" }, children: view.title }),
-        archiveButton,
-        deleteButton
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `truncate font-medium ${vw < 480 ? "max-w-[calc(100%-12px)]" : "min-w-0"}`, style: { color: "var(--link)" }, children: view.title }),
+        articleActions
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingControls, { prefs, onChange: updatePrefs, width: TAB_MODE && vw >= 560, sidebar: sidebarFits }),
       !EMBED && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
@@ -1199,40 +1238,11 @@ function Reader() {
             "data-font": prefs.font,
             style: { fontSize: prefs.size, maxWidth: TAB_MODE ? WIDTHS[prefs.width].max : 680 },
             children: [
-              (savedId || TAB_MODE) && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "muted mb-3 flex flex-wrap items-center gap-2 text-[.78em]", children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded px-1.5 py-0.5", style: { background: "var(--panel)" }, children: view.remote ? "已从原网页提取 · 已缓存" : `已保存${view.savedAt ? ` · ${formatDay(view.savedAt)}` : ""}` }),
-                /^https?:/i.test(view.url) && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-0.5", onClick: () => void chrome.tabs.create({ url: view.url }), children: "打开原网页" }),
-                archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
-                  "button",
-                  {
-                    className: "chip rounded-md px-2 py-0.5",
-                    onClick: () => {
-                      setDoneState(!done);
-                      void setDone([archiveId], !done);
-                    },
-                    title: done ? "放回 Inbox" : "标为读完，离开 Inbox（读到末尾会自动标）",
-                    children: done ? "✓ 已读完" : "读完"
-                  }
-                ),
-                !EMBED && archiveButton,
-                archiveId && archived !== void 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(StarButton, { on: starred, size: 15, label: true, className: "chip rounded-md px-2 py-0.5", onChange: (v) => {
-                  setStarredState(v);
-                  void setStarred(archiveId, v);
-                } }),
-                archiveId && !view.remote && /^https?:/i.test(view.url) && /* @__PURE__ */ jsxRuntimeExports.jsx(
-                  "button",
-                  {
-                    className: "chip rounded-md px-2 py-0.5",
-                    onClick: () => void refetch(),
-                    disabled: refetching === "正在重新抓取…",
-                    title: "重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）",
-                    children: "↻ 重新抓取"
-                  }
-                ),
-                !EMBED && deleteButton,
-                refetching && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: refetching.startsWith("重新抓取失败") ? "text-red-600" : "", children: refetching }),
+              !EMBED && articleActions && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "muted mb-3 flex flex-wrap items-center gap-2 text-[.78em]", children: [
+                articleActions,
                 showBack && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-0.5", onClick: backToLive, children: "返回当前网页" })
               ] }),
+              refetching && refetching !== REFETCHING && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "status", className: "mb-3 text-[.78em] text-red-600", children: refetching }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: view.title }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted", style: { fontSize: ".8em", margin: "0 0 1.6em" }, children: [view.byline, view.siteName].filter(Boolean).join(" · ") }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: content, dangerouslySetInnerHTML: { __html: view.html } }),

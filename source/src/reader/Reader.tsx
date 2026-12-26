@@ -32,6 +32,10 @@ const OPEN_SAVED_KEY = 'readerOpenSaved'
 /** Annotations column appears from this viewport width on (tab mode; narrower when embedded). */
 const SIDEBAR_MIN_VIEWPORT = 1100
 const SIDEBAR_MIN_EMBED = 900
+/** Embedded: from these widths on, the bar has room for full button labels / for everything in one row. */
+const BAR_FULL_LABELS = 1300
+const BAR_ONE_ROW = 1000
+const REFETCHING = '正在重新抓取…'
 
 type View =
   | { kind: 'loading'; message?: string }
@@ -259,8 +263,8 @@ export function Reader() {
   // 重新抓取: re-extract the original page into this saved article, then show the new copy.
   const [refetching, setRefetching] = useState<string>()
   const refetch = async () => {
-    if (!archiveId || refetching === '正在重新抓取…') return
-    setRefetching('正在重新抓取…')
+    if (!archiveId || refetching === REFETCHING) return
+    setRefetching(REFETCHING)
     const res = await chrome.runtime.sendMessage({ type: 'PAGE_REFETCH', id: archiveId }).catch((e) => ({ ok: false, error: String(e) })) as { ok: boolean; error?: string }
     if (res?.ok) location.reload()
     else setRefetching(`重新抓取失败：${res?.error ?? '后台没有响应'}`)
@@ -544,13 +548,6 @@ export function Reader() {
 
   const openOptions = () => void chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS' })
   const openManager = () => openSavedPages()
-  const iconsOnly = EMBED && vw < 760 // a narrow column: leave the room to the article's name
-  const archiveButton = archiveId && archived !== undefined && (
-    <button data-archive aria-label={archived ? '取消归档' : '归档'} className="chip flex-none rounded-md px-2 py-0.5" onClick={() => void setArchived([archiveId], !archived)}
-      title={archived ? `放回${done ? '「读完」' : ' Inbox'}` : '归档后离开 Inbox 和「读完」，在「归档」里能找到'}>
-      {iconsOnly ? (archived ? '放回' : '🗄') : archived ? '取消归档' : '🗄 归档'}
-    </button>
-  )
   /** 目录; a converted book's chapters can also be saved as articles of their own. */
   const tocList = toc.fromBook && archiveId && archived !== undefined && view.kind === 'ready' ? (
     <BookToc entries={toc.entries} offsetTop={bars.top} content={content} onSave={async (articles) => {
@@ -567,22 +564,47 @@ export function Reader() {
       }
     }} />
   ) : <ArticleTocList entries={toc.entries} offsetTop={bars.top} />
-  const deleteButton = archiveId && archived !== undefined && view.kind === 'ready' && (
-    <button data-delete aria-label="删除" className="chip flex-none rounded-md px-2 py-0.5 hover:!text-red-600" title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
-      onClick={() => void remove(view.title)}>{iconsOnly ? '🗑' : '🗑 删除'}</button>
+  // ---- What can be done with this article: in the bar next to its name (稍后阅读 page), else above the title. ----
+  // Full labels when the bar has the room, short ones otherwise; narrower still, the reading settings go on a second row.
+  const brief = EMBED && vw < BAR_FULL_LABELS
+  const twoRows = EMBED && vw < BAR_ONE_ROW
+  const chip = 'chip flex-none whitespace-nowrap rounded-md px-2 py-0.5'
+  const saved = !!archiveId && archived !== undefined
+  const when = view.kind === 'ready' && view.savedAt ? formatDay(view.savedAt) : ''
+  const articleActions = view.kind === 'ready' && (savedId || TAB_MODE) && (
+    <>
+      {saved && <>
+        <button data-archive className={chip} onClick={() => void setArchived([archiveId], !archived)}
+          title={archived ? `放回${done ? '「读完」' : ' Inbox'}` : '归档后离开 Inbox 和「读完」，在「归档」里能找到'}>
+          {archived ? '取消归档' : brief ? '归档' : '🗄 归档'}
+        </button>
+        <button data-delete className={`${chip} hover:!text-red-600`} title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
+          onClick={() => void remove(view.title)}>{brief ? '删除' : '🗑 删除'}</button>
+        <button data-done className={chip} onClick={() => { setDoneState(!done); void setDone([archiveId], !done) }}
+          title={done ? '放回 Inbox' : '标为读完，离开 Inbox（读到末尾会自动标）'}>{done ? '✓ 已读完' : '读完'}</button>
+        <StarButton on={starred} size={15} label={!brief} className={chip} onChange={(v) => { setStarredState(v); void setStarred(archiveId, v) }} />
+      </>}
+      {/^https?:/i.test(view.url) && <button data-original className={chip} title="打开原网页" onClick={() => void chrome.tabs.create({ url: view.url })}>{brief ? '原网页' : '打开原网页'}</button>}
+      {archiveId && !view.remote && /^https?:/i.test(view.url) && (
+        <button data-refetch aria-label="重新抓取" className={chip} onClick={() => void refetch()} disabled={refetching === REFETCHING}
+          title="重新抓取：重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）">{refetching === REFETCHING ? '正在抓取…' : brief ? '↻' : '↻ 重新抓取'}</button>
+      )}
+      {!(EMBED && vw < 480) && <span data-saved-at className="muted flex-none whitespace-nowrap" title={view.remote ? '已从原网页提取 · 已缓存' : `已保存${when && ` · ${when}`}`}>
+        {view.remote ? (brief ? '已缓存' : '已从原网页提取 · 已缓存') : brief ? when.slice(5) || '已保存' : `已保存${when && ` · ${when}`}`}
+      </span>}
+    </>
   )
 
   return (
     <div className="reader flex min-h-screen flex-col" data-theme={prefs.theme}>
       {/* One row above the text: which article this is (the list on the left marks the same one), then the reading settings. */}
-      <div ref={topBar} className={`bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? 'gap-3 px-4' : 'flex-wrap gap-2 px-3'}`}>
+      <div ref={topBar} className={`bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `px-4 ${twoRows ? 'flex-wrap gap-x-3 gap-y-1.5' : 'gap-3'}` : 'flex-wrap gap-2 px-3'}`}>
         {EMBED && view.kind === 'ready' && (
-          <span className="flex min-w-0 flex-1 items-center gap-2" data-reading-title title={view.title}>
+          <span className={`flex min-w-0 items-center gap-2 ${twoRows ? `basis-full ${vw < 480 ? 'flex-wrap' : ''}` : 'flex-1'}`} data-reading-title title={view.title}>
             <span className="h-3.5 w-1 flex-none rounded-full" style={{ background: 'var(--link)' }} aria-hidden />
-            <span className="min-w-0 truncate font-medium" style={{ color: 'var(--link)' }}>{view.title}</span>
-            {/* Up here it stays in reach while the text scrolls. */}
-            {archiveButton}
-            {deleteButton}
+            <span className={`truncate font-medium ${vw < 480 ? 'max-w-[calc(100%-12px)]' : 'min-w-0'}`} style={{ color: 'var(--link)' }}>{view.title}</span>
+            {/* Up here they stay in reach while the text scrolls. */}
+            {articleActions}
           </span>
         )}
         <ReadingControls prefs={prefs} onChange={updatePrefs} width={TAB_MODE && vw >= 560} sidebar={sidebarFits} />
@@ -604,29 +626,13 @@ export function Reader() {
         {view.kind === 'ready' && (
           <article className="reader-article mx-auto" data-font={prefs.font}
             style={{ fontSize: prefs.size, maxWidth: TAB_MODE ? WIDTHS[prefs.width].max : 680 }}>
-            {(savedId || TAB_MODE) && (
+            {!EMBED && articleActions && (
               <div className="muted mb-3 flex flex-wrap items-center gap-2 text-[.78em]">
-                <span className="rounded px-1.5 py-0.5" style={{ background: 'var(--panel)' }}>
-                  {view.remote ? '已从原网页提取 · 已缓存' : `已保存${view.savedAt ? ` · ${formatDay(view.savedAt)}` : ''}`}
-                </span>
-                {/^https?:/i.test(view.url) && <button className="chip rounded-md px-2 py-0.5" onClick={() => void chrome.tabs.create({ url: view.url })}>打开原网页</button>}
-                {archiveId && archived !== undefined && (
-                  <button className="chip rounded-md px-2 py-0.5" onClick={() => { setDoneState(!done); void setDone([archiveId], !done) }}
-                    title={done ? '放回 Inbox' : '标为读完，离开 Inbox（读到末尾会自动标）'}>{done ? '✓ 已读完' : '读完'}</button>
-                )}
-                {!EMBED && archiveButton}
-                {archiveId && archived !== undefined && (
-                  <StarButton on={starred} size={15} label className="chip rounded-md px-2 py-0.5" onChange={(v) => { setStarredState(v); void setStarred(archiveId, v) }} />
-                )}
-                {archiveId && !view.remote && /^https?:/i.test(view.url) && (
-                  <button className="chip rounded-md px-2 py-0.5" onClick={() => void refetch()} disabled={refetching === '正在重新抓取…'}
-                    title="重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）">↻ 重新抓取</button>
-                )}
-                {!EMBED && deleteButton}
-                {refetching && <span className={refetching.startsWith('重新抓取失败') ? 'text-red-600' : ''}>{refetching}</span>}
+                {articleActions}
                 {showBack && <button className="chip rounded-md px-2 py-0.5" onClick={backToLive}>返回当前网页</button>}
               </div>
             )}
+            {refetching && refetching !== REFETCHING && <p role="status" className="mb-3 text-[.78em] text-red-600">{refetching}</p>}
             <h1>{view.title}</h1>
             <p className="muted" style={{ fontSize: '.8em', margin: '0 0 1.6em' }}>
               {[view.byline, view.siteName].filter(Boolean).join(' · ')}

@@ -981,6 +981,10 @@
     max-width: 560px;
   }
 
+  .max-w-\[calc\(100\%-12px\)\] {
+    max-width: calc(100% - 12px);
+  }
+
   .max-w-md {
     max-width: var(--container-md);
   }
@@ -1015,6 +1019,10 @@
 
   .grow {
     flex-grow: 1;
+  }
+
+  .basis-full {
+    flex-basis: 100%;
   }
 
   .border-collapse {
@@ -1154,6 +1162,10 @@
 
   .gap-y-1 {
     row-gap: var(--spacing);
+  }
+
+  .gap-y-1\.5 {
+    row-gap: calc(var(--spacing) * 1.5);
   }
 
   .truncate {

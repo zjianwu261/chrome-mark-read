@@ -1,6 +1,6 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-13HhknFK.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
 import { r as reactExports, j as jsxRuntimeExports, b as articleIds, g as getArticle, a as putArticle, c as clientExports } from "./idb-DmL6rQjH.js";
-import { i as importFiles } from "./importFiles-DcdlgmnY.js";
+import { i as importFiles } from "./importFiles-BqsM5qBQ.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, l as listPages, e as editPages } from "./pages-BaO_STGz.js";
 import { p as putHistory } from "./history-DMMPXfsy.js";
