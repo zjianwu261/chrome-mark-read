@@ -39,12 +39,12 @@ function fixLazyImage(img) {
 }
 function bookAnchor(href) {
   const id = href.slice(1);
-  let plain = id;
+  let plain2 = id;
   try {
-    plain = decodeURIComponent(id);
+    plain2 = decodeURIComponent(id);
   } catch {
   }
-  return document.getElementById(id) ?? document.getElementById(plain);
+  return document.getElementById(id) ?? document.getElementById(plain2);
 }
 function jumpToBookAnchor(e, offset = 0) {
   const a = e.target?.closest?.('a[href^="#mrb-"]');
@@ -129,7 +129,7 @@ function ReadingProgress({ content, minScreens = 3, offsetTop = 0 }) {
   const dragging = reactExports.useRef(false);
   reactExports.useEffect(() => {
     let raf = 0;
-    const measure = () => {
+    const measure2 = () => {
       raf = 0;
       const root = document.documentElement;
       const max = root.scrollHeight - innerHeight;
@@ -148,13 +148,13 @@ function ReadingProgress({ content, minScreens = 3, offsetTop = 0 }) {
       })).filter((t) => t.text));
     };
     const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(measure);
+      if (!raf) raf = requestAnimationFrame(measure2);
     };
     const onSize = () => {
       onScroll();
       chapters();
     };
-    measure();
+    measure2();
     chapters();
     addEventListener("scroll", onScroll, { passive: true });
     addEventListener("resize", onSize);
@@ -448,12 +448,12 @@ function pieceHtml(range, title) {
   const ids = new Set([...box.querySelectorAll("[id]")].map((x) => x.id));
   for (const a of box.querySelectorAll('a[href^="#"]')) {
     const id = a.getAttribute("href").slice(1);
-    let plain = id;
+    let plain2 = id;
     try {
-      plain = decodeURIComponent(id);
+      plain2 = decodeURIComponent(id);
     } catch {
     }
-    if (!ids.has(id) && !ids.has(plain)) a.replaceWith(...a.childNodes);
+    if (!ids.has(id) && !ids.has(plain2)) a.replaceWith(...a.childNodes);
   }
   return box.innerHTML.trim();
 }
@@ -631,6 +631,7 @@ function removeBlocks(root) {
 function editedHtml(root) {
   const doc = new DOMParser().parseFromString(sanitize(root.innerHTML), "text/html");
   for (const el of doc.body.querySelectorAll("span,font")) if (!el.id && !el.getAttribute("lang")) el.replaceWith(...el.childNodes);
+  for (const t of texts(doc.body)) if (t.data.includes(" ") && !t.parentElement?.closest("pre")) t.data = t.data.replace(/(^|\S)\u00a0(?=\S|$)/g, "$1 ");
   for (const el of [...doc.body.querySelectorAll("p,h1,h2,h3,h4,h5,h6,li,blockquote,figcaption,figure,ul,ol,a,b,i,strong,em")].reverse()) {
     if (!el.textContent?.trim() && !el.id && !el.querySelector(MEDIA + ",[id]")) {
       if (el.textContent && /^(A|B|I|STRONG|EM)$/.test(el.tagName)) el.replaceWith(el.textContent);
@@ -652,6 +653,110 @@ function toggleBlock(tag) {
     const now = getSelection()?.anchorNode;
     if (!(now instanceof Element ? now : now?.parentElement)?.closest("p,li,h1,h2,h3,h4,h5,h6,pre,td")) document.execCommand("formatBlock", false, "p");
   } else document.execCommand("formatBlock", false, tag === "h2" && el?.closest("h1,h2,h3,h4,h5,h6") ? "p" : tag);
+}
+const texts = (root) => {
+  const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const out = [];
+  while (it.nextNode()) out.push(it.currentNode);
+  return out;
+};
+const solid = (s) => s.replace(/\s+/g, "").length;
+function measure(root, r) {
+  const upTo = (node, offset) => {
+    const x = document.createRange();
+    x.setStart(root, 0);
+    x.setEnd(node, offset);
+    return solid(x.toString());
+  };
+  return [upTo(r.startContainer, r.startOffset), upTo(r.endContainer, r.endOffset)];
+}
+function rangeOf(root, [from, to]) {
+  const r = document.createRange();
+  let n = 0;
+  for (const t of texts(root)) for (let i = 0; i < t.length; i++) {
+    if (/\s/.test(t.data[i])) continue;
+    if (n === from) r.setStart(t, i);
+    if (++n === to) {
+      r.setEnd(t, i + 1);
+      return r;
+    }
+  }
+  return r;
+}
+function clearFormat(root) {
+  const before = root.innerHTML;
+  let steps = 0;
+  const count = () => {
+    steps++;
+  };
+  root.addEventListener("input", count);
+  try {
+    return plain(root);
+  } finally {
+    root.removeEventListener("input", count);
+    cleared = { before, after: root.innerHTML, steps };
+  }
+}
+let cleared;
+function undo(root) {
+  const c = cleared;
+  cleared = void 0;
+  if (!c || root.innerHTML !== c.after) {
+    document.execCommand("undo");
+    return;
+  }
+  for (let i = 0; i < c.steps && root.innerHTML !== c.before; i++) document.execCommand("undo");
+}
+function plain(root) {
+  const sel = getSelection();
+  if (!sel?.rangeCount || !root.contains(sel.getRangeAt(0).commonAncestorContainer)) return false;
+  let r = sel.getRangeAt(0);
+  if (r.collapsed) {
+    const block = blockAt(r.startContainer, root);
+    r = document.createRange();
+    r.selectNodeContents(block);
+  }
+  const span = measure(root, r);
+  if (span[0] === span[1]) return false;
+  const select = (x) => {
+    sel.removeAllRanges();
+    sel.addRange(x);
+  };
+  const at = (el) => {
+    const x = document.createRange();
+    x.selectNodeContents(el);
+    return measure(root, x);
+  };
+  const each = (css, change) => {
+    const tried = /* @__PURE__ */ new Set();
+    for (; ; ) {
+      const now = rangeOf(root, span);
+      const next = [...root.querySelectorAll(css)].filter((el) => now.intersectsNode(el)).map((el) => ({ el, pos: at(el) })).find(({ el, pos }) => pos[1] > pos[0] && pos[0] < span[1] && pos[1] > span[0] && !tried.has(el.tagName + pos));
+      if (!next) return;
+      tried.add(next.el.tagName + next.pos);
+      change(next.el, next.pos);
+    }
+  };
+  each("h1,h2,h3,h4,h5,h6,pre", (_el, pos) => {
+    select(rangeOf(root, pos));
+    document.execCommand("formatBlock", false, "p");
+  });
+  each("blockquote", (el, pos) => {
+    if (el.querySelector("li,table")) return;
+    select(rangeOf(root, pos));
+    document.execCommand("outdent");
+    if (!sel.anchorNode?.parentElement?.closest("p,li,h1,h2,h3,h4,h5,h6,pre,td")) document.execCommand("formatBlock", false, "p");
+  });
+  select(rangeOf(root, span));
+  document.execCommand("removeFormat");
+  each("mark,del", (el, pos) => {
+    const html = el.innerHTML;
+    select(rangeOf(root, pos));
+    document.execCommand("delete");
+    document.execCommand("insertHTML", false, html);
+  });
+  select(rangeOf(root, span));
+  return true;
 }
 function startEditing(root, title, onChange, onSave) {
   document.execCommand("styleWithCSS", false, "false");
@@ -676,6 +781,9 @@ function startEditing(root, title, onChange, onSave) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
       e.preventDefault();
       onSave();
+    } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      undo(root);
     } else if (e.key === "Enter" && e.target === title) {
       e.preventDefault();
       if (!e.isComposing) root.focus();
@@ -704,12 +812,19 @@ function EditBar({ root, dirty, busy, error, onSave, onCancel }) {
   const cmd = (name) => () => void document.execCommand(name);
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5", "data-edit-bar": true, children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none font-medium", style: { color: "var(--link)" }, children: "✎ 正在编辑" }),
-    tool("↶", "撤销（Ctrl+Z）", cmd("undo")),
+    tool("↶", "撤销（Ctrl+Z）", () => {
+      const el = root();
+      if (el) undo(el);
+    }),
     tool("↷", "重做（Ctrl+Shift+Z）", cmd("redo")),
     tool(/* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: "B" }), "加粗（Ctrl+B）", cmd("bold")),
     tool(/* @__PURE__ */ jsxRuntimeExports.jsx("i", { children: "I" }), "斜体（Ctrl+I）", cmd("italic")),
     tool("标题", "变成小标题，再点一次变回正文", () => toggleBlock("h2")),
     tool("引用", "变成引用，再点一次变回正文", () => toggleBlock("blockquote")),
+    tool("去格式", "去除格式：选中的文字（没选就是光标所在的整段）变回普通正文，链接和列表保留", () => {
+      const el = root();
+      if (el) clearFormat(el);
+    }),
     tool("删整段", "删掉光标所在（或选中的）整段、图片", () => {
       const el = root();
       if (el) removeBlocks(el);

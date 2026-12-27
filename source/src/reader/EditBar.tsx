@@ -1,4 +1,4 @@
-import { removeBlocks, toggleBlock } from './editText'
+import { clearFormat, removeBlocks, toggleBlock, undo } from './editText'
 
 /** In place of the reading bar while the article's text is being edited. */
 export function EditBar({ root, dirty, busy, error, onSave, onCancel }: {
@@ -12,12 +12,13 @@ export function EditBar({ root, dirty, busy, error, onSave, onCancel }: {
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5" data-edit-bar>
       <span className="flex-none font-medium" style={{ color: 'var(--link)' }}>✎ 正在编辑</span>
-      {tool('↶', '撤销（Ctrl+Z）', cmd('undo'))}
+      {tool('↶', '撤销（Ctrl+Z）', () => { const el = root(); if (el) undo(el) })}
       {tool('↷', '重做（Ctrl+Shift+Z）', cmd('redo'))}
       {tool(<b>B</b>, '加粗（Ctrl+B）', cmd('bold'))}
       {tool(<i>I</i>, '斜体（Ctrl+I）', cmd('italic'))}
       {tool('标题', '变成小标题，再点一次变回正文', () => toggleBlock('h2'))}
       {tool('引用', '变成引用，再点一次变回正文', () => toggleBlock('blockquote'))}
+      {tool('去格式', '去除格式：选中的文字（没选就是光标所在的整段）变回普通正文，链接和列表保留', () => { const el = root(); if (el) clearFormat(el) })}
       {tool('删整段', '删掉光标所在（或选中的）整段、图片', () => { const el = root(); if (el) removeBlocks(el) }, 'hover:!text-red-600')}
       <span role={error ? 'alert' : undefined} className={`min-w-0 flex-1 truncate ${error ? 'text-red-600' : 'muted'}`} title={error}>{error ?? (dirty ? '有改动，还没保存' : '直接在正文和标题里改')}</span>
       <button data-edit-cancel className="chip flex-none rounded-md px-2.5 py-0.5" disabled={busy} onClick={onCancel}>取消</button>

@@ -47,6 +47,8 @@ export function removeBlocks(root: HTMLElement): boolean {
 export function editedHtml(root: HTMLElement): string {
   const doc = new DOMParser().parseFromString(sanitize(root.innerHTML), 'text/html')
   for (const el of doc.body.querySelectorAll('span,font')) if (!el.id && !el.getAttribute('lang')) el.replaceWith(...el.childNodes)
+  // Deleting and typing next to a space makes it a fixed one.
+  for (const t of texts(doc.body)) if (t.data.includes('\u00a0') && !t.parentElement?.closest('pre')) t.data = t.data.replace(/(^|\S)\u00a0(?=\S|$)/g, '$1 ')
   // Inside out: a list or figure whose parts are all gone goes too. Book anchors (ids) stay.
   for (const el of [...doc.body.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,figcaption,figure,ul,ol,a,b,i,strong,em')].reverse()) {
     if (!el.textContent?.trim() && !el.id && !el.querySelector(MEDIA + ',[id]')) {
@@ -76,6 +78,103 @@ export function toggleBlock(tag: 'h2' | 'blockquote') {
   else document.execCommand('formatBlock', false, tag === 'h2' && el?.closest('h1,h2,h3,h4,h5,h6') ? 'p' : tag)
 }
 
+const texts = (root: Node) => {
+  const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const out: Text[] = []
+  while (it.nextNode()) out.push(it.currentNode as Text)
+  return out
+}
+const solid = (s: string) => s.replace(/\s+/g, '').length
+/** The stretch of text a range covers, counted in characters that aren't blank: stays true whatever tags change around them. */
+function measure(root: HTMLElement, r: Range): [number, number] {
+  const upTo = (node: Node, offset: number) => {
+    const x = document.createRange()
+    x.setStart(root, 0)
+    x.setEnd(node, offset)
+    return solid(x.toString())
+  }
+  return [upTo(r.startContainer, r.startOffset), upTo(r.endContainer, r.endOffset)]
+}
+function rangeOf(root: HTMLElement, [from, to]: [number, number]): Range {
+  const r = document.createRange()
+  let n = 0
+  for (const t of texts(root)) for (let i = 0; i < t.length; i++) {
+    if (/\s/.test(t.data[i])) continue
+    if (n === from) r.setStart(t, i)
+    if (++n === to) { r.setEnd(t, i + 1); return r }
+  }
+  return r
+}
+
+/**
+ * Plain paragraphs from what is selected (just the cursor: from the paragraph it is in): no bold, italics, code…,
+ * and headings, quotes and code blocks become ordinary text. Links, lists, tables and pictures stay.
+ * Done with editing commands only, so that it can be undone (see undo).
+ */
+export function clearFormat(root: HTMLElement): boolean {
+  const before = root.innerHTML
+  let steps = 0
+  const count = () => { steps++ }
+  root.addEventListener('input', count)
+  try { return plain(root) } finally {
+    root.removeEventListener('input', count)
+    cleared = { before, after: root.innerHTML, steps }
+  }
+}
+/** The last 去格式: several editing commands, but one thing to undo. */
+let cleared: { before: string; after: string; steps: number } | undefined
+export function undo(root: HTMLElement) {
+  const c = cleared
+  cleared = undefined
+  if (!c || root.innerHTML !== c.after) { document.execCommand('undo'); return }
+  for (let i = 0; i < c.steps && root.innerHTML !== c.before; i++) document.execCommand('undo')
+}
+
+function plain(root: HTMLElement): boolean {
+  const sel = getSelection()
+  if (!sel?.rangeCount || !root.contains(sel.getRangeAt(0).commonAncestorContainer)) return false
+  let r = sel.getRangeAt(0)
+  if (r.collapsed) {
+    const block = blockAt(r.startContainer, root)
+    r = document.createRange()
+    r.selectNodeContents(block)
+  }
+  const span = measure(root, r)
+  if (span[0] === span[1]) return false
+  const select = (x: Range) => { sel.removeAllRanges(); sel.addRange(x) }
+  const at = (el: Element) => { const x = document.createRange(); x.selectNodeContents(el); return measure(root, x) }
+  /** Run `change` on each of these elements in the stretch; one it has no effect on is left as it is. */
+  const each = (css: string, change: (el: HTMLElement, at: [number, number]) => void) => {
+    const tried = new Set<string>()
+    for (;;) {
+      const now = rangeOf(root, span) // (measuring every heading of a whole book would take seconds)
+      const next = [...root.querySelectorAll<HTMLElement>(css)].filter((el) => now.intersectsNode(el)).map((el) => ({ el, pos: at(el) }))
+        .find(({ el, pos }) => pos[1] > pos[0] && pos[0] < span[1] && pos[1] > span[0] && !tried.has(el.tagName + pos))
+      if (!next) return
+      tried.add(next.el.tagName + next.pos)
+      change(next.el, next.pos)
+    }
+  }
+  each('h1,h2,h3,h4,h5,h6,pre', (_el, pos) => { select(rangeOf(root, pos)); document.execCommand('formatBlock', false, 'p') })
+  each('blockquote', (el, pos) => {
+    if (el.querySelector('li,table')) return // it would take the list apart instead
+    select(rangeOf(root, pos))
+    document.execCommand('outdent')
+    if (!sel.anchorNode?.parentElement?.closest('p,li,h1,h2,h3,h4,h5,h6,pre,td')) document.execCommand('formatBlock', false, 'p')
+  })
+  select(rangeOf(root, span))
+  document.execCommand('removeFormat')
+  // The command doesn't know these (struck out, marked with a colour): taken out and put back without the tag.
+  each('mark,del', (el, pos) => {
+    const html = el.innerHTML
+    select(rangeOf(root, pos))
+    document.execCommand('delete')
+    document.execCommand('insertHTML', false, html)
+  })
+  select(rangeOf(root, span))
+  return true
+}
+
 /** Typing, pasting and clicking in the text while it is edited. Returns the clean-up. */
 export function startEditing(root: HTMLElement, title: HTMLElement, onChange: () => void, onSave: () => void): () => void {
   document.execCommand('styleWithCSS', false, 'false')
@@ -97,6 +196,7 @@ export function startEditing(root: HTMLElement, title: HTMLElement, onChange: ()
   }
   const key = (e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); onSave() }
+    else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(root) }
     else if (e.key === 'Enter' && e.target === title) { e.preventDefault(); if (!e.isComposing) root.focus() }
   }
   for (const el of [root, title]) { el.addEventListener('input', onChange); el.addEventListener('paste', paste) }
