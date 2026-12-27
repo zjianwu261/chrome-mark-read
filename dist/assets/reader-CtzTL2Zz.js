@@ -1,7 +1,7 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-CnXp8Jd6.js";
 import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-hciJbN81.js";
-import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
+import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
 import { t as tagsOf, p as posKey, R as READ_DONE, a as REFETCH_EDITED } from "./useDismiss-CoMe2WjP.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-BNgM8NTI.js";

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import '../options/index.css'
 import './theme.css'
 import { SavedPages } from './SavedPages'
+import { moveToFront } from '../shared/openSaved'
 
 /** One malformed record must not blank the whole manager page. */
 class Guard extends Component<{ children: ReactNode }, { error?: Error }> {
@@ -50,3 +51,8 @@ createRoot(document.getElementById('root')!).render(
     <Guard><SavedPages /></Guard>
   </StrictMode>,
 )
+
+// Opened some other way (a bookmark, the address): to the far left as well. A reload leaves the tab where it was put.
+if ((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'navigate') {
+  void chrome.tabs.getCurrent().then((tab) => { if (tab?.id != null && tab.index > 0) void moveToFront(tab.id) })
+}

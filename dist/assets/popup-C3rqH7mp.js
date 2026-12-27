@@ -1,6 +1,6 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
+import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
 import { f as findSamePage, l as listPages } from "./pages-BNgM8NTI.js";
 function App() {
   const [saving, setSaving] = reactExports.useState(false);

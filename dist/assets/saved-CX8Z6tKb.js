@@ -8,6 +8,7 @@ import { g as getSettings, p as putHistory } from "./history-DhTeAvVJ.js";
 import { l as loadPrefs, o as onPrefsChanged, R as ResizeHandle } from "./ResizeHandle-BTPV9rje.js";
 import { t as tagsOf, g as countTags, D as DOCS_TAG, o as addTags, q as cleanTag, u as useDismiss, T as TAG_MAX, r as removeTag, v as toInbox, e as setDone, f as setStarred, d as setArchived, w as renameTag, i as isDone, R as READ_DONE, b as isStarred, x as StarIcon, h as SHELF_MAX, y as allTagsOf, z as groupByShelf, c as shelfNames, l as setShelf, A as READ_POS_PREFIX, j as SHELVES_KEY, B as hasShelves, n as setTags, s as shelfOf, C as removeShelf, m as matchShelf, E as renameShelf, k as addShelf } from "./useDismiss-CoMe2WjP.js";
 import { c as clearTagQueue, T as TAG_QUEUE_KEY, t as tagNew } from "./tagQueue-CFNfnxoa.js";
+import { m as moveToFront } from "./openSaved-3uJ6kg7k.js";
 function getProvider(settings) {
   switch (settings.provider) {
     case "deepseek":
@@ -1121,3 +1122,8 @@ window.addEventListener("unhandledrejection", (ev) => reportError(ev.reason));
 clientExports.createRoot(document.getElementById("root")).render(
   /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(Guard, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(SavedPages, {}) }) })
 );
+if (performance.getEntriesByType("navigation")[0]?.type === "navigate") {
+  void chrome.tabs.getCurrent().then((tab) => {
+    if (tab?.id != null && tab.index > 0) void moveToFront(tab.id);
+  });
+}
