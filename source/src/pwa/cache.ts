@@ -33,9 +33,15 @@ export const cachedArticleIds = async () => new Set(await run<string[]>('article
 /** Drop offline copies of pages that are no longer in the list. */
 export async function pruneArticles(keep: Set<string>) {
   for (const id of await cachedArticleIds()) if (!keep.has(id)) await run('articles', 'readwrite', (s) => s.delete(id))
-  // E-book files (kv 'book:<id>')
+  // E-book files (kv 'book:<id>'), unsaved edits ('draft:<id>')
   const keys = await run<IDBValidKey[]>('kv', 'readonly', (s) => s.getAllKeys())
-  for (const k of keys) if (typeof k === 'string' && k.startsWith('book:') && !keep.has(k.slice(5))) await run('kv', 'readwrite', (s) => s.delete(k))
+  for (const k of keys) if (typeof k === 'string' && /^(book|draft):/.test(k) && !keep.has(k.slice(k.indexOf(':') + 1))) await run('kv', 'readwrite', (s) => s.delete(k))
 }
 export const getKv = <T,>(key: string) => run<T | undefined>('kv', 'readonly', (s) => s.get(key))
 export const setKv = (key: string, value: unknown) => run('kv', 'readwrite', (s) => s.put(value, key))
+export const delKv = (key: string) => run('kv', 'readwrite', (s) => s.delete(key))
+
+/** Which version of the text Drive has: stars, tags or 归档 changes don't make the copy on this device outdated. */
+export const contentVersion = (p: SavedPageEntry) => p.contentAt ?? p.updatedAt
+/** An edited text that isn't on Drive yet; `ver`: the version it was made from. */
+export interface Draft { title: string; html: string; ver?: number }

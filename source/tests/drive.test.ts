@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { FakeDrive, fakeChrome } from './fakes'
-import { putArticle, putRecords, resetIdb } from './fakeIdb'
-import { scheduleSync, syncNow } from '../src/background/drive'
+import { getArticle, putArticle, putRecords, resetIdb } from './fakeIdb'
+import { downloadPage, scheduleSync, syncNow } from '../src/background/drive'
+import { buildCleanHtml } from '../src/background/pageHtml'
 
 const page = (id: string, extra: object = {}) => ({ id, title: id, url: `https://ex.com/${id}`, siteName: '', savedAt: '2026-01-01T00:00:00Z', size: 1, driveFileId: 'file-' + id, updatedAt: 100, ...extra })
 const mark = (text: string, updatedAt = 100, extra: object = {}) => ({ start: { path: [-1], offset: 0 }, end: { path: [-1], offset: 1 }, text, updatedAt, ...extra })
@@ -36,6 +37,19 @@ test('a field cleared on the phone (rating, folder, archived) is cleared here to
   await syncNow()
   const [p] = c.storage.local.data.savedPages as Record<string, unknown>[]
   assert.equal(p.rating, undefined); assert.equal(p.folder, undefined); assert.equal(p.archived, undefined)
+})
+
+test('a text edited on the phone replaces the copy on this computer', async () => {
+  const c = start({ savedPages: [page('a', { contentAt: 50 })] })
+  const art = { id: 'a', title: 'a', url: 'https://ex.com/a', siteName: '', byline: '', savedAt: '2026-01-01T00:00:00Z' }
+  await putArticle({ ...art, content: '<p>old</p>' } as never)
+  drive.add({ id: 'file-a', name: 'a.html', parent: 'pages', body: buildCleanHtml({ ...art, title: 'New', content: '<p>new</p>' }) })
+  drive.put('pages.json', { version: 1, records: [page('a', { title: 'New', edited: true, contentAt: 200, updatedAt: 200 })] })
+  await syncNow()
+  const [p] = c.storage.local.data.savedPages as Record<string, unknown>[]
+  assert.deepEqual([p.title, p.edited, await getArticle('a')], ['New', true, undefined])
+  assert.equal((await downloadPage('a')).ok, true)
+  assert.match((await getArticle('a') as unknown as { content: string }).content, /<p>new<\/p>/)
 })
 
 test('a highlight made while the sync is running is kept, and goes up soon after', async () => {

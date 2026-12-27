@@ -4,15 +4,18 @@ import { isFileEntry } from '../shared/books'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import type { SavedPageEntry } from '../shared/messages'
 import { SIZE, THEMES, WIDTHS, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
+import { EditBar } from '../reader/EditBar'
+import { editedHtml, isEmptyHtml, startEditing } from '../reader/editText'
 import { isDone } from '../shared/readPos'
 import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
 import { StarButton, isStarred } from '../shared/Star'
 import { setTouchLog as setTouchLogOn, touchLogOn } from '../shared/touchLog'
 import { Annotator, MarksList } from './Annotate'
-import { getCachedArticle, putCachedArticle, type CachedArticle } from './cache'
+import { contentVersion, delKv, getCachedArticle, getKv, putCachedArticle, setKv, type CachedArticle, type Draft } from './cache'
 import { Dock } from './Dock'
 import { FullscreenButton } from './FullscreenButton'
-import { fetchBlob, fetchText, hasToken, NeedAuth } from './google'
+import { ChangedElsewhere, fetchBlob, fetchText, hasToken, NeedAuth } from './google'
+import { MoreSheet, type MoreActions } from './MoreSheet'
 import { loadMarks, markUrl, marksFor, onMarks } from './marks'
 import { getPos, loadArrows, loadMargin, MARGIN, pushReading, READ_DONE, saveArrows, saveMargin, setPos, touchRead } from './prefs'
 import { takeSharePos, useShareReturn } from './shareReturn'
@@ -25,13 +28,14 @@ import { APP_VERSION } from './version'
 const BookPane = lazy(() => import('./BookPane').then((m) => ({ default: m.BookPane }),
   () => ({ default: () => <p className="py-16 text-center text-sm text-red-600">阅读组件没有加载出来：检查网络，或回到列表双击版本号更新后再试。</p> })))
 
-/** Which version of the text Drive has: stars, tags or 归档 changes don't make the copy on this device outdated. */
-const contentVersion = (p: SavedPageEntry) => p.contentAt ?? p.updatedAt
+interface ReaderProps extends MoreActions { id: string; page?: SavedPageEntry; pages: SavedPageEntry[]; prefs: Prefs; setPrefs: (p: Prefs) => void; eink: boolean; setEink: (on: boolean) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void; listReady: boolean
+  onArchive?: () => void; onStar?: (on: boolean) => void; onDone?: (done: boolean) => void
+  /** Put an edited text on Drive; `from`: the version it was made from (another one there now: ChangedElsewhere, unless `overwrite`). */
+  onSaveText?: (art: CachedArticle, from: number | undefined, overwrite: boolean) => Promise<CachedArticle>
+  /** Sign in again and come back to this article. */
+  onSignIn: () => void }
 
-interface ReaderProps { id: string; page?: SavedPageEntry; prefs: Prefs; setPrefs: (p: Prefs) => void; eink: boolean; setEink: (on: boolean) => void; onBack: () => void; onCached: (id: string) => void; onSettings: () => void; listReady: boolean
-  onArchive?: () => void; onDelete?: () => void; onRefetch?: () => void; onStar?: (on: boolean) => void; onDone?: (done: boolean) => void }
-
-export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCached, onSettings, listReady, onArchive, onDelete, onRefetch, onStar, onDone }: ReaderProps) {
+export function Reader({ id, page, pages, prefs, setPrefs, eink, setEink, onBack, onCached, onSettings, listReady, onArchive, onDelete, onRefetch, onStar, onDone, onTags, onShelf, onSaveText, onSignIn }: ReaderProps) {
   const [article, setArticle] = useState<CachedArticle>()
   const [error, setError] = useState<string>()
   const [showPrefs, setShowPrefs] = useState(false)
@@ -56,7 +60,7 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
   const html = useMemo(() => article ? sanitize(article.content) : '', [article])
   // A converted e-book's 目录 / in-book links (#mrb-…): scroll there (the URL hash holds the app's own state).
   useEffect(() => {
-    const f = (e: MouseEvent) => { jumpToBookAnchor(e, document.querySelector('.reader > header')?.getBoundingClientRect().bottom ?? 0) }
+    const f = (e: MouseEvent) => { if (!editingRef.current) jumpToBookAnchor(e, document.querySelector('.reader > header')?.getBoundingClientRect().bottom ?? 0) }
     document.addEventListener('click', f, true)
     return () => document.removeEventListener('click', f, true)
   }, [])
@@ -64,6 +68,96 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
   useEffect(() => { touchRead(id); return () => { if (navigator.onLine && hasToken()) void pushReading() } }, [id])
   const content = useRef<HTMLDivElement>(null)
   const [showMarks, setShowMarks] = useState(false)
+  const [showMore, setShowMore] = useState(false)
+
+  // ---- 编辑: change the text itself, as on the computer. What isn't saved yet is kept on this device (the app may be
+  // closed, the sign-in may run out): opening the article again offers to go on with it.
+  const [edit, setEdit] = useState<{ dirty: boolean; busy?: boolean; error?: string; signIn?: boolean }>()
+  const editing = !!edit
+  const editingRef = useRef(false)
+  editingRef.current = editing
+  const titleEl = useRef<HTMLHeadingElement>(null)
+  const draftKey = 'draft:' + id
+  const [draft, setDraft] = useState<Draft>()
+  useEffect(() => { void getKv<Draft>(draftKey).then(setDraft, () => {}) }, [draftKey])
+  /** What the editing starts from: the draft, else the article as it is. */
+  const resume = useRef<Draft>()
+  const base = useRef<number>()
+  /** Saved or given up: nothing to keep. */
+  const settled = useRef(false)
+  const keepDraft = useRef<() => Promise<unknown>>(async () => {})
+  const startEdit = (from?: Draft) => {
+    resume.current = from
+    base.current = from ? from.ver : article?.ver
+    settled.current = false
+    setShowPrefs(false)
+    setEdit({ dirty: !!from })
+  }
+  const endEdit = () => { settled.current = true; setDraft(undefined); setEdit(undefined); return delKv(draftKey) }
+  const saveText = async (overwrite = false) => {
+    const root = content.current
+    if (!root || !article || !onSaveText || !edit?.dirty || edit.busy) return
+    setEdit({ dirty: true, busy: true })
+    try {
+      const text = editedHtml(root)
+      if (isEmptyHtml(text)) throw new Error('正文是空的')
+      const title = titleEl.current?.textContent?.replace(/\s+/g, ' ').trim() || article.title
+      const saved = await onSaveText({ ...article, title, content: text }, base.current, overwrite)
+      setArticle(saved)
+      await endEdit()
+      setToast('已保存')
+      setTimeout(() => setToast(undefined), 2000)
+    } catch (e) {
+      if (e instanceof ChangedElsewhere) {
+        setEdit({ dirty: true })
+        if (confirm('这篇的正文在别的设备上也改过或重新抓取过。用这里改的覆盖它？')) await saveText(true)
+        return
+      }
+      setEdit({ dirty: true, signIn: e instanceof NeedAuth, error: e instanceof NeedAuth ? '登录已过期，还没有保存。重新登录后回到这里接着改，改动不会丢。'
+        : !navigator.onLine ? '没有网络，还没有保存。改动先留在这台设备上。' : `没有保存：${e instanceof Error ? e.message : String(e)}` })
+    }
+  }
+  const saveRef = useRef(saveText)
+  saveRef.current = saveText
+  useEffect(() => {
+    const root = content.current, title = titleEl.current
+    if (!editing || !root || !title) return
+    if (resume.current) { root.innerHTML = sanitize(resume.current.html); title.textContent = resume.current.title }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let changed = false
+    const keep = async () => {
+      clearTimeout(timer)
+      if (!changed || settled.current) return
+      changed = false
+      const d: Draft = { title: title.textContent ?? '', html: root.innerHTML, ver: base.current }
+      await setKv(draftKey, d).catch(() => {})
+    }
+    keepDraft.current = keep
+    const stop = startEditing(root, title, () => {
+      changed = true
+      setEdit((e) => e && (e.dirty && !e.error ? e : { dirty: true }))
+      clearTimeout(timer)
+      timer = setTimeout(() => void keep(), 1500)
+    }, () => void saveRef.current(), false)
+    const hide = () => { if (document.visibilityState === 'hidden') void keep() }
+    document.addEventListener('visibilitychange', hide)
+    addEventListener('pagehide', hide)
+    // The keyboard makes the visible part smaller and moves it: the tools stay at its top.
+    const bar = document.querySelector<HTMLElement>('.reader > header')
+    const vv = window.visualViewport
+    const follow = () => { if (bar && vv) bar.style.transform = vv.offsetTop > 1 && vv.scale < 1.01 ? `translateY(${vv.offsetTop}px)` : '' }
+    vv?.addEventListener('resize', follow)
+    vv?.addEventListener('scroll', follow)
+    return () => {
+      stop()
+      void keep()
+      document.removeEventListener('visibilitychange', hide)
+      removeEventListener('pagehide', hide)
+      vv?.removeEventListener('resize', follow)
+      vv?.removeEventListener('scroll', follow)
+      if (bar) bar.style.transform = ''
+    }
+  }, [editing, draftKey])
   const url = markUrl(page?.url || article?.url || '')
   const [markCount, setMarkCount] = useState(0)
   useEffect(() => {
@@ -74,6 +168,7 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
   }, [url])
 
   useEffect(() => {
+    if (editingRef.current) return // the text on screen is being changed
     let alive = true
     setError(undefined)
     void (async () => {
@@ -89,7 +184,7 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
             if (!fresh) return
             const a: CachedArticle = { ...fresh, id, ver: contentVersion(page!) }
             await putCachedArticle(a)
-            if (alive && fresh.content !== cached.content) setArticle(a)
+            if (alive && fresh.content !== cached.content && !editingRef.current) setArticle(a)
           } catch { /* keep the offline copy */ }
           return
         }
@@ -147,21 +242,28 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
   const [arrows, setArrowsState] = useState(loadArrows)
   const setArrows = (on: boolean) => { setArrowsState(on); saveArrows(on) }
   const [touchLog, setTouchLogState] = useState(touchLogOn)
-  const { pageInfo, pageMask, turnRef } = useEinkPaging(eink, article, `${prefs.size} ${prefs.font} ${prefs.width} ${margin}`)
+  const { pageInfo, pageMask, turnRef } = useEinkPaging(eink && !editing, article, `${prefs.size} ${prefs.font} ${prefs.width} ${margin}`)
 
   // 水墨屏模式 turns whole pages, measured from under the header: there it stays.
-  const away = useScrolledAway() && !showPrefs && !eink
+  const away = useScrolledAway() && !showPrefs && !eink && !editing
+  const done = !!page && isDone(page, getPos(id))
+  const shareUrl = [article?.url, page?.url].find((u) => u && /^https?:/i.test(u))
 
   const theme = prefs.theme
   return (
     <div className="reader min-h-screen" data-theme={theme}>
       <div className="fixed inset-x-0 top-0 z-[11] h-[env(safe-area-inset-top)]" style={{ background: 'var(--bg)' }} />
-      <header style={slideUp(away)} className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
+      <header style={editing ? undefined : slideUp(away)} className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
+        {edit ? <EditBar touch root={() => content.current} dirty={edit.dirty} busy={!!edit.busy} error={edit.error} onSave={() => void saveText()}
+          onCancel={() => { if (!edit.dirty || confirm('放弃这次的改动？')) void endEdit() }}>
+          {edit.signIn && <button className="rounded-md bg-[#2563EB] px-3 py-1 text-[14px] text-white" onClick={() => void keepDraft.current().then(onSignIn)}>重新登录</button>}
+        </EditBar> : <>
         <button onClick={onBack} className="px-2 py-1 text-[15px] text-[var(--link)]">‹ 列表</button>
         <div className="muted min-w-0 flex-1 truncate text-center text-sm">{article?.siteName || page?.siteName}{pageInfo && <span className="ml-2 tabular-nums">{pageInfo}</span>}</div>
         {onStar && page && <StarButton on={isStarred(page)} size={21} className="px-2 py-1" onChange={onStar} />}
         <FullscreenButton />
         <button ref={prefsButton} onClick={() => setShowPrefs((v) => !v)} className="px-3 py-1 text-[15px]" aria-pressed={showPrefs}>Aa</button>
+        </>}
       </header>
 
       {showPrefs && (
@@ -221,7 +323,7 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
         </div>
       )}
 
-      <main className="pb-[calc(env(safe-area-inset-bottom)+96px)] pt-5"
+      <main className={`pt-5 ${editing ? 'pb-[60vh]' : 'pb-[calc(env(safe-area-inset-bottom)+96px)]'}`}
         style={{ paddingLeft: `max(${margin}px, env(safe-area-inset-left))`, paddingRight: `max(${margin}px, env(safe-area-inset-right))` }}>
         {page?.kind === 'pdf' ? (
           <PdfNotice page={page} />
@@ -235,28 +337,35 @@ export function Reader({ id, page, prefs, setPrefs, eink, setEink, onBack, onCac
           <p className="muted py-16 text-center text-sm">正在从 Google Drive 下载…</p>
         ) : (
           <article className="reader-article mx-auto" data-font={prefs.font} style={{ fontSize: prefs.size, maxWidth: WIDTHS[prefs.width]?.max ?? 800 }}>
-            <h1>{article.title}</h1>
+            {draft && !editing && onSaveText && (
+              <div data-draft className="mb-5 rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--panel)' }}>
+                <p className="!m-0">上次编辑的改动还没有保存。</p>
+                <div className="mt-2 flex gap-2">
+                  <button className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-white" onClick={() => startEdit(draft)}>继续编辑</button>
+                  <button className="chip rounded-lg px-3 py-1.5" onClick={() => { if (confirm('丢弃没保存的改动？')) void endEdit() }}>丢弃</button>
+                </div>
+              </div>
+            )}
+            {/* Editing gets fresh elements (no highlight marks inside); so does reading afterwards. */}
+            <h1 key={editing ? 'te' : 't'} ref={titleEl} contentEditable={editing && !edit?.busy || undefined} suppressContentEditableWarning>{article.title}</h1>
             <p className="muted !mt-0 text-[0.8em]">
               {[article.byline, article.siteName, new Date(article.savedAt).toLocaleDateString('zh-CN')].filter(Boolean).join(' · ')}
               {/^https?:/i.test(article.url) && <> · <a href={article.url} target="_blank" rel="noreferrer noopener">原网页</a></>}
             </p>
-            <div ref={content} dangerouslySetInnerHTML={{ __html: html }} />
-            {/* Reading to the end marks it by itself; this shows it, and changes it either way. */}
-            {onDone && page && (
-              <div className="mb-6 mt-10 border-t pt-6 text-center" style={{ borderColor: 'var(--line)' }}>
-                <button className="chip rounded-lg px-4 py-2 text-sm" onClick={() => onDone(!isDone(page, getPos(id)))}>{isDone(page, getPos(id)) ? `✓ 已读完 · ${page.archived || isStarred(page) ? '改回没读完' : '放回 Inbox'}` : '标为读完'}</button>
-              </div>
-            )}
+            <div key={editing ? 'ce' : 'c'} ref={content} data-article-text contentEditable={editing && !edit?.busy || undefined} suppressContentEditableWarning spellCheck={false} dangerouslySetInnerHTML={{ __html: html }} />
           </article>
         )}
       </main>
       <style>{MARKDOWN_CSS}</style>
       {pageMask != null && <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[15]" style={{ top: pageMask, background: 'var(--bg)' }} />}
       {pinchSize != null && <div className="pointer-events-none fixed left-1/2 top-1/3 z-50 -translate-x-1/2 rounded-2xl bg-black/75 px-5 py-3 text-lg text-white">字号 {pinchSize}</div>}
-      {article && url && <Annotator root={content} url={url} html={html} title={article.title} onNeedSettings={onSettings} />}
+      {article && url && !editing && <Annotator root={content} url={url} html={html} title={article.title} onNeedSettings={onSettings} />}
       {showMarks && url && <MarksList root={content} url={url} onClose={() => setShowMarks(false)} />}
-      <Dock eink={eink} onTurn={eink && arrows && (article || page?.kind === 'ebook') ? (d) => article ? turnRef.current?.(d) : bookTurn.current?.(d) : undefined} archived={!!page?.archived} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)}
-        shareUrl={[article?.url, page?.url].find((u) => u && /^https?:/i.test(u))} title={article?.title || page?.title} onArchive={onArchive} onDelete={onDelete} onRefetch={/^https?:/i.test(page?.url ?? '') ? onRefetch : undefined} />
+      {!editing && <Dock eink={eink} onTurn={eink && arrows && (article || page?.kind === 'ebook') ? (d) => article ? turnRef.current?.(d) : bookTurn.current?.(d) : undefined}
+        archived={!!page?.archived} done={done} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)} onArchive={onArchive} onDone={onDone && (() => onDone(!done))}
+        onEdit={article && onSaveText ? () => startEdit(draft) : undefined} onMore={page && (() => setShowMore(true))} />}
+      {showMore && page && <MoreSheet page={page} pages={pages} shareUrl={shareUrl} title={article?.title || page.title} onTags={onTags} onShelf={onShelf} onDelete={onDelete}
+        onRefetch={/^https?:/i.test(page.url) ? onRefetch : undefined} onClose={() => setShowMore(false)} />}
       {toast && <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white">{toast}</div>}
     </div>
   )

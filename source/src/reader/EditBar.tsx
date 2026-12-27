@@ -1,17 +1,18 @@
 import { clearFormat, removeBlocks, toggleBlock, undo } from './editText'
 
-/** In place of the reading bar while the article's text is being edited. */
-export function EditBar({ root, dirty, busy, error, onSave, onCancel }: {
-  root: () => HTMLElement | null; dirty: boolean; busy: boolean; error?: string; onSave: () => void; onCancel: () => void
+/** In place of the reading bar while the article's text is being edited. `touch`: on the phone, bigger buttons and words only when something is wrong. */
+export function EditBar({ root, dirty, busy, error, touch = false, onSave, onCancel, children }: {
+  root: () => HTMLElement | null; dirty: boolean; busy: boolean; error?: string; touch?: boolean; onSave: () => void; onCancel: () => void; children?: React.ReactNode
 }) {
+  const pad = touch ? 'min-h-[36px] min-w-[36px] px-2.5 py-1 text-[14px]' : 'px-2 py-0.5'
   // mousedown would take the selection (and the cursor) out of the text.
   const tool = (label: React.ReactNode, title: string, run: () => void, cls = '') => (
-    <button className={`chip flex-none whitespace-nowrap rounded-md px-2 py-0.5 ${cls}`} title={title} aria-label={title} onMouseDown={(e) => e.preventDefault()} onClick={run}>{label}</button>
+    <button className={`chip flex-none whitespace-nowrap rounded-md ${pad} ${cls}`} title={title} aria-label={title} onMouseDown={(e) => e.preventDefault()} onClick={run}>{label}</button>
   )
   const cmd = (name: string) => () => void document.execCommand(name)
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5" data-edit-bar>
-      <span className="flex-none font-medium" style={{ color: 'var(--link)' }}>✎ 正在编辑</span>
+    <div className={`flex min-w-0 flex-1 flex-wrap items-center gap-y-1.5 ${touch ? 'gap-x-1.5' : 'gap-x-2'}`} data-edit-bar>
+      {!touch && <span className="flex-none font-medium" style={{ color: 'var(--link)' }}>✎ 正在编辑</span>}
       {tool('↶', '撤销（Ctrl+Z）', () => { const el = root(); if (el) undo(el) })}
       {tool('↷', '重做（Ctrl+Shift+Z）', cmd('redo'))}
       {tool(<b>B</b>, '加粗（Ctrl+B）', cmd('bold'))}
@@ -21,9 +22,10 @@ export function EditBar({ root, dirty, busy, error, onSave, onCancel }: {
       {tool('去格式', '去除格式：选中的文字（没选就是光标所在的整段）变回普通正文，链接和列表保留', () => { const el = root(); if (el) clearFormat(el) })}
       {tool('删整段', '删掉光标所在（或选中的）整段、图片', () => { const el = root(); if (el) removeBlocks(el) }, 'hover:!text-red-600')}
       {/* Right after the tools, not at the far end of the bar. */}
-      <button data-edit-save className="ml-2 flex-none rounded-md bg-[#2563EB] px-3 py-0.5 font-medium text-white disabled:opacity-50" disabled={busy || !dirty} title="保存（Ctrl+S）" onClick={onSave}>{busy ? '正在保存…' : '保存'}</button>
-      <button data-edit-cancel className="chip flex-none rounded-md px-2.5 py-0.5" disabled={busy} onClick={onCancel}>取消</button>
-      <span role={error ? 'alert' : undefined} className={`min-w-0 flex-1 truncate ${error ? 'text-red-600' : 'muted'}`} title={error}>{error ?? (dirty ? '有改动，还没保存' : '直接在正文和标题里改')}</span>
+      <button data-edit-save className={`flex-none rounded-md bg-[#2563EB] font-medium ${touch ? pad + ' px-4' : 'ml-2 px-3 py-0.5'} text-white disabled:opacity-50`} disabled={busy || !dirty} title="保存（Ctrl+S）" onClick={onSave}>{busy ? '正在保存…' : '保存'}</button>
+      <button data-edit-cancel className={`chip flex-none rounded-md ${touch ? pad : 'px-2.5 py-0.5'}`} disabled={busy} onClick={onCancel}>取消</button>
+      {(!touch || error) && <span role={error ? 'alert' : undefined} className={`min-w-0 ${touch ? 'basis-full' : 'flex-1 truncate'} ${error ? 'text-red-600' : 'muted'}`} title={error}>{error ?? (dirty ? '有改动，还没保存' : '直接在正文和标题里改')}</span>}
+      {children}
     </div>
   )
 }

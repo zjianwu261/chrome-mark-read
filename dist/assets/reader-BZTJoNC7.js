@@ -762,7 +762,7 @@ function plain(root) {
   select(rangeOf(root, span));
   return true;
 }
-function startEditing(root, title, onChange, onSave) {
+function startEditing(root, title, onChange, onSave, focus = true) {
   document.execCommand("styleWithCSS", false, "false");
   document.execCommand("defaultParagraphSeparator", false, "p");
   const paste = (e) => {
@@ -800,7 +800,7 @@ function startEditing(root, title, onChange, onSave) {
   root.addEventListener("drop", drop);
   root.addEventListener("click", click);
   document.addEventListener("keydown", key);
-  root.focus({ preventScroll: true });
+  if (focus) root.focus({ preventScroll: true });
   return () => {
     for (const el of [root, title]) {
       el.removeEventListener("input", onChange);
@@ -811,11 +811,12 @@ function startEditing(root, title, onChange, onSave) {
     document.removeEventListener("keydown", key);
   };
 }
-function EditBar({ root, dirty, busy, error, onSave, onCancel }) {
-  const tool = (label, title, run, cls = "") => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: `chip flex-none whitespace-nowrap rounded-md px-2 py-0.5 ${cls}`, title, "aria-label": title, onMouseDown: (e) => e.preventDefault(), onClick: run, children: label });
+function EditBar({ root, dirty, busy, error, touch = false, onSave, onCancel, children }) {
+  const pad = touch ? "min-h-[36px] min-w-[36px] px-2.5 py-1 text-[14px]" : "px-2 py-0.5";
+  const tool = (label, title, run, cls = "") => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: `chip flex-none whitespace-nowrap rounded-md ${pad} ${cls}`, title, "aria-label": title, onMouseDown: (e) => e.preventDefault(), onClick: run, children: label });
   const cmd = (name) => () => void document.execCommand(name);
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5", "data-edit-bar": true, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none font-medium", style: { color: "var(--link)" }, children: "✎ 正在编辑" }),
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: `flex min-w-0 flex-1 flex-wrap items-center gap-y-1.5 ${touch ? "gap-x-1.5" : "gap-x-2"}`, "data-edit-bar": true, children: [
+    !touch && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none font-medium", style: { color: "var(--link)" }, children: "✎ 正在编辑" }),
     tool("↶", "撤销（Ctrl+Z）", () => {
       const el = root();
       if (el) undo(el);
@@ -833,9 +834,10 @@ function EditBar({ root, dirty, busy, error, onSave, onCancel }) {
       const el = root();
       if (el) removeBlocks(el);
     }, "hover:!text-red-600"),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-save": true, className: "ml-2 flex-none rounded-md bg-[#2563EB] px-3 py-0.5 font-medium text-white disabled:opacity-50", disabled: busy || !dirty, title: "保存（Ctrl+S）", onClick: onSave, children: busy ? "正在保存…" : "保存" }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-cancel": true, className: "chip flex-none rounded-md px-2.5 py-0.5", disabled: busy, onClick: onCancel, children: "取消" }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { role: error ? "alert" : void 0, className: `min-w-0 flex-1 truncate ${error ? "text-red-600" : "muted"}`, title: error, children: error ?? (dirty ? "有改动，还没保存" : "直接在正文和标题里改") })
+    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-save": true, className: `flex-none rounded-md bg-[#2563EB] font-medium ${touch ? pad + " px-4" : "ml-2 px-3 py-0.5"} text-white disabled:opacity-50`, disabled: busy || !dirty, title: "保存（Ctrl+S）", onClick: onSave, children: busy ? "正在保存…" : "保存" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-cancel": true, className: `chip flex-none rounded-md ${touch ? pad : "px-2.5 py-0.5"}`, disabled: busy, onClick: onCancel, children: "取消" }),
+    (!touch || error) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { role: error ? "alert" : void 0, className: `min-w-0 ${touch ? "basis-full" : "flex-1 truncate"} ${error ? "text-red-600" : "muted"}`, title: error, children: error ?? (dirty ? "有改动，还没保存" : "直接在正文和标题里改") }),
+    children
   ] });
 }
 const OPEN_SAVED_KEY = "readerOpenSaved";

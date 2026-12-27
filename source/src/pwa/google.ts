@@ -13,6 +13,7 @@ import { READING_FILE, mergeReading, sameReading, type ReadingEntry, type Readin
 import { GOOGLE_CLIENT_ID } from './config'
 import type { SavedPageEntry } from '../shared/messages'
 import { mergeHighlights, stable, type HighlightsFile } from '../shared/highlightsMerge'
+import { buildCleanHtml, type PageMeta } from '../background/pageHtml'
 import { INBOX_FILE, mergeInbox, type InboxFile, type InboxItem } from '../shared/inbox'
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
@@ -122,7 +123,7 @@ export async function fetchPages(): Promise<SavedPageEntry[]> {
  * which the extension merges like an edit made on another computer (a deleted record also gets its
  * Drive file trashed there). Returns the new list.
  */
-export const updatePage = (id: string, patch: Pick<SavedPageEntry, 'archived' | 'deleted' | 'rating' | 'done' | 'shelf'>): Promise<SavedPageEntry[]> =>
+export const updatePage = (id: string, patch: Pick<SavedPageEntry, 'archived' | 'deleted' | 'rating' | 'done' | 'shelf' | 'tags' | 'folder'> & Partial<Pick<SavedPageEntry, 'title' | 'edited' | 'contentAt' | 'size'>>): Promise<SavedPageEntry[]> =>
   editRecords((records) => {
     const rec = records.find((r) => r.id === id)
     if (!rec) throw new Error('Drive 上找不到这篇文章，刷新一下列表。')
@@ -132,6 +133,22 @@ export const updatePage = (id: string, patch: Pick<SavedPageEntry, 'archived' | 
     }
     return [rec]
   })
+
+/** The text on Drive isn't the one that was edited: another device changed or fetched it since. */
+export class ChangedElsewhere extends Error {}
+
+/**
+ * An article edited on the phone: its file on Drive is overwritten and the record gets a new `contentAt`, so the
+ * computers drop their copy and download this one. Returns the new list.
+ */
+export async function saveArticle(art: PageMeta & { content: string }, from: number | undefined, overwrite: boolean): Promise<SavedPageEntry[]> {
+  const rec = (await fetchPages()).find((p) => p.id === art.id)
+  if (!rec) throw new Error('Drive 上找不到这篇文章，可能已经删除了。')
+  if (!overwrite && rec.contentAt && rec.contentAt !== from) throw new ChangedElsewhere()
+  const html = buildCleanHtml(art)
+  await api(`/upload/drive/v3/files/${rec.driveFileId}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'text/html; charset=UTF-8' }, body: html })
+  return updatePage(art.id, { title: art.title, edited: true, contentAt: Math.max(Date.now(), (rec.contentAt ?? 0) + 1), size: new Blob([html]).size })
+}
 
 /** Read, change and write back pages.json; `change` edits records in place and returns the ones it touched. */
 async function editRecords(change: (records: SavedPageEntry[]) => SavedPageEntry[]): Promise<SavedPageEntry[]> {

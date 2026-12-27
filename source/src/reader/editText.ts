@@ -175,8 +175,8 @@ function plain(root: HTMLElement): boolean {
   return true
 }
 
-/** Typing, pasting and clicking in the text while it is edited. Returns the clean-up. */
-export function startEditing(root: HTMLElement, title: HTMLElement, onChange: () => void, onSave: () => void): () => void {
+/** Typing, pasting and clicking in the text while it is edited. `focus: false`: the reader taps where to start (on a phone the keyboard comes up then). Returns the clean-up. */
+export function startEditing(root: HTMLElement, title: HTMLElement, onChange: () => void, onSave: () => void, focus = true): () => void {
   document.execCommand('styleWithCSS', false, 'false')
   document.execCommand('defaultParagraphSeparator', false, 'p')
   const paste = (e: ClipboardEvent) => {
@@ -203,7 +203,7 @@ export function startEditing(root: HTMLElement, title: HTMLElement, onChange: ()
   root.addEventListener('drop', drop)
   root.addEventListener('click', click)
   document.addEventListener('keydown', key)
-  root.focus({ preventScroll: true })
+  if (focus) root.focus({ preventScroll: true })
   return () => {
     for (const el of [root, title]) { el.removeEventListener('input', onChange); el.removeEventListener('paste', paste) }
     root.removeEventListener('drop', drop)

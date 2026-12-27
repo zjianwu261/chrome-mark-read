@@ -4,8 +4,8 @@ import type { SavedPageEntry } from '../shared/messages'
 import { normalizeUrl } from '../shared/pages'
 import type { Prefs } from '../shared/readerPrefs'
 import { AiSettings } from './AiSettings'
-import { cachedArticleIds, getCachedPages, getKv, pruneArticles, setCachedPages, setKv } from './cache'
-import { configured, editInbox, everSignedIn, fetchInbox, fetchPages, hasToken, NeedAuth, signIn, signOut, takeRedirect, updatePage } from './google'
+import { cachedArticleIds, contentVersion, getCachedPages, getKv, pruneArticles, putCachedArticle, setCachedPages, setKv, type CachedArticle } from './cache'
+import { configured, editInbox, everSignedIn, fetchInbox, fetchPages, hasToken, NeedAuth, saveArticle, signIn, signOut, takeRedirect, updatePage } from './google'
 import { AddLink, InboxSection, pendingAdd, takeAddParam } from './Inbox'
 import { List } from './List'
 import { syncMarks } from './marks'
@@ -14,10 +14,19 @@ import { Reader } from './Reader'
 import { STARRED } from '../shared/Star'
 import { Toast } from './Swipe'
 
+const REOPEN_KEY = 'mr-reopen'
 const articleId = () => new URLSearchParams(location.hash.slice(1)).get('a') ?? undefined
 
 export function App() {
-  const [signError] = useState(() => { takeAddParam(); return takeRedirect() })
+  const [signError] = useState(() => {
+    takeAddParam()
+    const error = takeRedirect()
+    // Signed in again in the middle of an edit: back to that article.
+    const id = sessionStorage.getItem(REOPEN_KEY)
+    sessionStorage.removeItem(REOPEN_KEY)
+    if (id && hasToken()) history.replaceState(null, '', `#a=${encodeURIComponent(id)}`)
+    return error
+  })
   const [inbox, setInboxState] = useState<InboxItem[]>([])
   const setInbox = useCallback((items: InboxItem[]) => { setInboxState(items); void setKv('inbox', items) }, [])
   const [adding, setAdding] = useState<{ url: string; title: string } | undefined | null>(() => pendingAdd() ?? null)
@@ -56,7 +65,7 @@ export function App() {
     setToast({ text, undo })
     toastTimer.current = setTimeout(() => setToast(undefined), undo ? 5000 : 3000)
   }
-  const writePage = async (id: string, patch: { archived?: boolean; deleted?: boolean; rating?: number; done?: boolean; shelf?: string }, optimistic: (ps: SavedPageEntry[]) => SavedPageEntry[]) => {
+  const writePage = async (id: string, patch: { archived?: boolean; deleted?: boolean; rating?: number; done?: boolean; shelf?: string; tags?: string[]; folder?: string }, optimistic: (ps: SavedPageEntry[]) => SavedPageEntry[]) => {
     let before: SavedPageEntry[] | undefined
     setPages((ps) => { before = ps; return ps && optimistic(ps) })
     try {
@@ -85,9 +94,19 @@ export function App() {
   /** Star on / off (synced through pages.json like archiving). */
   const starPage = (p: SavedPageEntry, on: boolean, rating = on ? STARRED : undefined) =>
     void writePage(p.id, { rating }, (ps) => ps.map((x) => x.id === p.id ? { ...x, rating } : x))
+  /** An edited text: to Drive, then into this device's copy and the list. */
+  const saveText = async (art: CachedArticle, from: number | undefined, overwrite: boolean): Promise<CachedArticle> => {
+    const list = await saveArticle(art, from, overwrite)
+    const rec = list.find((p) => p.id === art.id)
+    const saved = { ...art, ver: rec && contentVersion(rec) }
+    await putCachedArticle(saved)
+    setPages(list)
+    await setCachedPages(list)
+    return saved
+  }
   /** 重新抓取 from the phone: the computer does it (via inbox.json), then the new copy comes down on the next open. */
   const requestRefetch = async (p: SavedPageEntry) => {
-    if (!confirm(p.edited ? '这篇的正文你在电脑上编辑过。请电脑重新抓取原网页会覆盖它，改动会丢掉。继续？' : '请电脑重新打开原网页抓取正文，覆盖现在保存的内容？（高亮、阅读位置、标签保留）')) return
+    if (!confirm(p.edited ? '这篇的正文你编辑过。请电脑重新抓取原网页会覆盖它，改动会丢掉。继续？' : '请电脑重新打开原网页抓取正文，覆盖现在保存的内容？（高亮、阅读位置、标签保留）')) return
     try {
       const now = Date.now()
       setInbox(await editInbox((cur) => {
@@ -149,11 +168,14 @@ export function App() {
   if (open) {
     const page = pages?.find((p) => p.id === open)
     return <>
-      <Reader key={open} id={open} page={page} prefs={prefs} setPrefs={setPrefs} eink={eink} setEink={setEink} onBack={closeArticle}
+      <Reader key={open} id={open} page={page} pages={pages ?? []} prefs={prefs} setPrefs={setPrefs} eink={eink} setEink={setEink} onBack={closeArticle}
         onCached={onCached} onSettings={() => setShowSettings(true)} listReady={!!pages && !syncing}
         onArchive={page && (() => { const unarchive = !!page.archived; void changePage(page, unarchive ? 'unarchive' : 'archive'); if (!unarchive) closeArticle() })}
         onDelete={page && (() => { void changePage(page, 'delete'); closeArticle() })}
         onDone={page && ((done) => void writePage(page.id, { done }, (ps) => ps.map((x) => x.id === page.id ? { ...x, done } : x)))}
+        onTags={page && ((tags) => void writePage(page.id, { tags: tags.length ? tags : undefined, folder: undefined }, (ps) => ps.map((x) => x.id === page.id ? { ...x, tags, folder: undefined } : x)))}
+        onShelf={page && ((shelf) => void writePage(page.id, { shelf }, (ps) => ps.map((x) => x.id === page.id ? { ...x, shelf } : x)))}
+        onSaveText={page && saveText} onSignIn={() => { sessionStorage.setItem(REOPEN_KEY, open); signIn(true) }}
         onStar={page && ((on) => starPage(page, on))}
         onRefetch={page && page.kind !== 'pdf' && /^https?:/i.test(page.url) ? () => void requestRefetch(page) : undefined} />
       {settings}
