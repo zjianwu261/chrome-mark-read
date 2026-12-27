@@ -837,7 +837,7 @@ function SavedPages() {
     }
   };
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0);
-  const first = live.find((p) => p.id === firstId.current) ?? [...places.inbox].sort(inOrder)[0] ?? live[0];
+  const first = all.find((p) => p.id === firstId.current) ?? [...places.inbox].sort(inOrder)[0] ?? live[0];
   firstId.current = first?.id;
   const syncPercent = Math.round(syncUsed / chrome.storage.sync.QUOTA_BYTES * 100);
   const pendingCount = (pages ?? []).filter((p) => p.pending).length;

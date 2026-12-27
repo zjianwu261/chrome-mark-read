@@ -337,7 +337,8 @@ export function SavedPages() {
 
   const totalSize = (pages ?? []).reduce((s, p) => s + p.size, 0)
   // Opened on its own: the top one of Inbox (in the usual order, the article read last).
-  const first = live.find((p) => p.id === firstId.current) ?? [...places.inbox].sort(inOrder)[0] ?? live[0]
+  // It stays there when it is archived, starred or finished: only deleting it goes on to another one.
+  const first = all.find((p) => p.id === firstId.current) ?? [...places.inbox].sort(inOrder)[0] ?? live[0]
   firstId.current = first?.id
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
   const pendingCount = (pages ?? []).filter((p) => p.pending).length
