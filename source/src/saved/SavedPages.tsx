@@ -8,6 +8,7 @@ import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
 import { READ_POS_PREFIX, isDone, type ReadPos } from '../shared/readPos'
 import { Nav } from './Nav'
 import { tagPages } from '../shared/autoTag'
+import { onPlainKey } from '../shared/keys'
 import { fileExcerpt } from '../shared/fileExcerpt'
 import { TAG_QUEUE_KEY, clearTagQueue, tagNew, type TagQueue } from '../shared/tagQueue'
 import { DOCS_TAG, allTagsOf, countTags, setTags, tagsOf } from '../shared/tags'
@@ -102,6 +103,9 @@ export function SavedPages() {
     return () => window.removeEventListener('message', onMessage)
   }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // E while the list has the focus: edit the article on the right (the reader decides whether it can be).
+  const frame = useRef<HTMLIFrameElement>(null)
+  useEffect(() => settingsOpen ? undefined : onPlainKey('E', () => frame.current?.contentWindow?.postMessage({ source: 'markread-list', type: 'edit' }, location.origin)), [settingsOpen])
   useEffect(() => {
     if (!settingsOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSettingsOpen(false) }
@@ -468,7 +472,7 @@ export function SavedPages() {
             style={{ writingMode: 'vertical-rl' }}>列表 »</button>
         )}
         {current ? (
-          <iframe key={current.src} src={current.src} title="阅读" className="h-full w-full border-0" />
+          <iframe ref={frame} key={current.src} src={current.src} title="阅读" className="h-full w-full border-0" />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-gray-400">
             {pages === null ? '加载中…' : '在左侧选择一篇文章开始阅读'}

@@ -3,6 +3,7 @@ import type {
   ExtractArticleRequest, ExtractArticleResponse, HighlightTextRequest, HighlightTextResponse,
 } from '../shared/messages'
 import { TextIndex, squash } from '../shared/findText'
+import { onPlainKey } from '../shared/keys'
 import { openSavedPages } from '../shared/openSaved'
 import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
 import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainMatch, type ExplainEntry, type HighlightRecord } from '../shared/sync'
@@ -313,6 +314,16 @@ export function Reader() {
     if (!isEditing || !content.current || !titleEl.current) return
     return startEditing(content.current, titleEl.current, () => setEditText((e) => e && (e.dirty && !e.error ? e : { dirty: true })), () => saveText.current())
   }, [isEditing])
+  // E: the same as the button; pressed over the list on the left, that page passes it on.
+  const canEdit = !!page && view.kind === 'ready' && !view.remote && !isEditing
+  useEffect(() => {
+    if (!canEdit) return
+    const start = () => setEditText({ dirty: false })
+    const onMessage = (e: MessageEvent) => { if (e.origin === location.origin && e.data?.source === 'markread-list' && e.data.type === 'edit') { window.focus(); start() } }
+    const off = onPlainKey('E', start)
+    window.addEventListener('message', onMessage)
+    return () => { off(); window.removeEventListener('message', onMessage) }
+  }, [canEdit])
   // Unsaved changes: closing asks; so does the list page before it opens another article here.
   const unsaved = !!editText?.dirty
   useEffect(() => {
@@ -622,7 +633,7 @@ export function Reader() {
   const isWeb = /^https?:/i.test(original)
   // (Also while the text is loading or can't be read: such a page can still be deleted, tagged, fetched again.)
   const own = <>
-    {page && shown && !shown.remote && <button data-edit className={chip} title="编辑：改正文和标题，删掉多余的段落、图片" onClick={() => setEditText({ dirty: false })}>{brief ? '编辑' : '✎ 编辑'}</button>}
+    {canEdit && <button data-edit className={chip} title="编辑（按 E）：改正文和标题，删掉多余的段落、图片" onClick={() => setEditText({ dirty: false })}>{brief ? '编辑' : '✎ 编辑'}</button>}
     {isWeb && <button data-original className={chip} title="打开原网页" onClick={() => void chrome.tabs.create({ url: original })}>{brief ? '原网页' : '打开原网页'}</button>}
     {page && isWeb && (
       <button data-refetch aria-label="重新抓取" className={chip} onClick={() => void refetch()} disabled={refetching === REFETCHING}

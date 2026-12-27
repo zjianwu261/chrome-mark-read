@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { isField, keyOf } from '../../shared/keys'
 import type { PromptAction } from '../../shared/types'
 
 interface Props {
@@ -19,10 +20,6 @@ interface Props {
 }
 
 interface Button { id: string; label: string; /** Pressed on its own while the toolbar is open. */ hotkey?: string; title: string; saved?: boolean; run: () => void }
-
-const isField = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
-/** H / 1 …, also while a Chinese input method is on (the key is then reported as 'Process'). */
-const keyOf = (e: KeyboardEvent) => e.key.length === 1 ? e.key.toUpperCase() : /^(?:Key|Digit)(.)$/.exec(e.code)?.[1]
 
 export function Toolbar(props: Props) {
   const others = props.actions.filter((a) => a.enabled && a.id !== 'explain' && a.kind !== 'dictionary')

@@ -5,7 +5,7 @@ import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e a
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { l as listPages, i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, e as editPages } from "./pages-BNgM8NTI.js";
 import { g as getSettings, p as putHistory } from "./history-DhTeAvVJ.js";
-import { l as loadPrefs, o as onPrefsChanged, R as ResizeHandle } from "./ResizeHandle-BTPV9rje.js";
+import { l as loadPrefs, o as onPrefsChanged, a as onPlainKey, R as ResizeHandle } from "./ResizeHandle-CQTlPDg0.js";
 import { t as tagsOf, g as countTags, D as DOCS_TAG, o as addTags, q as cleanTag, u as useDismiss, T as TAG_MAX, r as removeTag, v as toInbox, e as setDone, f as setStarred, d as setArchived, w as renameTag, i as isDone, R as READ_DONE, b as isStarred, x as StarIcon, h as SHELF_MAX, y as allTagsOf, z as groupByShelf, c as shelfNames, l as setShelf, A as READ_POS_PREFIX, j as SHELVES_KEY, B as hasShelves, n as setTags, s as shelfOf, C as removeShelf, m as matchShelf, E as renameShelf, k as addShelf } from "./useDismiss-CoMe2WjP.js";
 import { c as clearTagQueue, T as TAG_QUEUE_KEY, t as tagNew } from "./tagQueue-CFNfnxoa.js";
 import { m as moveToFront } from "./openSaved-3uJ6kg7k.js";
@@ -599,6 +599,8 @@ function SavedPages() {
     return () => window.removeEventListener("message", onMessage);
   }, []);
   const [settingsOpen, setSettingsOpen] = reactExports.useState(false);
+  const frame = reactExports.useRef(null);
+  reactExports.useEffect(() => settingsOpen ? void 0 : onPlainKey("E", () => frame.current?.contentWindow?.postMessage({ source: "markread-list", type: "edit" }, location.origin)), [settingsOpen]);
   reactExports.useEffect(() => {
     if (!settingsOpen) return;
     const onKey = (e) => {
@@ -1074,7 +1076,7 @@ function SavedPages() {
           children: "列表 »"
         }
       ),
-      current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" })
+      current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { ref: frame, src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" })
     ] })
   ] });
 }

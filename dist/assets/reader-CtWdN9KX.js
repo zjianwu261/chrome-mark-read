@@ -1,12 +1,12 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-hciJbN81.js";
+import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-1fzH06mY.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, a as onPlainKey, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, s as savePrefs } from "./ResizeHandle-CQTlPDg0.js";
 import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
 import { t as tagsOf, p as posKey, R as READ_DONE, a as REFETCH_EDITED } from "./useDismiss-CoMe2WjP.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-BNgM8NTI.js";
 import { u as useSavedPage, P as PageActions } from "./PageActions-ALG0osDw.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
 import { t as tagNew } from "./tagQueue-CFNfnxoa.js";
 import "./InlineExplanation-Dl8cDr5_.js";
 import "./history-DhTeAvVJ.js";
@@ -1097,6 +1097,23 @@ function Reader() {
     if (!isEditing || !content.current || !titleEl.current) return;
     return startEditing(content.current, titleEl.current, () => setEditText((e) => e && (e.dirty && !e.error ? e : { dirty: true })), () => saveText.current());
   }, [isEditing]);
+  const canEdit = !!page && view.kind === "ready" && !view.remote && !isEditing;
+  reactExports.useEffect(() => {
+    if (!canEdit) return;
+    const start = () => setEditText({ dirty: false });
+    const onMessage = (e) => {
+      if (e.origin === location.origin && e.data?.source === "markread-list" && e.data.type === "edit") {
+        window.focus();
+        start();
+      }
+    };
+    const off = onPlainKey("E", start);
+    window.addEventListener("message", onMessage);
+    return () => {
+      off();
+      window.removeEventListener("message", onMessage);
+    };
+  }, [canEdit]);
   const unsaved = !!editText?.dirty;
   reactExports.useEffect(() => {
     if (!unsaved) return;
@@ -1456,7 +1473,7 @@ function Reader() {
   const original = shown?.url || page?.url || "";
   const isWeb = /^https?:/i.test(original);
   const own = /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-    page && shown && !shown.remote && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit": true, className: chip, title: "编辑：改正文和标题，删掉多余的段落、图片", onClick: () => setEditText({ dirty: false }), children: brief ? "编辑" : "✎ 编辑" }),
+    canEdit && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit": true, className: chip, title: "编辑（按 E）：改正文和标题，删掉多余的段落、图片", onClick: () => setEditText({ dirty: false }), children: brief ? "编辑" : "✎ 编辑" }),
     isWeb && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-original": true, className: chip, title: "打开原网页", onClick: () => void chrome.tabs.create({ url: original }), children: brief ? "原网页" : "打开原网页" }),
     page && isWeb && /* @__PURE__ */ jsxRuntimeExports.jsx(
       "button",
