@@ -1,5 +1,5 @@
 import { r as reactExports, j as jsxRuntimeExports, S as SAVED_PAGES_KEY } from "./idb-CnXp8Jd6.js";
-import { u as useDismiss, i as isDone, t as tagsOf, s as shelfOf, b as isStarred, c as shelfNames, d as setDone, S as StarButton, e as setStarred, f as countTags, D as DOCS_TAG, g as setArchived, h as SHELF_MAX, j as SHELVES_KEY, m as matchShelf, k as addShelf, l as setShelf, n as setTags } from "./useDismiss-XRbCQdcN.js";
+import { u as useDismiss, o as onPlainKey, b as isDone, t as tagsOf, s as shelfOf, c as isStarred, d as shelfNames, e as setDone, S as StarButton, f as setStarred, g as countTags, D as DOCS_TAG, h as setArchived, j as SHELF_MAX, l as SHELVES_KEY, m as matchShelf, n as addShelf, q as setShelf, r as setTags } from "./useDismiss-DHXsT3Y-.js";
 import { l as listPages } from "./pages-BNgM8NTI.js";
 async function askAndDelete(p) {
   if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return false;
@@ -43,7 +43,7 @@ const CSS_TEXT = `
 .pa-pop .pa-head { padding: 2px 8px; color: var(--muted, #6b7280); font-size: 12px; }
 .pa-pop hr { margin: 6px 0; border: 0; border-top: 1px solid var(--line, #d0d5dd); }
 `;
-function PageActions({ page: p, pages, brief = false, className = "", onDeleted, lead, children }) {
+function PageActions({ page: p, pages, brief = false, className = "", onDeleted, lead, original, refetch }) {
   const [open, setOpen] = reactExports.useState();
   const [at, setAt] = reactExports.useState({ left: 0, top: 0 });
   const [draft, setDraft] = reactExports.useState("");
@@ -57,13 +57,14 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
   };
   useDismiss(open === "tags", box, close);
   useDismiss(open === "more", more, close);
+  reactExports.useEffect(() => inListPage() ? onPlainKey("R", () => window.parent.postMessage({ source: "markread-reader", type: "refresh" }, location.origin), true) : void 0, []);
   const done = isDone(p);
   const tags = tagsOf(p);
   const shelf = shelfOf(p);
   const toggle = (what) => (e) => {
     if (open) return close();
     const r = e.currentTarget.getBoundingClientRect();
-    setAt({ left: Math.max(8, Math.min(r.left, innerWidth - 278)), top: r.bottom + 4 });
+    setAt({ left: Math.max(8, Math.min(r.left, document.documentElement.clientWidth - 278)), top: r.bottom + 4 });
     setDraft(tags.join("，"));
     if (what === "more") void chrome.storage.local.get(SHELVES_KEY).then((d) => setEmpty(d[SHELVES_KEY] ?? {}));
     setOpen(what);
@@ -75,6 +76,7 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
   };
   const saveTags = act(() => void setTags({ [p.id]: split(draft) }));
   const convertible = inListPage() && (p.kind === "pdf" || p.kind === "ebook" && p.format !== "cbz");
+  const other = !!original || !!refetch || convertible || !!p.driveFileId;
   const foldable = isStarred(p) || !!p.archived;
   const shelves = shelfNames(pages, [...empty.star ?? [], ...empty.archive ?? []]);
   const newShelf = () => {
@@ -148,8 +150,8 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
         children: p.archived ? "取消归档" : brief ? "归档" : "🗄 归档"
       }
     ),
-    children,
-    (foldable || shelf || convertible || p.driveFileId) && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { ref: more, className: "pa-box", children: [
+    refetch?.busy && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { role: "status", style: { color: "var(--link, #2563eb)", whiteSpace: "nowrap" }, children: "正在抓取…" }),
+    (foldable || shelf || other) && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { ref: more, className: "pa-box", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx(
         "button",
         {
@@ -159,15 +161,17 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
           "aria-label": "更多操作",
           className,
           onClick: toggle("more"),
-          title: [(foldable || shelf) && "放进文件夹", convertible && "转成网页", p.driveFileId && "在 Google Drive 中打开"].filter(Boolean).join("、"),
+          title: [original && "打开原网页", refetch && "重新抓取", convertible && "转成网页", p.driveFileId && "在 Google Drive 中打开", (foldable || shelf) && "放进文件夹"].filter(Boolean).join("、"),
           children: "⋯"
         }
       ),
       open === "more" && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "pa-pop", "data-more-menu": true, style: pop, children: [
+        original && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-original": true, onClick: act(() => void chrome.tabs.create({ url: original })), children: "打开原网页 ↗" }),
+        refetch && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-refetch": true, disabled: refetch.busy, title: "重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）", onClick: act(refetch.run), children: "重新抓取" }),
         convertible && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-convert": true, onClick: act(() => window.parent.postMessage({ source: "markread-reader", type: "convert", id: p.id }, location.origin)), children: "转成网页" }),
         p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-drive": true, onClick: act(() => void window.open(`https://drive.google.com/file/d/${p.driveFileId}/view`, "_blank", "noreferrer")), children: "在 Google Drive 中打开 ↗" }),
         (foldable || shelf) && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-          (convertible || p.driveFileId) && /* @__PURE__ */ jsxRuntimeExports.jsx("hr", {}),
+          other && /* @__PURE__ */ jsxRuntimeExports.jsx("hr", {}),
           /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "pa-head", children: shelf ? `在文件夹「${shelf}」里，换到：` : "放进文件夹：" }),
           foldable && shelves.filter((s) => s !== shelf).map((s) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", "data-to-shelf": s, title: s, onClick: act(() => void setShelf(p.id, s)), children: [
             "📁 ",

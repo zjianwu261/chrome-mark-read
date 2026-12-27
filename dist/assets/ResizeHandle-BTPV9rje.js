@@ -1,28 +1,4 @@
 import { j as jsxRuntimeExports } from "./idb-CnXp8Jd6.js";
-const isField = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-const keyOf = (e) => e.key.length === 1 ? e.key.toUpperCase() : /^(?:Key|Digit)(.)$/.exec(e.code)?.[1];
-function onPlainKey(key, act) {
-  let pressed = false;
-  const down = (e) => {
-    pressed = false;
-    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || keyOf(e) !== key || isField(e.composedPath()[0])) return;
-    if (document.getElementById("instaexplain-host")?.shadowRoot?.querySelector(".ie-toolbar, .ie-inline")) return;
-    e.preventDefault();
-    pressed = true;
-  };
-  const up = () => {
-    if (pressed) {
-      pressed = false;
-      act();
-    }
-  };
-  window.addEventListener("keydown", down);
-  window.addEventListener("keyup", up);
-  return () => {
-    window.removeEventListener("keydown", down);
-    window.removeEventListener("keyup", up);
-  };
-}
 const WIDTHS = {
   narrow: { label: "窄", max: 640 },
   medium: { label: "中", max: 800 },
@@ -114,9 +90,6 @@ export {
   SIZE as S,
   THEMES as T,
   WIDTHS as W,
-  onPlainKey as a,
-  isField as i,
-  keyOf as k,
   loadPrefs as l,
   onPrefsChanged as o,
   savePrefs as s

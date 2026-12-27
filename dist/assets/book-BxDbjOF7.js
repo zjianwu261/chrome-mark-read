@@ -2,10 +2,10 @@ import "./modulepreload-polyfill-DaKOjhqt.js";
 import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-CnXp8Jd6.js";
 import { O as Overlayer } from "./view-BDW4FABV.js";
 import { B as BOOK_MIME } from "./pages-BNgM8NTI.js";
-import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-D1qMvTUW.js";
-import { u as useSavedPage, P as PageActions } from "./PageActions-DOUnMck6.js";
-import { p as posKey } from "./useDismiss-XRbCQdcN.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, s as savePrefs } from "./ResizeHandle-CQTlPDg0.js";
+import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-DLy2J2qc.js";
+import { u as useSavedPage, P as PageActions } from "./PageActions-lEHmvX-O.js";
+import { p as posKey } from "./useDismiss-DHXsT3Y-.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
 import "./preload-helper-DChMlIcJ.js";
 import "./InlineExplanation-Dl8cDr5_.js";
 import "./Markdown-CW9qZT3w.js";
@@ -145,7 +145,7 @@ const BookView = reactExports.forwardRef(function BookView2({ file, format, star
       else if (e.key === "PageUp" || e.key === "ArrowUp" || e.key === "AudioVolumeUp") turn(-1, false);
       else if (e.key === "PageDown" || e.key === "ArrowDown" || e.key === " " || e.key === "AudioVolumeDown") turn(1, false);
       else {
-        if (t2?.ownerDocument !== document) {
+        if (t2 !== document && t2?.ownerDocument !== document) {
           const { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } = e;
           if (!document.dispatchEvent(new KeyboardEvent("keydown", { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat, bubbles: true, cancelable: true }))) e.preventDefault();
         }

@@ -1,5 +1,30 @@
 import { e as editPages, n as normalizeUrl, i as isDocEntry } from "./pages-BNgM8NTI.js";
 import { j as jsxRuntimeExports, r as reactExports } from "./idb-CnXp8Jd6.js";
+const isField = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+const keyOf = (e) => e.key.length === 1 ? e.key.toUpperCase() : /^(?:Key|Digit)(.)$/.exec(e.code)?.[1];
+function onPlainKey(key, act, atOnce = false) {
+  let pressed = false;
+  const down = (e) => {
+    pressed = false;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || keyOf(e) !== key || isField(e.composedPath()[0])) return;
+    if (document.getElementById("instaexplain-host")?.shadowRoot?.querySelector(".ie-toolbar, .ie-inline")) return;
+    e.preventDefault();
+    if (atOnce) act();
+    else pressed = true;
+  };
+  const up = () => {
+    if (pressed) {
+      pressed = false;
+      act();
+    }
+  };
+  window.addEventListener("keydown", down);
+  window.addEventListener("keyup", up);
+  return () => {
+    window.removeEventListener("keydown", down);
+    window.removeEventListener("keyup", up);
+  };
+}
 const STARRED = 5;
 const isStarred = (p) => p.rating === STARRED;
 function StarIcon({ on, size = 14 }) {
@@ -145,38 +170,41 @@ function useDismiss(open, box, onClose, { scroll: onScroll = true } = {}) {
   }, [open]);
 }
 export {
-  READ_POS_PREFIX as A,
-  hasShelves as B,
-  removeShelf as C,
+  StarIcon as A,
+  allTagsOf as B,
+  groupByShelf as C,
   DOCS_TAG as D,
-  renameShelf as E,
+  READ_POS_PREFIX as E,
+  hasShelves as F,
+  removeShelf as G,
+  renameShelf as H,
   READ_DONE as R,
   StarButton as S,
   TAG_MAX as T,
   REFETCH_EDITED as a,
-  isStarred as b,
-  shelfNames as c,
-  setDone as d,
-  setStarred as e,
-  countTags as f,
-  setArchived as g,
-  SHELF_MAX as h,
-  isDone as i,
-  SHELVES_KEY as j,
-  addShelf as k,
-  setShelf as l,
+  isDone as b,
+  isStarred as c,
+  shelfNames as d,
+  setDone as e,
+  setStarred as f,
+  countTags as g,
+  setArchived as h,
+  isField as i,
+  SHELF_MAX as j,
+  keyOf as k,
+  SHELVES_KEY as l,
   matchShelf as m,
-  setTags as n,
-  addTags as o,
+  addShelf as n,
+  onPlainKey as o,
   posKey as p,
-  cleanTag as q,
-  removeTag as r,
+  setShelf as q,
+  setTags as r,
   shelfOf as s,
   tagsOf as t,
   useDismiss as u,
-  toInbox as v,
-  renameTag as w,
-  StarIcon as x,
-  allTagsOf as y,
-  groupByShelf as z
+  addTags as v,
+  cleanTag as w,
+  removeTag as x,
+  toInbox as y,
+  renameTag as z
 };

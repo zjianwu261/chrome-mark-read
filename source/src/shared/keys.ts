@@ -5,16 +5,18 @@ export const keyOf = (e: KeyboardEvent) => e.key.length === 1 ? e.key.toUpperCas
 
 /**
  * Runs `act` when `key` is pressed on its own, outside of text fields and with nothing of the selection toolbar open
- * (its buttons have the same kind of keys). On letting go: a field that gets the focus then doesn't get the letter.
+ * (its buttons have the same kind of keys). On letting go: a field that gets the focus then doesn't get the letter
+ * (`atOnce`: right away; an e-book's frames only pass the pressing on).
  */
-export function onPlainKey(key: string, act: () => void): () => void {
+export function onPlainKey(key: string, act: () => void, atOnce = false): () => void {
   let pressed = false
   const down = (e: KeyboardEvent) => {
     pressed = false
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || keyOf(e) !== key || isField(e.composedPath()[0])) return
     if (document.getElementById('instaexplain-host')?.shadowRoot?.querySelector('.ie-toolbar, .ie-inline')) return
     e.preventDefault()
-    pressed = true
+    if (atOnce) act()
+    else pressed = true
   }
   const up = () => { if (pressed) { pressed = false; act() } }
   window.addEventListener('keydown', down)

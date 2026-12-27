@@ -153,7 +153,7 @@ export const BookView = forwardRef<BookViewHandle, Props>(function BookView({ fi
       else if (e.key === 'PageDown' || e.key === 'ArrowDown' || e.key === ' ' || e.key === 'AudioVolumeDown') turn(1, false)
       else {
         // Pressed inside the book's own frame: pass it on, for the selection toolbar's keys (H, E …) and Esc.
-        if ((t as Node | null)?.ownerDocument !== document) {
+        if (t !== document && (t as Node | null)?.ownerDocument !== document) {
           const { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } = e
           if (!document.dispatchEvent(new KeyboardEvent('keydown', { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat, bubbles: true, cancelable: true }))) e.preventDefault()
         }

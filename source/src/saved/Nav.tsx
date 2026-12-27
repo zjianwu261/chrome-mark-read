@@ -84,7 +84,7 @@ export function Nav({ roomy, tagged, syncing, onRefresh, view, counts, tags, tag
       </div>
       <SortMenu sort={sort} onSort={onSort} />
       <span className="flex-1" />
-      <button data-refresh onClick={onRefresh} disabled={syncing} aria-label="刷新" title="刷新：马上和 Google Drive 同步" className="flex h-7 flex-none items-center gap-1 rounded-md px-1.5 text-[12px] hover:bg-gray-200/70 hover:text-gray-800">
+      <button data-refresh onClick={onRefresh} disabled={syncing} aria-label="刷新" title="刷新（按 R）：马上和 Google Drive 同步" className="flex h-7 flex-none items-center gap-1 rounded-md px-1.5 text-[12px] hover:bg-gray-200/70 hover:text-gray-800">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={syncing ? 'animate-spin' : ''} aria-hidden><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg>
         {roomy && (syncing ? '同步中…' : '刷新')}
       </button>

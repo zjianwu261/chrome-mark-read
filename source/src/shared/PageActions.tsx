@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { askAndDelete } from './deletePage'
+import { onPlainKey } from './keys'
 import { SAVED_PAGES_KEY, type SavedPageEntry } from './messages'
 import { setArchived, setDone, setStarred } from './pageEdits'
 import { listPages } from './pages'
@@ -45,8 +46,8 @@ const CSS_TEXT = `
 .pa-pop hr { margin: 6px 0; border: 0; border-top: 1px solid var(--line, #d0d5dd); }
 `
 
-/** What can be done with a saved page, in the bar above it (article, e-book and PDF alike). `children`: buttons only one of them has. */
-export function PageActions({ page: p, pages, brief = false, className = '', onDeleted, lead, children }: {
+/** What can be done with a saved page, in the bar above it (article, e-book and PDF alike). What is needed less often is in 「⋯」. */
+export function PageActions({ page: p, pages, brief = false, className = '', onDeleted, lead, original, refetch }: {
   page: SavedPageEntry; pages: SavedPageEntry[]
   /** Little room: short labels. */
   brief?: boolean
@@ -55,7 +56,9 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
   onDeleted?: () => void
   /** Comes first (articles: 编辑). */
   lead?: React.ReactNode
-  children?: React.ReactNode
+  /** Address of the page it was saved from. */
+  original?: string
+  refetch?: { run: () => void; busy: boolean }
 }) {
   const [open, setOpen] = useState<'tags' | 'more'>()
   const [at, setAt] = useState({ left: 0, top: 0 })
@@ -68,13 +71,16 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
   useDismiss(open === 'tags', box, close)
   useDismiss(open === 'more', more, close)
 
+  // R: 刷新 is a button of the list page, also while the text has the focus.
+  useEffect(() => inListPage() ? onPlainKey('R', () => window.parent.postMessage({ source: 'markread-reader', type: 'refresh' }, location.origin), true) : undefined, [])
+
   const done = isDone(p)
   const tags = tagsOf(p)
   const shelf = shelfOf(p)
   const toggle = (what: 'tags' | 'more') => (e: React.MouseEvent) => {
     if (open) return close()
     const r = e.currentTarget.getBoundingClientRect()
-    setAt({ left: Math.max(8, Math.min(r.left, innerWidth - 278)), top: r.bottom + 4 })
+    setAt({ left: Math.max(8, Math.min(r.left, document.documentElement.clientWidth - 278)), top: r.bottom + 4 })
     setDraft(tags.join('，'))
     if (what === 'more') void chrome.storage.local.get(SHELVES_KEY).then((d) => setEmpty((d[SHELVES_KEY] ?? {}) as EmptyShelves))
     setOpen(what)
@@ -84,6 +90,7 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
   const saveTags = act(() => void setTags({ [p.id]: split(draft) }))
 
   const convertible = inListPage() && (p.kind === 'pdf' || (p.kind === 'ebook' && p.format !== 'cbz'))
+  const other = !!original || !!refetch || convertible || !!p.driveFileId
   const foldable = isStarred(p) || !!p.archived
   const shelves = shelfNames(pages, [...(empty.star ?? []), ...(empty.archive ?? [])])
   const newShelf = () => {
@@ -120,17 +127,19 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
         title={p.archived ? `放回${isStarred(p) ? '「★ 星标」' : done ? '「读完」' : ' Inbox'}` : '归档：读完了、觉得还有用的。离开 Inbox 和「读完」，在「归档」里能找到'}>
         {p.archived ? '取消归档' : brief ? '归档' : '🗄 归档'}
       </button>
-      {children}
-      {(foldable || shelf || convertible || p.driveFileId) && (
+      {refetch?.busy && <span role="status" style={{ color: 'var(--link, #2563eb)', whiteSpace: 'nowrap' }}>正在抓取…</span>}
+      {(foldable || shelf || other) && (
         <span ref={more} className="pa-box">
           <button type="button" data-more aria-expanded={open === 'more'} aria-label="更多操作" className={className} onClick={toggle('more')}
-            title={[(foldable || shelf) && '放进文件夹', convertible && '转成网页', p.driveFileId && '在 Google Drive 中打开'].filter(Boolean).join('、')}>⋯</button>
+            title={[original && '打开原网页', refetch && '重新抓取', convertible && '转成网页', p.driveFileId && '在 Google Drive 中打开', (foldable || shelf) && '放进文件夹'].filter(Boolean).join('、')}>⋯</button>
           {open === 'more' && (
             <div className="pa-pop" data-more-menu style={pop}>
+              {original && <button type="button" data-original onClick={act(() => void chrome.tabs.create({ url: original }))}>打开原网页 ↗</button>}
+              {refetch && <button type="button" data-refetch disabled={refetch.busy} title="重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）" onClick={act(refetch.run)}>重新抓取</button>}
               {convertible && <button type="button" data-convert onClick={act(() => window.parent.postMessage({ source: 'markread-reader', type: 'convert', id: p.id }, location.origin))}>转成网页</button>}
               {p.driveFileId && <button type="button" data-drive onClick={act(() => void window.open(`https://drive.google.com/file/d/${p.driveFileId}/view`, '_blank', 'noreferrer'))}>在 Google Drive 中打开 ↗</button>}
               {(foldable || shelf) && <>
-                {(convertible || p.driveFileId) && <hr />}
+                {other && <hr />}
                 <div className="pa-head">{shelf ? `在文件夹「${shelf}」里，换到：` : '放进文件夹：'}</div>
                 {foldable && shelves.filter((s) => s !== shelf).map((s) => <button type="button" key={s} data-to-shelf={s} title={s} onClick={act(() => void setShelf(p.id, s))}>📁 {s}</button>)}
                 {foldable && (naming == null ? <button type="button" data-to-new-shelf onClick={() => setNaming('')}>＋ 新建文件夹…</button>

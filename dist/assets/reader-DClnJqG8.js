@@ -1,12 +1,12 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-D1qMvTUW.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, a as onPlainKey, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, s as savePrefs } from "./ResizeHandle-CQTlPDg0.js";
+import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-DLy2J2qc.js";
+import { t as tagsOf, o as onPlainKey, p as posKey, R as READ_DONE, a as REFETCH_EDITED } from "./useDismiss-DHXsT3Y-.js";
 import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
-import { t as tagsOf, p as posKey, R as READ_DONE, a as REFETCH_EDITED } from "./useDismiss-XRbCQdcN.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-BNgM8NTI.js";
-import { u as useSavedPage, P as PageActions } from "./PageActions-DOUnMck6.js";
+import { u as useSavedPage, P as PageActions } from "./PageActions-lEHmvX-O.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
 import { t as tagNew } from "./tagQueue-CFNfnxoa.js";
 import "./InlineExplanation-Dl8cDr5_.js";
 import "./history-DhTeAvVJ.js";
@@ -843,8 +843,8 @@ function EditBar({ root, dirty, busy, error, touch = false, onSave, onCancel, ch
 const OPEN_SAVED_KEY = "readerOpenSaved";
 const SIDEBAR_MIN_VIEWPORT = 1100;
 const SIDEBAR_MIN_EMBED = 900;
-const BAR_FULL_LABELS = 1120;
-const BAR_ONE_ROW = 800;
+const BAR_FULL_LABELS = 940;
+const BAR_ONE_ROW = 700;
 const REFETCHING = "正在重新抓取…";
 const isReadable = (url) => !!url && /^(https?|file):/.test(url);
 const formatDay = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
@@ -1474,23 +1474,21 @@ function Reader() {
   const original = shown?.url || page?.url || "";
   const isWeb = /^https?:/i.test(original);
   const editButton = /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit": true, className: chip, disabled: !canEdit, title: "编辑（按 E）：改正文和标题，删掉多余的段落、图片", onClick: () => setEditText({ dirty: false }), children: brief ? "编辑" : "✎ 编辑" });
-  const own = /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-    isWeb && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-original": true, className: chip, title: "打开原网页", onClick: () => void chrome.tabs.create({ url: original }), children: brief ? "原网页" : "打开原网页" }),
-    page && isWeb && /* @__PURE__ */ jsxRuntimeExports.jsx(
-      "button",
-      {
-        "data-refetch": true,
-        "aria-label": "重新抓取",
-        className: chip,
-        onClick: () => void refetch(),
-        disabled: refetching === REFETCHING,
-        title: "重新抓取：重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）",
-        children: refetching === REFETCHING ? "正在抓取…" : brief ? "↻" : "↻ 重新抓取"
-      }
-    )
-  ] });
   const articleActions = (page || shown && (savedId || TAB_MODE)) && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-    page ? /* @__PURE__ */ jsxRuntimeExports.jsx(PageActions, { page, pages, brief, className: chip, onDeleted, lead: editButton, children: own }, page.id) : own,
+    page ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+      PageActions,
+      {
+        page,
+        pages,
+        brief,
+        className: chip,
+        onDeleted,
+        lead: editButton,
+        original: isWeb ? original : void 0,
+        refetch: isWeb ? { run: () => void refetch(), busy: refetching === REFETCHING } : void 0
+      },
+      page.id
+    ) : isWeb && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-original": true, className: chip, title: "打开原网页", onClick: () => void chrome.tabs.create({ url: original }), children: "打开原网页" }),
     shown && !(EMBED && vw < 560) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "data-saved-at": true, className: "muted flex-none whitespace-nowrap", title: shown.remote ? "已从原网页提取 · 已缓存" : `已保存${when && ` · ${when}`}`, children: shown.remote ? brief ? "已缓存" : "已从原网页提取 · 已缓存" : brief ? when.slice(5) || "已保存" : `已保存${when && ` · ${when}`}` })
   ] });
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "reader flex min-h-screen flex-col", "data-theme": prefs.theme, children: [

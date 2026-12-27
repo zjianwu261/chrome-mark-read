@@ -90,6 +90,8 @@ export function SavedPages() {
   }
   // 设置 → 导入 → 「去看看」: close the settings and show that file.
   const openImported = useRef<(id: string) => void>(() => {})
+  /** R, here or in the text on the right: the same as 刷新 (but never starts signing in). */
+  const refreshKey = useRef(() => {})
   /** 「转成网页」 in the bar above a book or PDF. */
   const convert = useRef<(id: string) => void>(() => {})
   useEffect(() => {
@@ -97,6 +99,7 @@ export function SavedPages() {
       const d = e.data as { source?: string; type?: string; id?: string; on?: boolean }
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'unsaved') unsaved.current = !!d.on
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'convert' && d.id) convert.current(d.id)
+      if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'refresh') refreshKey.current()
       if (e.origin === location.origin && d?.source === 'markread-settings' && d.type === 'open-page' && d.id) openImported.current(d.id)
     }
     window.addEventListener('message', onMessage)
@@ -106,6 +109,7 @@ export function SavedPages() {
   // E while the list has the focus: edit the article on the right (the reader decides whether it can be).
   const frame = useRef<HTMLIFrameElement>(null)
   useEffect(() => settingsOpen ? undefined : onPlainKey('E', () => frame.current?.contentWindow?.postMessage({ source: 'markread-list', type: 'edit' }, location.origin)), [settingsOpen])
+  useEffect(() => settingsOpen ? undefined : onPlainKey('R', () => refreshKey.current(), true), [settingsOpen])
   useEffect(() => {
     if (!settingsOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSettingsOpen(false) }
@@ -113,6 +117,8 @@ export function SavedPages() {
     return () => window.removeEventListener('keydown', onKey)
   }, [settingsOpen])
   const [connecting, setConnecting] = useState(false)
+  const syncDrive = () => chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
+  refreshKey.current = () => { if (drive.connected && !drive.syncing) void syncDrive() }
   const connectDrive = async () => {
     setConnecting(true)
     try {
@@ -373,7 +379,7 @@ export function SavedPages() {
                 onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setSearching(false) } }}
                 className="mr-1 h-7 min-w-0 flex-1 rounded-md border border-[#2563EB] bg-white px-2 text-[13px] text-gray-800 outline-none" />
             ) : <>
-              <Nav roomy={layout.left >= 320} tagged={shown.length} syncing={!!drive.syncing || connecting} onRefresh={() => void (drive.connected ? chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {}) : connectDrive())} view={view} counts={countPlaces(places)}
+              <Nav roomy={layout.left >= 320} tagged={shown.length} syncing={!!drive.syncing || connecting} onRefresh={() => void (drive.connected ? syncDrive() : connectDrive())} view={view} counts={countPlaces(places)}
                 tags={tags} tag={tag} onView={setView} onTag={setTag} untagged={untagged.length} onAutoTag={() => void autoTag()} tagging={tagging}
                 sort={sort} onSort={(k) => saveLayout({ sort: k })} />
               <button onClick={() => setSearching(true)} title="搜索" aria-label="搜索" className={iconBtn}>

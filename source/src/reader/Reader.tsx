@@ -34,8 +34,8 @@ const OPEN_SAVED_KEY = 'readerOpenSaved'
 const SIDEBAR_MIN_VIEWPORT = 1100
 const SIDEBAR_MIN_EMBED = 900
 /** Embedded: from this width on, the bar has room for full button labels; below the other one the title gets a line of its own. */
-const BAR_FULL_LABELS = 1120
-const BAR_ONE_ROW = 800
+const BAR_FULL_LABELS = 940
+const BAR_ONE_ROW = 700
 const REFETCHING = '正在重新抓取…'
 
 type View =
@@ -634,16 +634,11 @@ export function Reader() {
   const isWeb = /^https?:/i.test(original)
   // (Also while the text is loading or can't be read: such a page can still be deleted, tagged, fetched again.)
   const editButton = <button data-edit className={chip} disabled={!canEdit} title="编辑（按 E）：改正文和标题，删掉多余的段落、图片" onClick={() => setEditText({ dirty: false })}>{brief ? '编辑' : '✎ 编辑'}</button>
-  const own = <>
-    {isWeb && <button data-original className={chip} title="打开原网页" onClick={() => void chrome.tabs.create({ url: original })}>{brief ? '原网页' : '打开原网页'}</button>}
-    {page && isWeb && (
-      <button data-refetch aria-label="重新抓取" className={chip} onClick={() => void refetch()} disabled={refetching === REFETCHING}
-        title="重新抓取：重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）">{refetching === REFETCHING ? '正在抓取…' : brief ? '↻' : '↻ 重新抓取'}</button>
-    )}
-  </>
   const articleActions = (page || (shown && (savedId || TAB_MODE))) && (
     <>
-      {page ? <PageActions key={page.id} page={page} pages={pages} brief={brief} className={chip} onDeleted={onDeleted} lead={editButton}>{own}</PageActions> : own}
+      {page ? <PageActions key={page.id} page={page} pages={pages} brief={brief} className={chip} onDeleted={onDeleted} lead={editButton}
+        original={isWeb ? original : undefined} refetch={isWeb ? { run: () => void refetch(), busy: refetching === REFETCHING } : undefined} />
+        : isWeb && <button data-original className={chip} title="打开原网页" onClick={() => void chrome.tabs.create({ url: original })}>打开原网页</button>}
       {shown && !(EMBED && vw < 560) && <span data-saved-at className="muted flex-none whitespace-nowrap" title={shown.remote ? '已从原网页提取 · 已缓存' : `已保存${when && ` · ${when}`}`}>
         {shown.remote ? (brief ? '已缓存' : '已从原网页提取 · 已缓存') : brief ? when.slice(5) || '已保存' : `已保存${when && ` · ${when}`}`}
       </span>}

@@ -5,8 +5,8 @@ import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e a
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { l as listPages, i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, e as editPages } from "./pages-BNgM8NTI.js";
 import { g as getSettings, p as putHistory } from "./history-DhTeAvVJ.js";
-import { l as loadPrefs, o as onPrefsChanged, a as onPlainKey, R as ResizeHandle } from "./ResizeHandle-CQTlPDg0.js";
-import { t as tagsOf, f as countTags, D as DOCS_TAG, o as addTags, q as cleanTag, u as useDismiss, T as TAG_MAX, r as removeTag, v as toInbox, d as setDone, e as setStarred, g as setArchived, w as renameTag, i as isDone, R as READ_DONE, b as isStarred, x as StarIcon, h as SHELF_MAX, y as allTagsOf, z as groupByShelf, c as shelfNames, l as setShelf, A as READ_POS_PREFIX, j as SHELVES_KEY, B as hasShelves, n as setTags, s as shelfOf, C as removeShelf, m as matchShelf, E as renameShelf, k as addShelf } from "./useDismiss-XRbCQdcN.js";
+import { l as loadPrefs, o as onPrefsChanged, R as ResizeHandle } from "./ResizeHandle-BTPV9rje.js";
+import { t as tagsOf, g as countTags, D as DOCS_TAG, v as addTags, w as cleanTag, u as useDismiss, T as TAG_MAX, x as removeTag, y as toInbox, e as setDone, f as setStarred, h as setArchived, z as renameTag, b as isDone, R as READ_DONE, c as isStarred, A as StarIcon, j as SHELF_MAX, o as onPlainKey, B as allTagsOf, C as groupByShelf, d as shelfNames, q as setShelf, E as READ_POS_PREFIX, l as SHELVES_KEY, F as hasShelves, r as setTags, s as shelfOf, G as removeShelf, m as matchShelf, H as renameShelf, n as addShelf } from "./useDismiss-DHXsT3Y-.js";
 import { c as clearTagQueue, T as TAG_QUEUE_KEY, t as tagNew } from "./tagQueue-CFNfnxoa.js";
 import { m as moveToFront } from "./openSaved-3uJ6kg7k.js";
 function getProvider(settings) {
@@ -224,7 +224,7 @@ function Nav({ roomy, tagged, syncing, onRefresh, view, counts, tags, tag, onVie
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(SortMenu, { sort, onSort }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { "data-refresh": true, onClick: onRefresh, disabled: syncing, "aria-label": "刷新", title: "刷新：马上和 Google Drive 同步", className: "flex h-7 flex-none items-center gap-1 rounded-md px-1.5 text-[12px] hover:bg-gray-200/70 hover:text-gray-800", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { "data-refresh": true, onClick: onRefresh, disabled: syncing, "aria-label": "刷新", title: "刷新（按 R）：马上和 Google Drive 同步", className: "flex h-7 flex-none items-center gap-1 rounded-md px-1.5 text-[12px] hover:bg-gray-200/70 hover:text-gray-800", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round", className: syncing ? "animate-spin" : "", "aria-hidden": true, children: /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" }) }),
       roomy && (syncing ? "同步中…" : "刷新")
     ] }),
@@ -586,6 +586,8 @@ function SavedPages() {
   };
   const openImported = reactExports.useRef(() => {
   });
+  const refreshKey = reactExports.useRef(() => {
+  });
   const convert = reactExports.useRef(() => {
   });
   reactExports.useEffect(() => {
@@ -593,6 +595,7 @@ function SavedPages() {
       const d = e.data;
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "unsaved") unsaved.current = !!d.on;
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "convert" && d.id) convert.current(d.id);
+      if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "refresh") refreshKey.current();
       if (e.origin === location.origin && d?.source === "markread-settings" && d.type === "open-page" && d.id) openImported.current(d.id);
     };
     window.addEventListener("message", onMessage);
@@ -601,6 +604,7 @@ function SavedPages() {
   const [settingsOpen, setSettingsOpen] = reactExports.useState(false);
   const frame = reactExports.useRef(null);
   reactExports.useEffect(() => settingsOpen ? void 0 : onPlainKey("E", () => frame.current?.contentWindow?.postMessage({ source: "markread-list", type: "edit" }, location.origin)), [settingsOpen]);
+  reactExports.useEffect(() => settingsOpen ? void 0 : onPlainKey("R", () => refreshKey.current(), true), [settingsOpen]);
   reactExports.useEffect(() => {
     if (!settingsOpen) return;
     const onKey = (e) => {
@@ -610,6 +614,11 @@ function SavedPages() {
     return () => window.removeEventListener("keydown", onKey);
   }, [settingsOpen]);
   const [connecting, setConnecting] = reactExports.useState(false);
+  const syncDrive = () => chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
+  });
+  refreshKey.current = () => {
+    if (drive.connected && !drive.syncing) void syncDrive();
+  };
   const connectDrive = async () => {
     setConnecting(true);
     try {
@@ -907,8 +916,7 @@ function SavedPages() {
                 roomy: layout.left >= 320,
                 tagged: shown.length,
                 syncing: !!drive.syncing || connecting,
-                onRefresh: () => void (drive.connected ? chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
-                }) : connectDrive()),
+                onRefresh: () => void (drive.connected ? syncDrive() : connectDrive()),
                 view,
                 counts: countPlaces(places),
                 tags,
