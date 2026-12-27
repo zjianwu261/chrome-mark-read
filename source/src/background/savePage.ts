@@ -1,6 +1,6 @@
 import type { ExtractArticleRequest, ExtractArticleResponse, SavePageRequest, SavePageResponse, SavedPageEntry, SaveToastMessage } from '../shared/messages'
 import { putArticle } from '../shared/idb'
-import { tagNew } from '../shared/autoTag'
+import { tagNew } from '../shared/tagQueue'
 import { editPages, findSamePage, listPages } from '../shared/pages'
 import { getDriveState, syncNow } from './drive'
 import { buildCleanHtml, inlineImages } from './pageHtml'
@@ -51,7 +51,7 @@ export async function savePage(tab: chrome.tabs.Tab | undefined, given?: SavePag
         ? { ...p, title, siteName, byline, size, edited: undefined, ...(opts.keepArchived ? {} : { archived: undefined, ...(p.done ? { done: false } : {}) }), pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
     } else {
       await editPages((list) => [{ id, title, url, siteName, byline, savedAt, size, pending: true, updatedAt: Date.now() }, ...list])
-      void tagNew([id])
+      await tagNew([id])
     }
     const head = same
       ? `已经保存过（${md(same.savedAt)}），没有重复添加，内容已更新${same.archived && !opts.keepArchived ? '，并从归档放回列表' : ''}`

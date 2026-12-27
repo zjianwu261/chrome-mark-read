@@ -4,7 +4,8 @@ import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, e as READ_DONE, c as setArchived, a as setDone, S as StarButton, s as setStarred, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, d as savePrefs, i as isStarred, f as isDone, b as askAndDelete, g as REFETCH_EDITED } from "./ResizeHandle-m9M2bQY4.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-Dmezn2Po.js";
-import { t as tagsOf, c as tagNew } from "./autoTag-DEWMivZe.js";
+import { t as tagNew } from "./tagQueue-zIhoITyx.js";
+import { t as tagsOf } from "./tags-DZbis_bs.js";
 import "./InlineExplanation-DHBwmuUn.js";
 import "./history-DMMPXfsy.js";
 const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
@@ -589,8 +590,9 @@ async function savePieces(bookId, book, articles) {
   }
   const byId = new Map(recs.map((r) => [r.id, r]));
   await editPages((l) => [...recs.filter((r) => !l.some((p) => p.id === r.id)), ...l.map((p) => byId.get(p.id) ?? p)]);
-  void tagNew(ids).finally(() => chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
-  }));
+  await tagNew(recs.map((r) => r.id).filter((id) => !list.some((p) => p.id === id)), { add: true });
+  void chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
+  });
   return { ids, updated, kept };
 }
 const BLOCK = "p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,figure,table,dl,hr,img,video";

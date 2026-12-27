@@ -20,7 +20,7 @@ interface Section {
 interface Book {
   sections: Section[]
   toc?: TocItem[]
-  metadata?: { title?: unknown; author?: unknown; language?: unknown }
+  metadata?: { title?: unknown; author?: unknown; language?: unknown; subject?: unknown; description?: unknown }
   resolveHref?(href: string): { index: number } | null | Promise<{ index: number } | null>
   splitTOCHref?(href: string): unknown[]
   destroy?(): void
@@ -52,6 +52,27 @@ const blobToDataUrl = (b: Blob) => new Promise<string>((res, rej) => {
 const anchorId = (index: number, frag?: string) => frag ? `mrb-${index}-${frag}` : `mrb-${index}`
 /** Link to an anchor. Ids can hold any character (Chinese, %, quotes…): encoded in the link only. */
 const anchorHref = (index: number, frag?: string) => '#' + encodeURIComponent(anchorId(index, frag))
+
+/** Its own title, subjects, description and first chapter names, then the first words of the text. */
+export async function bookExcerpt(file: Blob, format: string, max = 600): Promise<string> {
+  const book = await makeBook(new File([file], `book.${format}`, { type: file.type })) as unknown as Book
+  try {
+    const m = book.metadata ?? {}
+    const plain = (s: string) => (new DOMParser().parseFromString(s, 'text/html').body.textContent ?? '').replace(/\s+/g, ' ').trim()
+    const toc = (book.toc ?? []).map((t) => t.label?.trim()).filter(Boolean).slice(0, 15).join('、')
+    let out = [text(m.title), text(m.subject), plain(text(m.description)).slice(0, max / 2), toc.slice(0, max / 3)].filter(Boolean).join('。')
+    for (const section of book.sections.slice(0, 8)) {
+      if (out.length >= max) break
+      try {
+        const url = await section.load()
+        if (url) { const doc = new DOMParser().parseFromString(await (await fetch(url)).text(), 'text/html'); doc.querySelectorAll('style,script,title').forEach((e) => e.remove()); out += ' ' + (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim() }
+      } catch { /* the next one */ } finally { section.unload?.() }
+    }
+    return out.trim().slice(0, max)
+  } finally {
+    book.destroy?.()
+  }
+}
 
 export async function bookToArticle(file: Blob, format: string, fallbackTitle: string, onProgress?: (done: number, total: number) => void): Promise<BookArticle> {
   const book = await makeBook(new File([file], `book.${format}`, { type: file.type })) as unknown as Book

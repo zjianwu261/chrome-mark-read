@@ -17,6 +17,8 @@ export interface StoredArticle {
   pdf?: Blob
   /** The file itself, for imported e-books (format in the page record). */
   book?: Blob
+  /** First words of the file (see fileExcerpt.ts), for the AI tags. */
+  excerpt?: string
 }
 
 function open(): Promise<IDBDatabase> {

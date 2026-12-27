@@ -10,6 +10,8 @@ import { REFETCH_EDITED } from '../shared/pageEdits'
 import { READ_POS_PREFIX, isDone, type ReadPos } from '../shared/readPos'
 import { Nav } from './Nav'
 import { tagPages } from '../shared/autoTag'
+import { fileExcerpt } from '../shared/fileExcerpt'
+import { TAG_QUEUE_KEY, clearTagQueue, tagNew, type TagQueue } from '../shared/tagQueue'
 import { DOCS_TAG, allTagsOf, countTags, setTags, tagsOf } from '../shared/tags'
 import { importFiles } from '../shared/importFiles'
 import { PageCard, formatSize } from './PageCard'
@@ -61,6 +63,9 @@ export function SavedPages() {
   const setNotice = (text: string, undo?: () => void) => setNoticeState(text ? { text, undo } : undefined)
   /** Progress of 「AI 打标签」. */
   const [tagging, setTagging] = useState('')
+  /** New articles whose AI tags are still to come (the service worker is at it, or tries again later). */
+  const [tagQueue, setTagQueue] = useState<TagQueue>()
+  const [retrying, setRetrying] = useState(false)
   const [view, setViewState] = useState<View>(() => { const v = sessionStorage.getItem(VIEW_KEY); return v === 'done' || v === 'star' || v === 'archive' ? v : 'inbox' })
   const [tagPick, setTagPick] = useState(() => sessionStorage.getItem(TAG_KEY) || undefined)
   const setView = (v: View) => { setViewState(v); sessionStorage.setItem(VIEW_KEY, v); setSearch(''); setTag(undefined); setNaming(undefined) }
@@ -134,6 +139,7 @@ export function SavedPages() {
       setReadAt(Object.fromEntries(positions.map(([id, v]) => [id, (Number(v?.ratio) || 0) > 0.01 ? Number(v?.at) || 0 : 0])))
       if (!layoutLoaded.current) { layoutLoaded.current = true; setLayout((l) => { const next = { ...l, ...all[LAYOUT_KEY] }; return { ...next, left: Math.max(LEFT.min, next.left) } }) }
       setEmptyShelves((all[SHELVES_KEY] ?? {}) as EmptyShelves)
+      setTagQueue(all[TAG_QUEUE_KEY] as TagQueue | undefined)
       setPages(list)
       setDrive(((await chrome.storage.local.get('driveState')).driveState as DriveState | undefined) ?? { connected: false, status: '未连接' })
       await migrateExplanations()
@@ -235,6 +241,7 @@ export function SavedPages() {
       const title = p.title || out.title
       await putArticle({ id, title, url, siteName: p.kind === 'pdf' ? 'PDF · 网页版' : '电子书 · 网页版', byline: out.byline, content: out.content, savedAt })
       await editPages((l) => [{ id, title, url, siteName: p.kind === 'pdf' ? 'PDF · 网页版' : '电子书 · 网页版', byline: out.byline || undefined, savedAt, size: new Blob([out.content]).size, pending: true, ...(tagsOf(p).length ? { tags: tagsOf(p) } : {}), updatedAt: Date.now() }, ...l])
+      await tagNew([id]) // (has the original's tags when there are any)
       setConverting((c) => { const { [p.id]: _, ...rest } = c; return rest })
       setNotice(`已转成网页：「${title}」（${out.chapters} ${p.kind === 'pdf' ? '页' : '章'}）。原来的${p.kind === 'pdf' ? ' PDF' : '电子书'}保留，可以对比后删掉不要的那个。`)
       openReader(url, title, id)
@@ -324,7 +331,7 @@ export function SavedPages() {
   const autoTag = async () => {
     setTagging('✨ AI 正在打标签…')
     try {
-      const got = Object.entries(await tagPages(untagged.map((p) => p.id), (done, total) => setTagging(`✨ AI 正在打标签 ${done}/${total}…`)))
+      const got = Object.entries(await tagPages(untagged.map((p) => p.id), { readFile: (art, p) => fileExcerpt(art, p.format), onProgress: (done, total) => setTagging(`✨ AI 正在打标签 ${done}/${total}…`) }))
       const done = got.filter(([, t]) => t.length)
       setNotice(`已给 ${done.length} 篇打上标签${got.length > done.length ? `，${got.length - done.length} 篇看不出主题` : ''}。`,
         done.length ? () => void setTags(Object.fromEntries(done.map(([id]) => [id, []]))) : undefined)
@@ -424,6 +431,13 @@ export function SavedPages() {
           onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
           onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); void importDropped(e.dataTransfer.files) } }}>
           {tagging && <p className="mb-1 truncate px-1 text-[11.5px] text-[#2563EB]" data-tagging>{tagging}</p>}
+          {!tagging && !!tagQueue?.items.length && (tagQueue.error && !retrying ? (
+            <div className="mb-1 flex items-start gap-2 rounded-md bg-amber-50 px-2 py-1 text-[11.5px] leading-relaxed text-amber-800" data-tag-queue="failed">
+              <span className="min-w-0 flex-1">{tagQueue.items.length} 篇新文章还没打上 AI 标签：{tagQueue.error}（会自动再试）</span>
+              <button className="flex-none font-medium underline" onClick={() => { setRetrying(true); void chrome.runtime.sendMessage({ type: 'TAG_RETRY' }).catch(() => {}).finally(() => setRetrying(false)) }}>重试</button>
+              <button className="flex-none" aria-label="这些不用打了" title="这些不用打了" onClick={() => void clearTagQueue()}>✕</button>
+            </div>
+          ) : <p className="mb-1 truncate px-1 text-[11.5px] text-[#2563EB]" data-tag-queue="running">✨ AI 正在给 {tagQueue.items.length} 篇新文章打标签…</p>)}
           {importBusy && <p className="mb-2 truncate text-[11px] text-[#2563EB]">{importBusy}</p>}
           {pages === null ? (
             <div className="py-16 text-center text-[13px] text-gray-400">加载中…</div>

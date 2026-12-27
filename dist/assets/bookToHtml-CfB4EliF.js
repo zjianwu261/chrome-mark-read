@@ -20,6 +20,32 @@ const blobToDataUrl = (b) => new Promise((res, rej) => {
 });
 const anchorId = (index, frag) => frag ? `mrb-${index}-${frag}` : `mrb-${index}`;
 const anchorHref = (index, frag) => "#" + encodeURIComponent(anchorId(index, frag));
+async function bookExcerpt(file, format, max = 600) {
+  const book = await makeBook(new File([file], `book.${format}`, { type: file.type }));
+  try {
+    const m = book.metadata ?? {};
+    const plain = (s) => (new DOMParser().parseFromString(s, "text/html").body.textContent ?? "").replace(/\s+/g, " ").trim();
+    const toc = (book.toc ?? []).map((t) => t.label?.trim()).filter(Boolean).slice(0, 15).join("、");
+    let out = [text(m.title), text(m.subject), plain(text(m.description)).slice(0, max / 2), toc.slice(0, max / 3)].filter(Boolean).join("。");
+    for (const section of book.sections.slice(0, 8)) {
+      if (out.length >= max) break;
+      try {
+        const url = await section.load();
+        if (url) {
+          const doc = new DOMParser().parseFromString(await (await fetch(url)).text(), "text/html");
+          doc.querySelectorAll("style,script,title").forEach((e) => e.remove());
+          out += " " + (doc.body.textContent ?? "").replace(/\s+/g, " ").trim();
+        }
+      } catch {
+      } finally {
+        section.unload?.();
+      }
+    }
+    return out.trim().slice(0, max);
+  } finally {
+    book.destroy?.();
+  }
+}
 async function bookToArticle(file, format, fallbackTitle, onProgress) {
   const book = await makeBook(new File([file], `book.${format}`, { type: file.type }));
   try {
@@ -105,5 +131,6 @@ async function bookToArticle(file, format, fallbackTitle, onProgress) {
   }
 }
 export {
+  bookExcerpt,
   bookToArticle
 };

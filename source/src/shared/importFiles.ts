@@ -1,8 +1,9 @@
-import { tagNew } from './autoTag'
 import { BOOK_ACCEPT, BOOK_MIME, bookFormat, isFileEntry } from './books'
+import { fileExcerpt } from './fileExcerpt'
 import { putArticle } from './idb'
 import type { SavedPageEntry } from './messages'
 import { editPages, listPages } from './pages'
+import { tagNew } from './tagQueue'
 
 /** `accept` for the file picker. */
 export const IMPORT_ACCEPT = `application/pdf,.pdf,${BOOK_ACCEPT}`
@@ -40,7 +41,9 @@ export async function importFiles(files: FileList | File[], tags?: string[], onP
       const savedAt = new Date().toISOString()
       const siteName = format ? '电子书' : '本地 PDF'
       const file = new Blob([f], { type: format ? BOOK_MIME[format] : 'application/pdf' })
-      await putArticle({ id, title, url: '', siteName, byline: '', content: '', savedAt, ...(format ? { book: file } : { pdf: file }) })
+      const stored = format ? { book: file } : { pdf: file }
+      const excerpt = await fileExcerpt(stored, format)
+      await putArticle({ id, title, url: '', siteName, byline: '', content: '', savedAt, ...stored, ...(excerpt ? { excerpt } : {}) })
       await editPages((l) => [{ id, title, url: '', siteName, savedAt, size: f.size, pending: true, ...(format ? { kind: 'ebook', format } : { kind: 'pdf' }), ...(tags?.length ? { tags } : {}), updatedAt: Date.now() }, ...l])
       existing.push({ id, title, size: f.size })
       lastId = id
@@ -49,7 +52,7 @@ export async function importFiles(files: FileList | File[], tags?: string[], onP
       errors.push(`「${f.name}」没能导入：${e instanceof Error ? e.message : String(e)}`)
     }
   }
-  if (added.length) void tagNew(added)
+  await tagNew(added, { add: true })
   if (added.length) void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
   const message = [
     added.length ? `已导入 ${added.length} 个文件。` : '',

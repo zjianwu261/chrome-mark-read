@@ -91,14 +91,14 @@ function pageLines(items, width, height, page) {
   if (block.length) flushBlock();
   return out;
 }
-async function pdfToArticle(file, fallbackTitle, onProgress) {
+async function openPdf(file) {
   const base = chrome.runtime.getURL("pdf/vendor/");
   const lib = await import(
     /* @vite-ignore */
     base + "build/pdf.min.mjs"
   );
   lib.GlobalWorkerOptions.workerSrc = base + "build/pdf.worker.min.mjs";
-  const task = lib.getDocument({
+  return lib.getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
     cMapUrl: base + "cmaps/",
     cMapPacked: true,
@@ -106,6 +106,26 @@ async function pdfToArticle(file, fallbackTitle, onProgress) {
     wasmUrl: base + "wasm/",
     iccUrl: base + "iccs/"
   });
+}
+async function pdfExcerpt(file, max = 600) {
+  const task = await openPdf(file);
+  try {
+    const pdf = await task.promise;
+    let out = (await pdf.getMetadata().catch(() => void 0))?.info?.Title?.trim() ?? "";
+    for (let n = 1; n <= Math.min(5, pdf.numPages) && out.length < max; n++) {
+      const page = await pdf.getPage(n);
+      const vp = page.getViewport({ scale: 1 });
+      const tc = await page.getTextContent();
+      const lines = pageLines(tc.items.filter((it) => "str" in it), vp.width, vp.height, n);
+      out += " " + lines.map((l) => l.text).reduce(join, "");
+    }
+    return out.trim().slice(0, max);
+  } finally {
+    void task.destroy();
+  }
+}
+async function pdfToArticle(file, fallbackTitle, onProgress) {
+  const task = await openPdf(file);
   const pdf = await task.promise;
   try {
     const info = (await pdf.getMetadata().catch(() => void 0))?.info;
@@ -225,5 +245,6 @@ async function pdfToArticle(file, fallbackTitle, onProgress) {
   }
 }
 export {
+  pdfExcerpt,
   pdfToArticle
 };

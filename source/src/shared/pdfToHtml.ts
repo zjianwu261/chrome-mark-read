@@ -124,17 +124,40 @@ function pageLines(items: TextItem[], width: number, height: number, page: numbe
   return out
 }
 
-export async function pdfToArticle(file: Blob, fallbackTitle: string, onProgress?: (done: number, total: number) => void): Promise<PdfArticle> {
+async function openPdf(file: Blob) {
   const base = chrome.runtime.getURL('pdf/vendor/')
   const lib = await import(/* @vite-ignore */ base + 'build/pdf.min.mjs') as {
     getDocument(o: object): { promise: Promise<PdfDoc>; destroy(): Promise<void> }
     GlobalWorkerOptions: { workerSrc: string }
   }
   lib.GlobalWorkerOptions.workerSrc = base + 'build/pdf.worker.min.mjs'
-  const task = lib.getDocument({
+  return lib.getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
     cMapUrl: base + 'cmaps/', cMapPacked: true, standardFontDataUrl: base + 'standard_fonts/', wasmUrl: base + 'wasm/', iccUrl: base + 'iccs/',
   })
+}
+
+/** Its own title and the first words of its text layer ('' for scans). */
+export async function pdfExcerpt(file: Blob, max = 600): Promise<string> {
+  const task = await openPdf(file)
+  try {
+    const pdf = await task.promise
+    let out = (await pdf.getMetadata().catch(() => undefined))?.info?.Title?.trim() ?? ''
+    for (let n = 1; n <= Math.min(5, pdf.numPages) && out.length < max; n++) {
+      const page = await pdf.getPage(n)
+      const vp = page.getViewport({ scale: 1 })
+      const tc = await page.getTextContent()
+      const lines = pageLines(tc.items.filter((it): it is TextItem => 'str' in it), vp.width, vp.height, n)
+      out += ' ' + lines.map((l) => l.text).reduce(join, '')
+    }
+    return out.trim().slice(0, max)
+  } finally {
+    void task.destroy()
+  }
+}
+
+export async function pdfToArticle(file: Blob, fallbackTitle: string, onProgress?: (done: number, total: number) => void): Promise<PdfArticle> {
+  const task = await openPdf(file)
   const pdf = await task.promise
   try {
     const info = (await pdf.getMetadata().catch(() => undefined))?.info

@@ -18,6 +18,7 @@ import { addHistory, HISTORY_REV_KEY, type HistoryInput } from '../shared/histor
 import { clearInterruptedSync, connect, disconnect, downloadPage, getDriveState, pollInbox, scheduleSync, syncNow } from './drive'
 import { PAGES_REV_KEY, deletePage, migratePages } from '../shared/pages'
 import { openSavedPages } from '../shared/openSaved'
+import { TAG_QUEUE_KEY, hasNewJobs, runTagQueue } from '../shared/tagQueue'
 
 
 const EXPLAIN_MENU_ID = 'explain-selection'
@@ -29,6 +30,7 @@ void clearInterruptedSync()
 void markFinished()
 // Resume saving links sent from the phone, if a service-worker restart cut it off.
 void runImport()
+void runTagQueue()
 // The toolbar icon shows the popup; never open the side panel on icon click
 // (this setting persists, so reset it explicitly for older installs).
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {})
@@ -39,10 +41,13 @@ chrome.alarms.create('drive-sync', { periodInMinutes: 15 })
 chrome.alarms.create('inbox-poll', { periodInMinutes: 2 })
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === 'drive-sync') void syncNow()
-  else if (a.name === 'inbox-poll') void pollInbox()
+  else if (a.name === 'inbox-poll') { void pollInbox(); void runTagQueue() }
 })
 chrome.storage.onChanged.addListener((changes, area) => {
+  // The model or its key was changed: what failed before may work now.
+  if (area === 'sync' && changes.settings) void runTagQueue(true)
   if (area !== 'local') return
+  if (changes[TAG_QUEUE_KEY] && hasNewJobs(changes[TAG_QUEUE_KEY])) void runTagQueue(true)
   void onReadPosChanged(changes)
   if (Object.keys(changes).some((k) => k === HISTORY_REV_KEY || k === PAGES_REV_KEY || k === TOMBSTONES_KEY || k.startsWith(LOCAL_HL_PREFIX) || k.startsWith('readPos:saved:'))) void scheduleSync()
 })
@@ -143,6 +148,7 @@ interface Requests {
   DICT_LOOKUP: DictionaryRequest
   WORD_SOUND: SoundRequest
   AI_CHAT: AiChatRequest
+  TAG_RETRY: object
 }
 const handlers: { [K in keyof Requests]: Handler<Requests[K]> } = {
   ANKI_ADD: (m) => ankiAdd(m),
@@ -174,6 +180,7 @@ const handlers: { [K in keyof Requests]: Handler<Requests[K]> } = {
     return { ok: !!audio, audio }
   },
   AI_CHAT: (m) => handleAiChat(m),
+  TAG_RETRY: async () => { await runTagQueue(true); return { ok: true } },
 }
 
 chrome.runtime.onMessage.addListener((msg: { type?: string } | undefined, _sender, sendResponse) => {

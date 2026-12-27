@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { parseAnswer, tagNew, tagPages } from '../src/shared/autoTag'
+import { parseAnswer, tagPages } from '../src/shared/autoTag'
+import { hasNewJobs, runTagQueue, tagNew, type TagQueue } from '../src/shared/tagQueue'
 import { addTags, allTagsOf, countTags, removeTag, renameTag, setTags, tagsOf } from '../src/shared/tags'
 import { fakeChrome } from './fakes'
 import { putArticle, resetIdb } from './fakeIdb'
@@ -65,8 +66,50 @@ test('batches: new tags are offered to the next one; a failure keeps what was do
   assert.deepEqual([rec('p0').tags, rec('p20').tags, rec('p40').tags], [['育儿'], ['育儿'], undefined])
 })
 
-test('new articles are tagged unless switched off; no key is silent', async () => {
-  start([page('a')]); answers = ['{"1":["AI"]}']; await tagNew(['a']); assert.deepEqual(rec('a').tags, ['AI'])
-  start([page('a')], { autoTag: false }); prompts.length = 0; await tagNew(['a']); assert.equal(prompts.length, 0)
-  start([page('a')], { apiKey: '' }); await tagNew(['a'])
+const queue = () => c.storage.local.data.tagQueue as TagQueue | undefined
+
+test('new articles are queued and tagged, unless switched off', async () => {
+  start([page('a')]); answers = ['{"1":["AI"]}']
+  await tagNew(['a']); assert.deepEqual(queue()!.items, [{ id: 'a' }])
+  await runTagQueue(); assert.deepEqual([rec('a').tags, queue()], [['AI'], { items: [] }])
+  start([page('a')], { autoTag: false }); prompts.length = 0; await tagNew(['a']); await runTagQueue(); assert.equal(prompts.length, 0); assert.equal(queue(), undefined)
+})
+
+test('a failure keeps the article waiting, says why, and is tried again later', async () => {
+  start([page('a')], { apiKey: '' }); await tagNew(['a']); await runTagQueue()
+  assert.match(queue()!.error!, /API Key/); assert.deepEqual([queue()!.items, queue()!.tries], [[{ id: 'a' }], 1]); assert.ok(queue()!.next! > Date.now())
+  c.storage.sync.data.settings = { provider: 'deepseek', apiKey: 'k' }; answers = ['{"1":["AI"]}']
+  await runTagQueue(); assert.equal(prompts.length, 0, 'not before its time')
+  await runTagQueue(true); assert.deepEqual([rec('a').tags, queue()], [['AI'], { items: [] }])
+})
+
+test('imported with a tag: the AI adds to it; deleted ones just leave the queue', async () => {
+  start([page('a', { tags: ['周刊'] }), page('b', { tags: ['周刊'] }), page('d', { deleted: true })]); answers = ['{"1":["投资","周刊"]}']
+  await tagNew(['b', 'd']); await tagNew(['a'], { add: true }); await runTagQueue()
+  assert.deepEqual([rec('a').tags, rec('b').tags, rec('d').tags, queue()], [['周刊', '投资'], ['周刊'], undefined, { items: [] }])
+  assert.equal(prompts.length, 1); assert.match(prompts[0], /已经有的标签.*周刊/)
+})
+
+test('imported files are judged by their first words', async () => {
+  start([page('a', { kind: 'pdf' }), page('b', { kind: 'ebook' })])
+  await putArticle({ id: 'a', content: '', pdf: new Blob(['x']), excerpt: '量子计算导论' } as never)
+  await putArticle({ id: 'b', content: '', book: new Blob(['x']) } as never)
+  answers = ['{"1":["科学"],"2":["历史"]}']
+  await tagPages(['a', 'b'], { readFile: async (_a, p) => p.id + ' 罗马帝国' })
+  assert.match(prompts[0], /量子计算导论/); assert.match(prompts[0], /b 罗马帝国/); assert.doesNotMatch(prompts[0], /a 罗马帝国/)
+})
+
+test('one article DeepSeek refuses does not hold up the others', async () => {
+  start([page('a'), page('b')]); await tagNew(['a', 'b'])
+  globalThis.fetch = (async (_u: string, init: RequestInit) => {
+    const p = JSON.parse(String(init.body)).messages[0].content as string
+    return /标题：T-b/.test(p) ? Response.json({ error: { message: 'Content Exists Risk' } }, { status: 400 }) : Response.json({ choices: [{ message: { content: '{"1":["AI"]}' } }] })
+  }) as typeof fetch
+  await runTagQueue()
+  assert.deepEqual([rec('a').tags, rec('b').tags, queue()], [['AI'], undefined, { items: [] }])
+})
+
+test('only added articles wake the queue', () => {
+  const q = (...ids: string[]) => ({ items: ids.map((id) => ({ id })) })
+  assert.deepEqual([hasNewJobs({ newValue: q('a') }), hasNewJobs({ oldValue: q('a'), newValue: { ...q('a'), error: 'x' } }), hasNewJobs({ oldValue: q('a', 'b'), newValue: q('b') })], [true, false, false])
 })

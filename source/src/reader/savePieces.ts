@@ -1,8 +1,8 @@
-import { tagNew } from '../shared/autoTag'
 import { putArticle } from '../shared/idb'
 import type { SavedPageEntry } from '../shared/messages'
 import { editPages, findSamePage, listPages } from '../shared/pages'
 import { LOCAL_HL_PREFIX, editHighlights, type HighlightRecord } from '../shared/sync'
+import { tagNew } from '../shared/tagQueue'
 import { tagsOf } from '../shared/tags'
 
 export interface NewArticle { title: string; content: string; /** The chapter's anchor in the book. */ anchor: string; /** Highlights inside it. */ marks: string[] }
@@ -40,6 +40,8 @@ export async function savePieces(bookId: string, book: { title: string; byline: 
   }
   const byId = new Map(recs.map((r) => [r.id, r]))
   await editPages((l) => [...recs.filter((r) => !l.some((p) => p.id === r.id)), ...l.map((p) => byId.get(p.id) ?? p)])
-  void tagNew(ids).finally(() => chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {}))
+  // The book's tags say little about one article: the AI adds its own.
+  await tagNew(recs.map((r) => r.id).filter((id) => !list.some((p) => p.id === id)), { add: true })
+  void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
   return { ids, updated, kept }
 }
