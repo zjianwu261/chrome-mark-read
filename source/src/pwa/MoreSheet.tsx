@@ -10,6 +10,33 @@ export interface MoreActions {
   onTags?: (tags: string[]) => void; onShelf?: (shelf: string | undefined) => void; onRefetch?: () => void; onDelete?: () => void
 }
 
+/** Whatever is inside opens the phone's own picker: the folders, a new one, out of the folder. */
+export function ShelfPicker({ page: p, pages, onShelf, className = '', style, children }: {
+  page: SavedPageEntry; pages: SavedPageEntry[]; onShelf: (shelf: string | undefined) => void; className?: string; style?: React.CSSProperties; children: React.ReactNode
+}) {
+  const shelf = shelfOf(p)
+  const names = shelfNames(pages)
+  const pick = (v: string) => {
+    if (v === 'none') return onShelf(undefined)
+    const name = v === 'new' ? matchShelf(prompt(`新文件夹的名称（最多 ${SHELF_MAX} 个字）`) ?? '', names) : v.slice(6)
+    if (name) onShelf(name)
+  }
+  return (
+    <label className={`relative ${className}`} style={style}>
+      {children}
+      <select data-to-shelf value="" aria-label="移动到文件夹" onChange={(e) => pick(e.target.value)} className="absolute inset-0 w-full opacity-0">
+        <option value="" hidden>📁</option>
+        {/* (Folders are shown in 星标 and 归档.) */}
+        <optgroup label={p.archived || isStarred(p) ? '移动到文件夹' : '归档到文件夹'}>
+          {names.filter((n) => n !== shelf).map((n) => <option key={n} value={'shelf:' + n}>📁 {n}</option>)}
+          <option value="new">＋ 新建文件夹…</option>
+        </optgroup>
+        {shelf && <option value="none">移出「{shelf}」</option>}
+      </select>
+    </label>
+  )
+}
+
 /** 「更多」 of the dock: what is needed less often than 读完 / 归档 / 编辑. */
 export function MoreSheet({ page: p, pages, shareUrl, title, onTags, onShelf, onRefetch, onDelete, onClose }: MoreActions & {
   page: SavedPageEntry; pages: SavedPageEntry[]; shareUrl?: string; title?: string; onClose: () => void
@@ -19,13 +46,6 @@ export function MoreSheet({ page: p, pages, shareUrl, title, onTags, onShelf, on
   const share = async () => {
     if (navigator.share) { try { await navigator.share({ url: shareUrl, title }) } catch { /* cancelled */ } }
     else await navigator.clipboard?.writeText(shareUrl!)
-  }
-  const shelf = shelfOf(p)
-  const names = shelfNames(pages)
-  const move = (v: string) => {
-    if (v === 'none') return act(() => onShelf?.(undefined))!()
-    const name = v === 'new' ? matchShelf(prompt(`新文件夹的名称（最多 ${SHELF_MAX} 个字）`) ?? '', names) : v.slice(6)
-    if (name) act(() => onShelf?.(name))!()
   }
   const row = 'flex w-full items-center gap-3 border-b px-5 py-3.5 text-left text-[15px]'
   const line = { borderColor: 'var(--line)' }
@@ -47,15 +67,10 @@ export function MoreSheet({ page: p, pages, shareUrl, title, onTags, onShelf, on
           </form>
         ) : <>
           {onTags && <button className={row} style={line} onClick={() => setDraft(tags.join('，'))}>标签<span className="muted min-w-0 flex-1 truncate text-right text-sm">{tags.map((t) => '#' + t).join(' ') || '还没有'}</span></button>}
-          {onShelf && (isStarred(p) || p.archived || shelf) && (
-            <label className={`${row} relative`} style={line}>放进文件夹<span className="muted min-w-0 flex-1 truncate text-right text-sm">{shelf ? `📁 ${shelf}` : '未放进文件夹'}</span>
-              <select value="" aria-label="放进文件夹" onChange={(e) => move(e.target.value)} className="absolute inset-0 w-full opacity-0">
-                <option value="" hidden>📁</option>
-                {names.filter((n) => n !== shelf).map((n) => <option key={n} value={'shelf:' + n}>{n}</option>)}
-                <option value="new">＋ 新建文件夹…</option>
-                {shelf && <option value="none">移出「{shelf}」</option>}
-              </select>
-            </label>
+          {onShelf && (
+            <ShelfPicker page={p} pages={pages} className={row} style={line} onShelf={(v) => act(() => onShelf(v))!()}>
+              移动到文件夹<span className="muted min-w-0 flex-1 truncate text-right text-sm">{shelfOf(p) ? `📁 ${shelfOf(p)}` : '未放进文件夹'}</span>
+            </ShelfPicker>
           )}
           {shareUrl && <button className={row} style={line} onClick={act(() => void share())}>分享</button>}
           {shareUrl && <a className={row} style={line} href={shareUrl} target="_blank" rel="noreferrer noopener" onClick={onClose}>打开原网页</a>}

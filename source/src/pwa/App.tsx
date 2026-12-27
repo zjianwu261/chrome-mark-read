@@ -11,7 +11,7 @@ import { List } from './List'
 import { syncMarks } from './marks'
 import { loadEink, loadPrefs, pushReading, saveEink, savePrefs } from './prefs'
 import { Reader } from './Reader'
-import { STARRED } from '../shared/Star'
+import { STARRED, isStarred } from '../shared/Star'
 import { Toast } from './Swipe'
 
 const REOPEN_KEY = 'mr-reopen'
@@ -94,6 +94,16 @@ export function App() {
   /** Star on / off (synced through pages.json like archiving). */
   const starPage = (p: SavedPageEntry, on: boolean, rating = on ? STARRED : undefined) =>
     void writePage(p.id, { rating }, (ps) => ps.map((x) => x.id === p.id ? { ...x, rating } : x))
+  /** Into a folder from the reader. Folders are in 星标 and 归档: a page in neither is archived along with it. The article stays open. */
+  const movePage = (p: SavedPageEntry, shelf: string | undefined) => {
+    const archives = !!shelf && !p.archived && !isStarred(p)
+    const to = (patch: { shelf?: string; archived?: boolean }) => writePage(p.id, patch, (ps) => ps.map((x) => x.id === p.id ? { ...x, ...patch } : x))
+    const done = to({ shelf, ...(archives ? { archived: true } : {}) })
+    showToast(!shelf ? '已移出文件夹' : archives ? `已归档到「${shelf}」` : `已移动到「${shelf}」`, async () => {
+      setToast(undefined)
+      if (await done) await to({ shelf: p.shelf, ...(archives ? { archived: false } : {}) })
+    })
+  }
   /** An edited text: to Drive, then into this device's copy and the list. */
   const saveText = async (art: CachedArticle, from: number | undefined, overwrite: boolean): Promise<CachedArticle> => {
     const list = await saveArticle(art, from, overwrite)
@@ -174,7 +184,7 @@ export function App() {
         onDelete={page && (() => { void changePage(page, 'delete'); closeArticle() })}
         onDone={page && ((done) => void writePage(page.id, { done }, (ps) => ps.map((x) => x.id === page.id ? { ...x, done } : x)))}
         onTags={page && ((tags) => void writePage(page.id, { tags: tags.length ? tags : undefined, folder: undefined }, (ps) => ps.map((x) => x.id === page.id ? { ...x, tags, folder: undefined } : x)))}
-        onShelf={page && ((shelf) => void writePage(page.id, { shelf }, (ps) => ps.map((x) => x.id === page.id ? { ...x, shelf } : x)))}
+        onShelf={page && ((shelf) => movePage(page, shelf))}
         onSaveText={page && saveText} onSignIn={() => { sessionStorage.setItem(REOPEN_KEY, open); signIn(true) }}
         onStar={page && ((on) => starPage(page, on))}
         onRefetch={page && page.kind !== 'pdf' && /^https?:/i.test(page.url) ? () => void requestRefetch(page) : undefined} />

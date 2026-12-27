@@ -997,6 +997,10 @@
     max-width: 560px;
   }
 
+  .max-w-full {
+    max-width: 100%;
+  }
+
   .max-w-md {
     max-width: var(--container-md);
   }
@@ -1630,6 +1634,10 @@
     padding-top: calc(var(--spacing) * 5);
   }
 
+  .pt-6 {
+    padding-top: calc(var(--spacing) * 6);
+  }
+
   .pt-\[calc\(env\(safe-area-inset-top\)\+8px\)\] {
     padding-top: calc(env(safe-area-inset-top) + 8px);
   }
@@ -1794,6 +1802,10 @@
 
   .text-\[10\.5px\] {
     font-size: 10.5px;
+  }
+
+  .text-\[10px\] {
+    font-size: 10px;
   }
 
   .text-\[11\.5px\] {
@@ -2246,6 +2258,11 @@
       background-color: #0000;
     }
   }
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
 }
 
 @property --tw-translate-x {

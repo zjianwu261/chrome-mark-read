@@ -15,7 +15,8 @@ import { contentVersion, delKv, getCachedArticle, getKv, putCachedArticle, setKv
 import { Dock } from './Dock'
 import { FullscreenButton } from './FullscreenButton'
 import { ChangedElsewhere, fetchBlob, fetchText, hasToken, NeedAuth } from './google'
-import { MoreSheet, type MoreActions } from './MoreSheet'
+import { shelfOf } from '../shared/shelves'
+import { MoreSheet, ShelfPicker, type MoreActions } from './MoreSheet'
 import { loadMarks, markUrl, marksFor, onMarks } from './marks'
 import { getPos, loadArrows, loadMargin, MARGIN, pushReading, READ_DONE, saveArrows, saveMargin, setPos, touchRead } from './prefs'
 import { takeSharePos, useShareReturn } from './shareReturn'
@@ -354,6 +355,13 @@ export function Reader({ id, page, pages, prefs, setPrefs, eink, setEink, onBack
               {/^https?:/i.test(article.url) && <> · <a href={article.url} target="_blank" rel="noreferrer noopener">原网页</a></>}
             </p>
             <div key={editing ? 'ce' : 'c'} ref={content} data-article-text contentEditable={editing && !edit?.busy || undefined} suppressContentEditableWarning spellCheck={false} dangerouslySetInnerHTML={{ __html: html }} />
+            {onShelf && page && !editing && (
+              <div className="mt-10 border-t pt-6 text-center" style={{ borderColor: 'var(--line)' }}>
+                <ShelfPicker page={page} pages={pages} onShelf={onShelf} className="chip inline-flex max-w-full items-center gap-2 rounded-lg px-4 py-2 text-[15px]">
+                  <span className="min-w-0 truncate">📁 {shelfOf(page) ?? '移动到文件夹'}</span><span className="muted text-[10px]" aria-hidden>▼</span>
+                </ShelfPicker>
+              </div>
+            )}
           </article>
         )}
       </main>

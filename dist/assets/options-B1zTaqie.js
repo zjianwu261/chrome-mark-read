@@ -1,6 +1,6 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { I as IMPORT_ACCEPT, i as importFiles, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL } from "./importFiles-BzPVhq-f.js";
+import { I as IMPORT_ACCEPT, i as importFiles, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL } from "./importFiles-DxGjCzMi.js";
 import { s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, g as getSettings, d as defaultActions, a as saveSettings } from "./history-DhTeAvVJ.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
 import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
