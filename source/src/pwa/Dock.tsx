@@ -13,7 +13,7 @@ const ICONS = {
 }
 
 /**
- * Bottom dock while reading (like X): 读完 / 归档 / 编辑 / 高亮 / 更多. Slides away while scrolling down
+ * Bottom dock while reading (like X): 读完 / 编辑 / 归档 / 高亮 / 更多. Slides away while scrolling down
  * through the text, comes back on scrolling up or at the end. What a PDF or e-book can't have isn't shown.
  */
 export function Dock({ eink, onTurn, archived, done, marks, onMarks, onArchive, onDone, onEdit, onMore }: {
@@ -30,8 +30,8 @@ export function Dock({ eink, onTurn, archived, done, marks, onMarks, onArchive, 
       {onTurn && <button aria-label="上一页" onClick={() => onTurn(-1)} className="w-16 shrink-0 border-r" style={{ borderColor: 'var(--line)' }}><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="mx-auto" aria-hidden><path d="M15 4 7 12l8 8" /></svg></button>}
       <div className="mx-auto flex min-w-0 max-w-md flex-1 px-2">
         <button data-done aria-pressed={done} className={item} style={done ? { color: '#16a34a' } : undefined} disabled={!onDone} onClick={onDone}>{icon(ICONS.done)}{done ? '已读完' : '读完'}</button>
-        <button data-archive className={item} disabled={!onArchive} onClick={onArchive}>{icon(archived ? ICONS.unarchive : ICONS.archive)}{archived ? '取消归档' : '归档'}</button>
         {onEdit && <button data-edit className={item} onClick={onEdit}>{icon(ICONS.edit)}编辑</button>}
+        <button data-archive className={item} disabled={!onArchive} onClick={onArchive}>{icon(archived ? ICONS.unarchive : ICONS.archive)}{archived ? '取消归档' : '归档'}</button>
         {marks != null && <button data-marks className={item} onClick={onMarks}>{icon(ICONS.marks)}{marks ? `高亮 ${marks}` : '高亮'}</button>}
         <button data-more className={item} disabled={!onMore} onClick={onMore}>{icon(ICONS.more, 3.2)}更多</button>
       </div>

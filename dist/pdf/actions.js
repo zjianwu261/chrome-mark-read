@@ -1,6 +1,6 @@
 import { c as clientExports, j as jsxRuntimeExports, r as reactExports } from "../assets/idb-CnXp8Jd6.js";
-import { u as useSavedPage, P as PageActions, i as inListPage } from "../assets/PageActions-ALG0osDw.js";
-import "../assets/useDismiss-CoMe2WjP.js";
+import { u as useSavedPage, P as PageActions, i as inListPage } from "../assets/PageActions-DOUnMck6.js";
+import "../assets/useDismiss-XRbCQdcN.js";
 import "../assets/pages-BNgM8NTI.js";
 function PdfActions({ id: id2 }) {
   const { page, pages } = useSavedPage(id2);

@@ -46,13 +46,15 @@ const CSS_TEXT = `
 `
 
 /** What can be done with a saved page, in the bar above it (article, e-book and PDF alike). `children`: buttons only one of them has. */
-export function PageActions({ page: p, pages, brief = false, className = '', onDeleted, children }: {
+export function PageActions({ page: p, pages, brief = false, className = '', onDeleted, lead, children }: {
   page: SavedPageEntry; pages: SavedPageEntry[]
   /** Little room: short labels. */
   brief?: boolean
   className?: string
   /** (In the 稍后阅读 page the list goes on to the next one by itself.) */
   onDeleted?: () => void
+  /** Comes first (articles: 编辑). */
+  lead?: React.ReactNode
   children?: React.ReactNode
 }) {
   const [open, setOpen] = useState<'tags' | 'more'>()
@@ -93,10 +95,7 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
   return (
     <>
       <style>{CSS_TEXT}</style>
-      <button type="button" data-archive className={className} onClick={() => void setArchived([p.id], !p.archived)}
-        title={p.archived ? `放回${isStarred(p) ? '「★ 星标」' : done ? '「读完」' : ' Inbox'}` : '归档：读完了、觉得还有用的。离开 Inbox 和「读完」，在「归档」里能找到'}>
-        {p.archived ? '取消归档' : brief ? '归档' : '🗄 归档'}
-      </button>
+      {lead}
       <button type="button" data-delete className={className} title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
         onClick={() => void askAndDelete(p).then((ok) => { if (ok) onDeleted?.() })}>{brief ? '删除' : '🗑 删除'}</button>
       <button type="button" data-done className={className} onClick={() => void setDone([p.id], !done)}
@@ -117,6 +116,10 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
           </div>
         )}
       </span>
+      <button type="button" data-archive className={className} onClick={() => void setArchived([p.id], !p.archived)}
+        title={p.archived ? `放回${isStarred(p) ? '「★ 星标」' : done ? '「读完」' : ' Inbox'}` : '归档：读完了、觉得还有用的。离开 Inbox 和「读完」，在「归档」里能找到'}>
+        {p.archived ? '取消归档' : brief ? '归档' : '🗄 归档'}
+      </button>
       {children}
       {(foldable || shelf || convertible || p.driveFileId) && (
         <span ref={more} className="pa-box">

@@ -632,8 +632,8 @@ export function Reader() {
   const original = shown?.url || page?.url || ''
   const isWeb = /^https?:/i.test(original)
   // (Also while the text is loading or can't be read: such a page can still be deleted, tagged, fetched again.)
+  const editButton = <button data-edit className={chip} disabled={!canEdit} title="编辑（按 E）：改正文和标题，删掉多余的段落、图片" onClick={() => setEditText({ dirty: false })}>{brief ? '编辑' : '✎ 编辑'}</button>
   const own = <>
-    {canEdit && <button data-edit className={chip} title="编辑（按 E）：改正文和标题，删掉多余的段落、图片" onClick={() => setEditText({ dirty: false })}>{brief ? '编辑' : '✎ 编辑'}</button>}
     {isWeb && <button data-original className={chip} title="打开原网页" onClick={() => void chrome.tabs.create({ url: original })}>{brief ? '原网页' : '打开原网页'}</button>}
     {page && isWeb && (
       <button data-refetch aria-label="重新抓取" className={chip} onClick={() => void refetch()} disabled={refetching === REFETCHING}
@@ -642,7 +642,7 @@ export function Reader() {
   </>
   const articleActions = (page || (shown && (savedId || TAB_MODE))) && (
     <>
-      {page ? <PageActions key={page.id} page={page} pages={pages} brief={brief} className={chip} onDeleted={onDeleted}>{own}</PageActions> : own}
+      {page ? <PageActions key={page.id} page={page} pages={pages} brief={brief} className={chip} onDeleted={onDeleted} lead={editButton}>{own}</PageActions> : own}
       {shown && !(EMBED && vw < 560) && <span data-saved-at className="muted flex-none whitespace-nowrap" title={shown.remote ? '已从原网页提取 · 已缓存' : `已保存${when && ` · ${when}`}`}>
         {shown.remote ? (brief ? '已缓存' : '已从原网页提取 · 已缓存') : brief ? when.slice(5) || '已保存' : `已保存${when && ` · ${when}`}`}
       </span>}

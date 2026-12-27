@@ -3,7 +3,7 @@ import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-Dl8
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./history-DhTeAvVJ.js";
 import { i as isField, k as keyOf, S as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-CQTlPDg0.js";
 import { a as Markdown } from "./Markdown-CW9qZT3w.js";
-import { u as useDismiss } from "./useDismiss-CoMe2WjP.js";
+import { u as useDismiss } from "./useDismiss-XRbCQdcN.js";
 function Toolbar(props) {
   const others = props.actions.filter((a) => a.enabled && a.id !== "explain" && a.kind !== "dictionary");
   let n = 0;

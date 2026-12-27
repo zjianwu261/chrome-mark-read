@@ -1,5 +1,5 @@
 import { r as reactExports, j as jsxRuntimeExports, S as SAVED_PAGES_KEY } from "./idb-CnXp8Jd6.js";
-import { u as useDismiss, i as isDone, t as tagsOf, s as shelfOf, b as isStarred, c as shelfNames, d as setArchived, e as setDone, S as StarButton, f as setStarred, g as countTags, D as DOCS_TAG, h as SHELF_MAX, j as SHELVES_KEY, m as matchShelf, k as addShelf, l as setShelf, n as setTags } from "./useDismiss-CoMe2WjP.js";
+import { u as useDismiss, i as isDone, t as tagsOf, s as shelfOf, b as isStarred, c as shelfNames, d as setDone, S as StarButton, e as setStarred, f as countTags, D as DOCS_TAG, g as setArchived, h as SHELF_MAX, j as SHELVES_KEY, m as matchShelf, k as addShelf, l as setShelf, n as setTags } from "./useDismiss-XRbCQdcN.js";
 import { l as listPages } from "./pages-BNgM8NTI.js";
 async function askAndDelete(p) {
   if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return false;
@@ -43,7 +43,7 @@ const CSS_TEXT = `
 .pa-pop .pa-head { padding: 2px 8px; color: var(--muted, #6b7280); font-size: 12px; }
 .pa-pop hr { margin: 6px 0; border: 0; border-top: 1px solid var(--line, #d0d5dd); }
 `;
-function PageActions({ page: p, pages, brief = false, className = "", onDeleted, children }) {
+function PageActions({ page: p, pages, brief = false, className = "", onDeleted, lead, children }) {
   const [open, setOpen] = reactExports.useState();
   const [at, setAt] = reactExports.useState({ left: 0, top: 0 });
   const [draft, setDraft] = reactExports.useState("");
@@ -85,17 +85,7 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
   const given = split(draft);
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: CSS_TEXT }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx(
-      "button",
-      {
-        type: "button",
-        "data-archive": true,
-        className,
-        onClick: () => void setArchived([p.id], !p.archived),
-        title: p.archived ? `放回${isStarred(p) ? "「★ 星标」" : done ? "「读完」" : " Inbox"}` : "归档：读完了、觉得还有用的。离开 Inbox 和「读完」，在「归档」里能找到",
-        children: p.archived ? "取消归档" : brief ? "归档" : "🗄 归档"
-      }
-    ),
+    lead,
     /* @__PURE__ */ jsxRuntimeExports.jsx(
       "button",
       {
@@ -147,6 +137,17 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
         /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "pa-save", onClick: saveTags, children: "保存" })
       ] })
     ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(
+      "button",
+      {
+        type: "button",
+        "data-archive": true,
+        className,
+        onClick: () => void setArchived([p.id], !p.archived),
+        title: p.archived ? `放回${isStarred(p) ? "「★ 星标」" : done ? "「读完」" : " Inbox"}` : "归档：读完了、觉得还有用的。离开 Inbox 和「读完」，在「归档」里能找到",
+        children: p.archived ? "取消归档" : brief ? "归档" : "🗄 归档"
+      }
+    ),
     children,
     (foldable || shelf || convertible || p.driveFileId) && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { ref: more, className: "pa-box", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx(
