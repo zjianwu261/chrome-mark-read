@@ -126,7 +126,7 @@ export function BookPage() {
     void chrome.storage.local.set({ [posKey(id)]: { ratio: f, at: Date.now() } satisfies ReadPos })
   }
 
-  // ---- 上下空白: space above / below the text (pages turn, so the last line shouldn't sit at the screen's edge).
+  // ---- 上下方白: space above / below the text (pages turn, so the last line shouldn't sit at the screen's edge).
   // Kept per computer, shared by the tab and the list page's right pane.
   const [pad, setPadState] = useState(loadPad)
   const setPad = (p: Pad) => { setPadState(p); localStorage.setItem(PAD_KEY, JSON.stringify(p)) }
@@ -135,18 +135,6 @@ export function BookPage() {
     addEventListener('storage', f)
     return () => removeEventListener('storage', f)
   }, [])
-  const [padOpen, setPadOpen] = useState(false)
-  const padPanel = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!padOpen) return
-    const close = (e: PointerEvent) => { if (!padPanel.current?.contains(e.target as Node)) setPadOpen(false) }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setPadOpen(false) }
-    const away = () => setPadOpen(false) // a click into the book (its frames) takes the focus away
-    setTimeout(() => addEventListener('pointerdown', close), 0)
-    addEventListener('keydown', esc); addEventListener('blur', away)
-    return () => { removeEventListener('pointerdown', close); removeEventListener('keydown', esc); removeEventListener('blur', away) }
-  }, [padOpen])
-
   const [vw, setVw] = useState(innerWidth)
   useEffect(() => { const f = () => setVw(innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
 
@@ -154,32 +142,28 @@ export function BookPage() {
   const btn = 'rounded px-2 py-0.5 hover:opacity-80 disabled:opacity-30'
   return (
     <div className="flex h-full flex-col" style={{ background: c.bg, color: c.fg, '--bg': c.bg, '--fg': c.fg, '--line': c.line, '--muted': c.muted, '--link': c.link } as React.CSSProperties}>
-      <header className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-1 px-3 pt-1.5 text-[13px]" style={{ borderColor: c.line }}>
+      <header className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-1 border-b px-3 py-1.5 text-[13px]" style={{ borderColor: c.line }}>
         <span className="rounded px-1 text-[11px] font-medium" style={{ border: `1px solid ${c.line}` }}>{(rec?.format ?? 'BOOK').toUpperCase()}</span>
         <span className="min-w-[80px] flex-1 truncate font-medium" style={embed ? { color: c.link } : undefined} title={rec?.title}>{rec?.title ?? ''}</span>
         {pct != null && <span style={{ color: c.muted }} className="tabular-nums">{pct}%</span>}
         {rec && <PageActions page={rec} pages={pages} brief={vw < 900} className={btn + ' flex-none whitespace-nowrap'} onDeleted={() => { if (!embed) setError('已删除，可以关闭这个页面了。') }} />}
-        <button className={btn + ' flex-none whitespace-nowrap'} onClick={() => setShowToc(!showToc)} aria-pressed={showToc} title={showToc ? '收起目录' : '显示目录'}>☰ 目录</button>
-      </header>
-      <div className="relative flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[12px]" style={{ borderColor: c.line }}>
-        <ReadingControls prefs={prefs} onChange={(patch) => setPrefs({ ...prefs, ...patch })} />
-        <button className={btn} onClick={() => setPadOpen(!padOpen)} aria-pressed={padOpen} title="调整正文上下的空白">↕ 上下</button>
-        {padOpen && (
-          <div ref={padPanel} className="absolute left-3 top-full z-20 mt-1 w-64 space-y-2 rounded-lg border p-3 shadow-lg" style={{ background: c.bg, borderColor: c.line }}>
+        <ReadingControls prefs={prefs} onChange={(patch) => setPrefs({ ...prefs, ...patch })} className={btn + ' whitespace-nowrap'}>
+          <div className="space-y-2 border-t pt-2.5" style={{ borderColor: c.line }}>
             {(['top', 'bottom'] as const).map((k) => (
-              <label key={k} className="flex items-center gap-2">
-                <span className="w-8 shrink-0">{k === 'top' ? '上方' : '下方'}</span>
-                <input type="range" min={0} max={PAD_MAX} step={10} value={pad[k]} className="min-w-0 flex-1"
+              <label key={k} className="flex items-center gap-3">
+                <span className="w-8 flex-none opacity-60" title="正文上方 / 下方留的空白">{k === 'top' ? '上方' : '下方'}</span>
+                <input type="range" min={0} max={PAD_MAX} step={10} value={pad[k]} className="min-w-0 flex-1" aria-label={k === 'top' ? '正文上方的空白' : '正文下方的空白'}
                   onChange={(e) => setPad({ ...pad, [k]: Number(e.target.value) })} />
-                <span className="w-12 shrink-0 text-right tabular-nums" style={{ color: c.muted }}>{pad[k]}px</span>
+                <span className="w-10 flex-none text-right tabular-nums opacity-60">{pad[k]}px</span>
               </label>
             ))}
             <div className="flex justify-end">
-              <button className={btn} style={{ color: c.muted }} disabled={pad.top === PAD_DEF.top && pad.bottom === PAD_DEF.bottom} onClick={() => setPad(PAD_DEF)}>恢复默认</button>
+              <button className={btn} style={{ color: c.muted }} disabled={pad.top === PAD_DEF.top && pad.bottom === PAD_DEF.bottom} onClick={() => setPad(PAD_DEF)}>恢复默认空白</button>
             </div>
           </div>
-        )}
-      </div>
+        </ReadingControls>
+        <button className={btn + ' flex-none whitespace-nowrap'} onClick={() => setShowToc(!showToc)} aria-pressed={showToc} title={showToc ? '收起目录' : '显示目录'}>☰ 目录</button>
+      </header>
       <div className="flex min-h-0 flex-1">
         {/* Pages turn rather than scroll: keep the last line well above the bottom edge, where it is comfortable to read. */}
         <div className="min-h-0 min-w-0 flex-1" style={{ paddingTop: pad.top, paddingBottom: pad.bottom }}>

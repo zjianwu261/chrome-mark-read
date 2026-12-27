@@ -32,11 +32,9 @@ const OPEN_SAVED_KEY = 'readerOpenSaved'
 /** Annotations column appears from this viewport width on (tab mode; narrower when embedded). */
 const SIDEBAR_MIN_VIEWPORT = 1100
 const SIDEBAR_MIN_EMBED = 900
-/** Embedded: from these widths on, the bar has room for full button labels / for everything in one row. */
-const BAR_FULL_LABELS = 1480
-const BAR_ONE_ROW = 1180
-/** Narrower than this the title gets a line of its own. */
-const BAR_TITLE_ROW = 660
+/** Embedded: from this width on, the bar has room for full button labels; below the other one the title gets a line of its own. */
+const BAR_FULL_LABELS = 1120
+const BAR_ONE_ROW = 800
 const REFETCHING = '正在重新抓取…'
 
 type View =
@@ -614,7 +612,7 @@ export function Reader() {
     }} />
   ) : <ArticleTocList entries={toc.entries} offsetTop={bars.top} />
   // ---- What can be done with this article: in the bar next to its name (稍后阅读 page), else above the title. ----
-  // Full labels when the bar has the room, short ones otherwise; narrower still, the reading settings go on a second row.
+  // Full labels when the bar has the room, short ones otherwise; narrower still, they go below the title.
   const brief = EMBED && vw < BAR_FULL_LABELS
   const twoRows = EMBED && vw < BAR_ONE_ROW
   const chip = 'chip flex-none whitespace-nowrap rounded-md px-2 py-0.5'
@@ -634,7 +632,7 @@ export function Reader() {
   const articleActions = (page || (shown && (savedId || TAB_MODE))) && (
     <>
       {page ? <PageActions key={page.id} page={page} pages={pages} brief={brief} className={chip} onDeleted={onDeleted}>{own}</PageActions> : own}
-      {shown && !(EMBED && vw < BAR_TITLE_ROW) && <span data-saved-at className="muted flex-none whitespace-nowrap" title={shown.remote ? '已从原网页提取 · 已缓存' : `已保存${when && ` · ${when}`}`}>
+      {shown && !(EMBED && vw < 560) && <span data-saved-at className="muted flex-none whitespace-nowrap" title={shown.remote ? '已从原网页提取 · 已缓存' : `已保存${when && ` · ${when}`}`}>
         {shown.remote ? (brief ? '已缓存' : '已从原网页提取 · 已缓存') : brief ? when.slice(5) || '已保存' : `已保存${when && ` · ${when}`}`}
       </span>}
     </>
@@ -642,18 +640,19 @@ export function Reader() {
 
   return (
     <div className="reader flex min-h-screen flex-col" data-theme={prefs.theme}>
-      {/* One row above the text: which article this is (the list on the left marks the same one), then the reading settings. */}
-      <div ref={topBar} className={`bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `px-4 ${twoRows ? 'flex-wrap gap-x-3 gap-y-1.5' : 'gap-3'}` : 'flex-wrap gap-2 px-3'}`}>
+      {/* One row above the text: which article this is (the list on the left marks the same one), what can be done with it, and 页面设置. */}
+      <div ref={topBar} className={`bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `gap-2 px-4 ${twoRows ? 'flex-wrap' : ''}` : 'flex-wrap gap-2 px-3'}`}>
         {editText && view.kind === 'ready' ? <EditBar root={() => content.current} dirty={editText.dirty} busy={!!editText.busy} error={editText.error} onSave={() => saveText.current()} onCancel={cancelEdit} /> : <>
-        {EMBED && (shown || page) && (
-          <span className={`flex min-w-0 items-center gap-2 ${twoRows ? `basis-full ${vw < BAR_TITLE_ROW ? 'flex-wrap' : ''}` : 'flex-1'}`} data-reading-title title={shown?.title ?? page?.title}>
+        {EMBED && (shown || page) && <>
+          <span className={`flex min-w-0 items-center gap-2 ${twoRows ? 'basis-full' : ''}`} data-reading-title title={shown?.title ?? page?.title}>
             <span className="h-3.5 w-1 flex-none rounded-full" style={{ background: 'var(--link)' }} aria-hidden />
-            <span className={`truncate font-medium ${vw < BAR_TITLE_ROW ? 'max-w-[calc(100%-12px)]' : 'min-w-0'}`} style={{ color: 'var(--link)' }}>{shown?.title ?? page?.title}</span>
-            {/* Up here they stay in reach while the text scrolls. */}
-            {articleActions}
+            <span className="min-w-0 truncate font-medium" style={{ color: 'var(--link)' }}>{shown?.title ?? page?.title}</span>
           </span>
-        )}
-        <ReadingControls prefs={prefs} onChange={updatePrefs} width={TAB_MODE && vw >= 560} sidebar={sidebarFits} />
+          {/* Up here they stay in reach while the text scrolls. */}
+          {articleActions}
+          <span className="flex-1" />
+        </>}
+        <ReadingControls prefs={prefs} onChange={updatePrefs} width={TAB_MODE && vw >= 560} sidebar={sidebarFits} className={chip} />
         {!EMBED && <>
           <button onClick={openOptions} className="chip rounded-lg px-2 py-1 text-[15px] leading-none" title="设置" aria-label="设置">⚙</button>
           <button onClick={openManager} className="chip flex-none rounded-lg px-2.5 py-1 text-[13px]">管理</button>

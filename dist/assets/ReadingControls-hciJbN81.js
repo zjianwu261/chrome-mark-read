@@ -3,6 +3,7 @@ import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-Dl8
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./history-DhTeAvVJ.js";
 import { a as Markdown } from "./Markdown-CW9qZT3w.js";
 import { S as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-BTPV9rje.js";
+import { u as useDismiss } from "./useDismiss-CoMe2WjP.js";
 const isField = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 const keyOf = (e) => e.key.length === 1 ? e.key.toUpperCase() : /^(?:Key|Digit)(.)$/.exec(e.code)?.[1];
 function Toolbar(props) {
@@ -737,7 +738,28 @@ function mountToolbar(props) {
   };
 }
 const edge = (part) => `color-mix(in srgb, currentColor ${part}%, transparent)`;
-function ReadingControls({ prefs, onChange, width = true, sidebar = false }) {
+const PANEL = 290;
+function Row({ label, children }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-3", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-8 flex-none opacity-60", children: label }),
+    children
+  ] });
+}
+function ReadingControls({ prefs, onChange, width = true, sidebar = false, className = "", children }) {
+  const [at, setAt] = reactExports.useState();
+  const box = reactExports.useRef(null);
+  const close = () => setAt(void 0);
+  useDismiss(!!at, box, close, { scroll: false });
+  reactExports.useEffect(() => {
+    if (!at) return;
+    window.addEventListener("resize", close);
+    return () => window.removeEventListener("resize", close);
+  }, [at]);
+  const toggle = (e) => {
+    if (at) return close();
+    const r = e.currentTarget.getBoundingClientRect();
+    setAt({ left: Math.max(8, Math.min(r.left, document.documentElement.clientWidth - PANEL - 8)), top: r.bottom + 4 });
+  };
   const btn = (on, more = {}) => ({
     border: `1px solid ${edge(18)}`,
     background: on ? edge(9) : "transparent",
@@ -749,30 +771,42 @@ function ReadingControls({ prefs, onChange, width = true, sidebar = false }) {
   });
   const joined = (i, n) => ({ marginLeft: i ? -1 : 0, borderRadius: i === 0 ? "6px 0 0 6px" : i === n - 1 ? "0 6px 6px 0" : 0 });
   const alone = { borderRadius: 6 };
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { "data-reading-controls": true, className: "flex flex-none items-center gap-2 text-[12px]", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "flex", role: "group", "aria-label": "字体", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { style: btn(prefs.font === "sans", joined(0, 2)), "aria-pressed": prefs.font === "sans", onClick: () => onChange({ font: "sans" }), children: "无衬线" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { style: btn(prefs.font === "serif", { ...joined(1, 2), fontFamily: "serif" }), "aria-pressed": prefs.font === "serif", onClick: () => onChange({ font: "serif" }), children: "衬线" })
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "flex items-center gap-1", role: "group", "aria-label": "字号", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { style: btn(false, alone), className: "disabled:opacity-40", disabled: prefs.size <= SIZE.min, onClick: () => onChange({ size: prefs.size - 1 }), title: "缩小", children: "A−" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-5 text-center text-[11px] tabular-nums opacity-60", children: prefs.size }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { style: btn(false, alone), className: "disabled:opacity-40", disabled: prefs.size >= SIZE.max, onClick: () => onChange({ size: prefs.size + 1 }), title: "放大", children: "A+" })
-    ] }),
-    width && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex", role: "group", "aria-label": "正文宽度", title: "正文宽度", children: Object.keys(WIDTHS).map((w, i, all) => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-width": w, style: btn(prefs.width === w, joined(i, all.length)), "aria-pressed": prefs.width === w, onClick: () => onChange({ width: w }), children: WIDTHS[w].label }, w)) }),
-    sidebar && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-sidebar-toggle": true, style: btn(prefs.sidebar, alone), "aria-pressed": prefs.sidebar, title: "显示 / 隐藏右侧批注栏", onClick: () => onChange({ sidebar: !prefs.sidebar }), children: "批注栏" }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex items-center gap-1.5", role: "group", "aria-label": "配色", children: Object.keys(THEMES).map((t) => /* @__PURE__ */ jsxRuntimeExports.jsx(
-      "button",
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: box, className: "flex-none", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-page-settings": true, "aria-expanded": !!at, className, title: "页面设置：字体、字号、宽度、配色…", onClick: toggle, children: "页面设置" }),
+    at && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+      "div",
       {
-        onClick: () => onChange({ theme: t }),
-        "aria-pressed": prefs.theme === t,
-        title: THEMES[t].label,
-        "aria-label": THEMES[t].label,
-        className: "h-5 w-5 rounded-full border-2",
-        style: { background: THEMES[t].swatch, borderColor: prefs.theme === t ? "#2563eb" : "#c7c7cc" }
-      },
-      t
-    )) })
+        "data-reading-controls": true,
+        className: "fixed z-50 space-y-2.5 overflow-y-auto rounded-lg border p-3 text-[12px] shadow-lg",
+        style: { ...at, width: PANEL, maxWidth: "calc(100vw - 16px)", maxHeight: `calc(100vh - ${at.top + 8}px)`, background: "var(--bg)", color: "var(--fg)", borderColor: "var(--line)" },
+        children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(Row, { label: "字体", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "flex", role: "group", "aria-label": "字体", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { style: btn(prefs.font === "sans", joined(0, 2)), "aria-pressed": prefs.font === "sans", onClick: () => onChange({ font: "sans" }), children: "无衬线" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { style: btn(prefs.font === "serif", { ...joined(1, 2), fontFamily: "serif" }), "aria-pressed": prefs.font === "serif", onClick: () => onChange({ font: "serif" }), children: "衬线" })
+          ] }) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(Row, { label: "字号", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "flex items-center gap-1", role: "group", "aria-label": "字号", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { style: btn(false, alone), className: "disabled:opacity-40", disabled: prefs.size <= SIZE.min, onClick: () => onChange({ size: prefs.size - 1 }), title: "缩小", children: "A−" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-6 text-center tabular-nums", children: prefs.size }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { style: btn(false, alone), className: "disabled:opacity-40", disabled: prefs.size >= SIZE.max, onClick: () => onChange({ size: prefs.size + 1 }), title: "放大", children: "A+" })
+          ] }) }),
+          width && /* @__PURE__ */ jsxRuntimeExports.jsx(Row, { label: "宽度", children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex", role: "group", "aria-label": "正文宽度", title: "正文宽度", children: Object.keys(WIDTHS).map((w, i, all) => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-width": w, style: btn(prefs.width === w, joined(i, all.length)), "aria-pressed": prefs.width === w, onClick: () => onChange({ width: w }), children: WIDTHS[w].label }, w)) }) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(Row, { label: "配色", children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex items-center gap-2", role: "group", "aria-label": "配色", children: Object.keys(THEMES).map((t) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
+            {
+              onClick: () => onChange({ theme: t }),
+              "aria-pressed": prefs.theme === t,
+              title: THEMES[t].label,
+              "aria-label": THEMES[t].label,
+              className: "h-5 w-5 rounded-full border-2",
+              style: { background: THEMES[t].swatch, borderColor: prefs.theme === t ? "#2563eb" : "#c7c7cc" }
+            },
+            t
+          )) }) }),
+          sidebar && /* @__PURE__ */ jsxRuntimeExports.jsx(Row, { label: "批注", children: /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-sidebar-toggle": true, style: btn(prefs.sidebar, alone), "aria-pressed": prefs.sidebar, onClick: () => onChange({ sidebar: !prefs.sidebar }), children: prefs.sidebar ? "隐藏批注栏" : "显示批注栏" }) }),
+          children
+        ]
+      }
+    )
   ] });
 }
 export {

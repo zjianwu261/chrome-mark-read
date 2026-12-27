@@ -1,12 +1,12 @@
 import { useEffect, type RefObject } from 'react'
 
-/** Closes an open menu on Escape, scrolling, or a click anywhere else (which then does nothing more: the article under it isn't opened). */
-export function useDismiss(open: boolean, box: RefObject<HTMLElement | null>, onClose: () => void) {
+/** Closes an open menu on Escape, scrolling (unless `scroll: false`), or a click anywhere else (which then does nothing more: the article under it isn't opened). */
+export function useDismiss(open: boolean, box: RefObject<HTMLElement | null>, onClose: () => void, { scroll: onScroll = true } = {}) {
   useEffect(() => {
     if (!open) return
     const inside = (e: Event) => e.target instanceof Node && !!box.current?.contains(e.target)
     const click = (e: MouseEvent) => { if (!inside(e)) { e.preventDefault(); e.stopPropagation(); onClose() } }
-    const scroll = (e: Event) => { if (!inside(e)) onClose() }
+    const scroll = (e: Event) => { if (onScroll && !inside(e)) onClose() }
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('click', click, true)
     window.addEventListener('scroll', scroll, { capture: true, passive: true })

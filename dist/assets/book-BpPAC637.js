@@ -2,9 +2,9 @@ import "./modulepreload-polyfill-DaKOjhqt.js";
 import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-CnXp8Jd6.js";
 import { O as Overlayer } from "./view-BDW4FABV.js";
 import { B as BOOK_MIME } from "./pages-BNgM8NTI.js";
-import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-k8VJu-aY.js";
-import { u as useSavedPage, P as PageActions } from "./PageActions-BAq85ntL.js";
-import { p as posKey } from "./useDismiss-CdpmH6oo.js";
+import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-hciJbN81.js";
+import { u as useSavedPage, P as PageActions } from "./PageActions-ALG0osDw.js";
+import { p as posKey } from "./useDismiss-CoMe2WjP.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
 import "./preload-helper-DChMlIcJ.js";
 import "./InlineExplanation-Dl8cDr5_.js";
@@ -746,26 +746,6 @@ function BookPage() {
     addEventListener("storage", f);
     return () => removeEventListener("storage", f);
   }, []);
-  const [padOpen, setPadOpen] = reactExports.useState(false);
-  const padPanel = reactExports.useRef(null);
-  reactExports.useEffect(() => {
-    if (!padOpen) return;
-    const close = (e) => {
-      if (!padPanel.current?.contains(e.target)) setPadOpen(false);
-    };
-    const esc = (e) => {
-      if (e.key === "Escape") setPadOpen(false);
-    };
-    const away = () => setPadOpen(false);
-    setTimeout(() => addEventListener("pointerdown", close), 0);
-    addEventListener("keydown", esc);
-    addEventListener("blur", away);
-    return () => {
-      removeEventListener("pointerdown", close);
-      removeEventListener("keydown", esc);
-      removeEventListener("blur", away);
-    };
-  }, [padOpen]);
   const [vw, setVw] = reactExports.useState(innerWidth);
   reactExports.useEffect(() => {
     const f = () => setVw(innerWidth);
@@ -775,7 +755,7 @@ function BookPage() {
   const c = BOOK_COLORS[prefs.theme];
   const btn = "rounded px-2 py-0.5 hover:opacity-80 disabled:opacity-30";
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex h-full flex-col", style: { background: c.bg, color: c.fg, "--bg": c.bg, "--fg": c.fg, "--line": c.line, "--muted": c.muted, "--link": c.link }, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "flex shrink-0 flex-wrap items-center gap-x-1 gap-y-1 px-3 pt-1.5 text-[13px]", style: { borderColor: c.line }, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "flex shrink-0 flex-wrap items-center gap-x-1 gap-y-1 border-b px-3 py-1.5 text-[13px]", style: { borderColor: c.line }, children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded px-1 text-[11px] font-medium", style: { border: `1px solid ${c.line}` }, children: (rec?.format ?? "BOOK").toUpperCase() }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-[80px] flex-1 truncate font-medium", style: embed ? { color: c.link } : void 0, title: rec?.title, children: rec?.title ?? "" }),
       pct != null && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { style: { color: c.muted }, className: "tabular-nums", children: [
@@ -785,14 +765,9 @@ function BookPage() {
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx(PageActions, { page: rec, pages, brief: vw < 900, className: btn + " flex-none whitespace-nowrap", onDeleted: () => {
         if (!embed) setError("已删除，可以关闭这个页面了。");
       } }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn + " flex-none whitespace-nowrap", onClick: () => setShowToc(!showToc), "aria-pressed": showToc, title: showToc ? "收起目录" : "显示目录", children: "☰ 目录" })
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "relative flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[12px]", style: { borderColor: c.line }, children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingControls, { prefs, onChange: (patch) => setPrefs({ ...prefs, ...patch }) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setPadOpen(!padOpen), "aria-pressed": padOpen, title: "调整正文上下的空白", children: "↕ 上下" }),
-      padOpen && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: padPanel, className: "absolute left-3 top-full z-20 mt-1 w-64 space-y-2 rounded-lg border p-3 shadow-lg", style: { background: c.bg, borderColor: c.line }, children: [
-        ["top", "bottom"].map((k) => /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-8 shrink-0", children: k === "top" ? "上方" : "下方" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingControls, { prefs, onChange: (patch) => setPrefs({ ...prefs, ...patch }), className: btn + " whitespace-nowrap", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2 border-t pt-2.5", style: { borderColor: c.line }, children: [
+        ["top", "bottom"].map((k) => /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-3", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-8 flex-none opacity-60", title: "正文上方 / 下方留的空白", children: k === "top" ? "上方" : "下方" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx(
             "input",
             {
@@ -802,16 +777,18 @@ function BookPage() {
               step: 10,
               value: pad[k],
               className: "min-w-0 flex-1",
+              "aria-label": k === "top" ? "正文上方的空白" : "正文下方的空白",
               onChange: (e) => setPad({ ...pad, [k]: Number(e.target.value) })
             }
           ),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "w-12 shrink-0 text-right tabular-nums", style: { color: c.muted }, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "w-10 flex-none text-right tabular-nums opacity-60", children: [
             pad[k],
             "px"
           ] })
         ] }, k)),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex justify-end", children: /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, style: { color: c.muted }, disabled: pad.top === PAD_DEF.top && pad.bottom === PAD_DEF.bottom, onClick: () => setPad(PAD_DEF), children: "恢复默认" }) })
-      ] })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex justify-end", children: /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, style: { color: c.muted }, disabled: pad.top === PAD_DEF.top && pad.bottom === PAD_DEF.bottom, onClick: () => setPad(PAD_DEF), children: "恢复默认空白" }) })
+      ] }) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn + " flex-none whitespace-nowrap", onClick: () => setShowToc(!showToc), "aria-pressed": showToc, title: showToc ? "收起目录" : "显示目录", children: "☰ 目录" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex min-h-0 flex-1", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-h-0 min-w-0 flex-1", style: { paddingTop: pad.top, paddingBottom: pad.bottom }, children: error ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "py-16 text-center text-sm text-red-600", children: error }) : file && start != null ? /* @__PURE__ */ jsxRuntimeExports.jsx(

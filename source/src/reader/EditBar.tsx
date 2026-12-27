@@ -20,9 +20,10 @@ export function EditBar({ root, dirty, busy, error, onSave, onCancel }: {
       {tool('引用', '变成引用，再点一次变回正文', () => toggleBlock('blockquote'))}
       {tool('去格式', '去除格式：选中的文字（没选就是光标所在的整段）变回普通正文，链接和列表保留', () => { const el = root(); if (el) clearFormat(el) })}
       {tool('删整段', '删掉光标所在（或选中的）整段、图片', () => { const el = root(); if (el) removeBlocks(el) }, 'hover:!text-red-600')}
-      <span role={error ? 'alert' : undefined} className={`min-w-0 flex-1 truncate ${error ? 'text-red-600' : 'muted'}`} title={error}>{error ?? (dirty ? '有改动，还没保存' : '直接在正文和标题里改')}</span>
+      {/* Right after the tools, not at the far end of the bar. */}
+      <button data-edit-save className="ml-2 flex-none rounded-md bg-[#2563EB] px-3 py-0.5 font-medium text-white disabled:opacity-50" disabled={busy || !dirty} title="保存（Ctrl+S）" onClick={onSave}>{busy ? '正在保存…' : '保存'}</button>
       <button data-edit-cancel className="chip flex-none rounded-md px-2.5 py-0.5" disabled={busy} onClick={onCancel}>取消</button>
-      <button data-edit-save className="flex-none rounded-md bg-[#2563EB] px-3 py-0.5 font-medium text-white disabled:opacity-50" disabled={busy || !dirty} title="保存（Ctrl+S）" onClick={onSave}>{busy ? '正在保存…' : '保存'}</button>
+      <span role={error ? 'alert' : undefined} className={`min-w-0 flex-1 truncate ${error ? 'text-red-600' : 'muted'}`} title={error}>{error ?? (dirty ? '有改动，还没保存' : '直接在正文和标题里改')}</span>
     </div>
   )
 }

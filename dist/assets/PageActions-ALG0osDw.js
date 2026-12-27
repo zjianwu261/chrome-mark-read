@@ -1,5 +1,5 @@
 import { r as reactExports, j as jsxRuntimeExports, S as SAVED_PAGES_KEY } from "./idb-CnXp8Jd6.js";
-import { u as useDismiss, i as isDone, t as tagsOf, s as shelfOf, b as isStarred, c as shelfNames, d as setArchived, e as setDone, S as StarButton, f as setStarred, g as countTags, D as DOCS_TAG, h as SHELF_MAX, j as SHELVES_KEY, m as matchShelf, k as addShelf, l as setShelf, n as setTags } from "./useDismiss-CdpmH6oo.js";
+import { u as useDismiss, i as isDone, t as tagsOf, s as shelfOf, b as isStarred, c as shelfNames, d as setArchived, e as setDone, S as StarButton, f as setStarred, g as countTags, D as DOCS_TAG, h as SHELF_MAX, j as SHELVES_KEY, m as matchShelf, k as addShelf, l as setShelf, n as setTags } from "./useDismiss-CoMe2WjP.js";
 import { l as listPages } from "./pages-BNgM8NTI.js";
 async function askAndDelete(p) {
   if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return false;

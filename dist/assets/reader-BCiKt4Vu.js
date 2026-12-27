@@ -1,11 +1,11 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-k8VJu-aY.js";
+import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-hciJbN81.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
-import { t as tagsOf, p as posKey, R as READ_DONE, a as REFETCH_EDITED } from "./useDismiss-CdpmH6oo.js";
+import { t as tagsOf, p as posKey, R as READ_DONE, a as REFETCH_EDITED } from "./useDismiss-CoMe2WjP.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-BNgM8NTI.js";
-import { u as useSavedPage, P as PageActions } from "./PageActions-BAq85ntL.js";
+import { u as useSavedPage, P as PageActions } from "./PageActions-ALG0osDw.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
 import { t as tagNew } from "./tagQueue-CFNfnxoa.js";
 import "./InlineExplanation-Dl8cDr5_.js";
@@ -833,17 +833,16 @@ function EditBar({ root, dirty, busy, error, onSave, onCancel }) {
       const el = root();
       if (el) removeBlocks(el);
     }, "hover:!text-red-600"),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { role: error ? "alert" : void 0, className: `min-w-0 flex-1 truncate ${error ? "text-red-600" : "muted"}`, title: error, children: error ?? (dirty ? "有改动，还没保存" : "直接在正文和标题里改") }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-save": true, className: "ml-2 flex-none rounded-md bg-[#2563EB] px-3 py-0.5 font-medium text-white disabled:opacity-50", disabled: busy || !dirty, title: "保存（Ctrl+S）", onClick: onSave, children: busy ? "正在保存…" : "保存" }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-cancel": true, className: "chip flex-none rounded-md px-2.5 py-0.5", disabled: busy, onClick: onCancel, children: "取消" }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-save": true, className: "flex-none rounded-md bg-[#2563EB] px-3 py-0.5 font-medium text-white disabled:opacity-50", disabled: busy || !dirty, title: "保存（Ctrl+S）", onClick: onSave, children: busy ? "正在保存…" : "保存" })
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { role: error ? "alert" : void 0, className: `min-w-0 flex-1 truncate ${error ? "text-red-600" : "muted"}`, title: error, children: error ?? (dirty ? "有改动，还没保存" : "直接在正文和标题里改") })
   ] });
 }
 const OPEN_SAVED_KEY = "readerOpenSaved";
 const SIDEBAR_MIN_VIEWPORT = 1100;
 const SIDEBAR_MIN_EMBED = 900;
-const BAR_FULL_LABELS = 1480;
-const BAR_ONE_ROW = 1180;
-const BAR_TITLE_ROW = 660;
+const BAR_FULL_LABELS = 1120;
+const BAR_ONE_ROW = 800;
 const REFETCHING = "正在重新抓取…";
 const isReadable = (url) => !!url && /^(https?|file):/.test(url);
 const formatDay = (iso) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
@@ -1472,16 +1471,19 @@ function Reader() {
   ] });
   const articleActions = (page || shown && (savedId || TAB_MODE)) && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
     page ? /* @__PURE__ */ jsxRuntimeExports.jsx(PageActions, { page, pages, brief, className: chip, onDeleted, children: own }, page.id) : own,
-    shown && !(EMBED && vw < BAR_TITLE_ROW) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "data-saved-at": true, className: "muted flex-none whitespace-nowrap", title: shown.remote ? "已从原网页提取 · 已缓存" : `已保存${when && ` · ${when}`}`, children: shown.remote ? brief ? "已缓存" : "已从原网页提取 · 已缓存" : brief ? when.slice(5) || "已保存" : `已保存${when && ` · ${when}`}` })
+    shown && !(EMBED && vw < 560) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "data-saved-at": true, className: "muted flex-none whitespace-nowrap", title: shown.remote ? "已从原网页提取 · 已缓存" : `已保存${when && ` · ${when}`}`, children: shown.remote ? brief ? "已缓存" : "已从原网页提取 · 已缓存" : brief ? when.slice(5) || "已保存" : `已保存${when && ` · ${when}`}` })
   ] });
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "reader flex min-h-screen flex-col", "data-theme": prefs.theme, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: topBar, className: `bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `px-4 ${twoRows ? "flex-wrap gap-x-3 gap-y-1.5" : "gap-3"}` : "flex-wrap gap-2 px-3"}`, children: editText && view.kind === "ready" ? /* @__PURE__ */ jsxRuntimeExports.jsx(EditBar, { root: () => content.current, dirty: editText.dirty, busy: !!editText.busy, error: editText.error, onSave: () => saveText.current(), onCancel: cancelEdit }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-      EMBED && (shown || page) && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: `flex min-w-0 items-center gap-2 ${twoRows ? `basis-full ${vw < BAR_TITLE_ROW ? "flex-wrap" : ""}` : "flex-1"}`, "data-reading-title": true, title: shown?.title ?? page?.title, children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "h-3.5 w-1 flex-none rounded-full", style: { background: "var(--link)" }, "aria-hidden": true }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `truncate font-medium ${vw < BAR_TITLE_ROW ? "max-w-[calc(100%-12px)]" : "min-w-0"}`, style: { color: "var(--link)" }, children: shown?.title ?? page?.title }),
-        articleActions
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: topBar, className: `bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `gap-2 px-4 ${twoRows ? "flex-wrap" : ""}` : "flex-wrap gap-2 px-3"}`, children: editText && view.kind === "ready" ? /* @__PURE__ */ jsxRuntimeExports.jsx(EditBar, { root: () => content.current, dirty: editText.dirty, busy: !!editText.busy, error: editText.error, onSave: () => saveText.current(), onCancel: cancelEdit }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+      EMBED && (shown || page) && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: `flex min-w-0 items-center gap-2 ${twoRows ? "basis-full" : ""}`, "data-reading-title": true, title: shown?.title ?? page?.title, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "h-3.5 w-1 flex-none rounded-full", style: { background: "var(--link)" }, "aria-hidden": true }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 truncate font-medium", style: { color: "var(--link)" }, children: shown?.title ?? page?.title })
+        ] }),
+        articleActions,
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" })
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingControls, { prefs, onChange: updatePrefs, width: TAB_MODE && vw >= 560, sidebar: sidebarFits }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingControls, { prefs, onChange: updatePrefs, width: TAB_MODE && vw >= 560, sidebar: sidebarFits, className: chip }),
       !EMBED && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openOptions, className: "chip rounded-lg px-2 py-1 text-[15px] leading-none", title: "设置", "aria-label": "设置", children: "⚙" }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openManager, className: "chip flex-none rounded-lg px-2.5 py-1 text-[13px]", children: "管理" })

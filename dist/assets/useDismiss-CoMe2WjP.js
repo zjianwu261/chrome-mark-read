@@ -115,7 +115,7 @@ async function renameTag(from, to) {
   return name;
 }
 const removeTag = (name) => editPages((l) => l.map((p) => tagsOf(p).includes(name) ? withTags(p, tagsOf(p).filter((t) => t !== name)) : p));
-function useDismiss(open, box, onClose) {
+function useDismiss(open, box, onClose, { scroll: onScroll = true } = {}) {
   reactExports.useEffect(() => {
     if (!open) return;
     const inside = (e) => e.target instanceof Node && !!box.current?.contains(e.target);
@@ -127,7 +127,7 @@ function useDismiss(open, box, onClose) {
       }
     };
     const scroll = (e) => {
-      if (!inside(e)) onClose();
+      if (onScroll && !inside(e)) onClose();
     };
     const esc = (e) => {
       if (e.key === "Escape") onClose();
