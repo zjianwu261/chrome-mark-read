@@ -1,8 +1,8 @@
-import { r as reactExports, j as jsxRuntimeExports, N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, c as clientExports } from "./idb-DmL6rQjH.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-DHBwmuUn.js";
-import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./history-DMMPXfsy.js";
-import { a as Markdown } from "./Markdown-DWHRjjWY.js";
-import { h as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-m9M2bQY4.js";
+import { r as reactExports, j as jsxRuntimeExports, N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, c as clientExports } from "./idb-CnXp8Jd6.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-Dl8cDr5_.js";
+import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./history-DhTeAvVJ.js";
+import { a as Markdown } from "./Markdown-CW9qZT3w.js";
+import { S as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-BTPV9rje.js";
 const isField = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 const keyOf = (e) => e.key.length === 1 ? e.key.toUpperCase() : /^(?:Key|Digit)(.)$/.exec(e.code)?.[1];
 function Toolbar(props) {

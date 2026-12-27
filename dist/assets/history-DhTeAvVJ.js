@@ -1,4 +1,4 @@
-import { f as allRecords, h as putRecords, H as HISTORY } from "./idb-DmL6rQjH.js";
+import { f as allRecords, h as putRecords, H as HISTORY } from "./idb-CnXp8Jd6.js";
 const PLACEHOLDER_TEXT = "{{text}}";
 const PLACEHOLDER_CONTEXT = "{{context}}";
 function renderPrompt(template, text, context) {

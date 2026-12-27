@@ -25,7 +25,10 @@ export default defineConfig({
         saved: fileURLToPath(new URL('./src/saved/index.html', import.meta.url)),
         reader: fileURLToPath(new URL('./src/reader/index.html', import.meta.url)),
         book: fileURLToPath(new URL('./src/book/index.html', import.meta.url)),
+        pdfActions: fileURLToPath(new URL('./src/pdf/actions.tsx', import.meta.url)),
       },
+      // Loaded by public/pdf/index.html, so its name is fixed.
+      output: { entryFileNames: (c) => c.name === 'pdfActions' ? 'pdf/actions.js' : 'assets/[name]-[hash].js' },
     },
   },
 })

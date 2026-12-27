@@ -4,13 +4,9 @@ import { mountToolbar } from '../content/ui/mountToolbar'
 import type { ExternalSelection, HighlightAction } from '../content/ui/Root'
 import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainEntry, type ExplainMatch, type HighlightMark, type HighlightRecord } from '../shared/sync'
 import { getArticle } from '../shared/idb'
-import type { SavedPageEntry } from '../shared/messages'
-import { listPages } from '../shared/pages'
+import { PageActions, useSavedPage } from '../shared/PageActions'
 import { posKey, type ReadPos } from '../shared/readPos'
 import { DEFAULT_PREFS, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs } from '../shared/readerPrefs'
-import { askAndDelete } from '../shared/deletePage'
-import { setArchived, setDone, setStarred } from '../shared/pageEdits'
-import { StarButton, isStarred } from '../shared/Star'
 import { ReadingControls } from '../shared/ReadingControls'
 import { ResizeHandle } from '../shared/ResizeHandle'
 
@@ -20,7 +16,7 @@ export function BookPage() {
   const id = hash.get('saved') ?? ''
   /** In the list page's right pane. */
   const embed = hash.get('embed') === '1'
-  const [rec, setRec] = useState<SavedPageEntry>()
+  const { page: rec, pages } = useSavedPage(id)
   const [file, setFile] = useState<Blob>()
   const [start, setStart] = useState<number>()
   const [error, setError] = useState<string>()
@@ -107,14 +103,6 @@ export function BookPage() {
   const setPrefs = (p: Prefs) => { setPrefsState(p); void savePrefs(p) }
 
   useEffect(() => {
-    const look = async () => setRec((await listPages()).find((p) => p.id === id))
-    void look()
-    const onChange = (c: Record<string, chrome.storage.StorageChange>) => { if (c.savedPages) void look() }
-    chrome.storage.local.onChanged.addListener(onChange)
-    return () => chrome.storage.local.onChanged.removeListener(onChange)
-  }, [id])
-
-  useEffect(() => {
     if (!id) { setError('没有指定电子书。'); return }
     void (async () => {
       const pos = (await chrome.storage.local.get(posKey(id)))[posKey(id)] as ReadPos | undefined
@@ -137,7 +125,6 @@ export function BookPage() {
     setPct(Math.round(f * 100))
     void chrome.storage.local.set({ [posKey(id)]: { ratio: f, at: Date.now() } satisfies ReadPos })
   }
-  const archive = () => void setArchived([id], !rec?.archived)
 
   // ---- 上下空白: space above / below the text (pages turn, so the last line shouldn't sit at the screen's edge).
   // Kept per computer, shared by the tab and the list page's right pane.
@@ -160,20 +147,19 @@ export function BookPage() {
     return () => { removeEventListener('pointerdown', close); removeEventListener('keydown', esc); removeEventListener('blur', away) }
   }, [padOpen])
 
+  const [vw, setVw] = useState(innerWidth)
+  useEffect(() => { const f = () => setVw(innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
+
   const c = BOOK_COLORS[prefs.theme]
   const btn = 'rounded px-2 py-0.5 hover:opacity-80 disabled:opacity-30'
   return (
-    <div className="flex h-full flex-col" style={{ background: c.bg, color: c.fg }}>
-      <header className="flex shrink-0 items-center gap-2 px-3 pt-1.5 text-[13px]" style={{ borderColor: c.line }}>
+    <div className="flex h-full flex-col" style={{ background: c.bg, color: c.fg, '--bg': c.bg, '--fg': c.fg, '--line': c.line, '--muted': c.muted, '--link': c.link } as React.CSSProperties}>
+      <header className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-1 px-3 pt-1.5 text-[13px]" style={{ borderColor: c.line }}>
         <span className="rounded px-1 text-[11px] font-medium" style={{ border: `1px solid ${c.line}` }}>{(rec?.format ?? 'BOOK').toUpperCase()}</span>
-        <span className="min-w-0 flex-1 truncate font-medium" style={embed ? { color: c.link } : undefined} title={rec?.title}>{rec?.title ?? ''}</span>
+        <span className="min-w-[80px] flex-1 truncate font-medium" style={embed ? { color: c.link } : undefined} title={rec?.title}>{rec?.title ?? ''}</span>
         {pct != null && <span style={{ color: c.muted }} className="tabular-nums">{pct}%</span>}
-        {rec && <StarButton on={isStarred(rec)} size={15} className={btn} label onChange={(v) => void setStarred(id, v)} />}
-        {rec && <button className={btn} title={rec.done ? '改回没读完（没加星、没归档的回到 Inbox）' : '标为读完，离开 Inbox（读到末尾会自动标）'} onClick={() => void setDone([id], !rec.done)}>{rec.done ? '✓ 已读完' : '读完'}</button>}
-        {rec && <button className={btn} onClick={archive}>{rec.archived ? '取消归档' : '🗄 归档'}</button>}
-        {rec && <button className={btn + ' hover:text-red-600'} title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
-          onClick={() => void askAndDelete(rec).then((ok) => { if (ok && !embed) setError('已删除，可以关闭这个页面了。') })}>🗑 删除</button>}
-        <button className={btn} onClick={() => setShowToc(!showToc)} aria-pressed={showToc} title={showToc ? '收起目录' : '显示目录'}>☰ 目录</button>
+        {rec && <PageActions page={rec} pages={pages} brief={vw < 900} className={btn + ' flex-none whitespace-nowrap'} onDeleted={() => { if (!embed) setError('已删除，可以关闭这个页面了。') }} />}
+        <button className={btn + ' flex-none whitespace-nowrap'} onClick={() => setShowToc(!showToc)} aria-pressed={showToc} title={showToc ? '收起目录' : '显示目录'}>☰ 目录</button>
       </header>
       <div className="relative flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[12px]" style={{ borderColor: c.line }}>
         <ReadingControls prefs={prefs} onChange={(patch) => setPrefs({ ...prefs, ...patch })} />

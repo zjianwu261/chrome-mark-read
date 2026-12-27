@@ -101,41 +101,9 @@ async function loadSaved(id) {
   return rec
 }
 
-/** 归档 button for a PDF saved in 稍后阅读 (same record and lock as src/shared/pages.ts editPages). */
-function archiveButton(id) {
-  const btn = document.querySelector('#archive')
-  const pages = async () => (await chrome.storage.local.get('savedPages')).savedPages ?? []
-  const show = async () => {
-    const rec = (await pages()).find((p) => p.id === id)
-    if (!rec) { btn.hidden = true; return }
-    btn.hidden = false
-    btn.textContent = rec.archived ? '取消归档' : '🗄 归档'
-    btn.title = rec.archived ? '放回 Inbox' : '读完了？归档后离开 Inbox，在「归档」里能找到'
-  }
-  btn.onclick = () => navigator.locks.request('instaexplain-pages', async () => {
-    const list = await pages()
-    const next = list.map((p) => p.id === id ? { ...p, archived: p.archived ? undefined : true, updatedAt: Date.now() } : p)
-    await chrome.storage.local.set({ savedPages: next, pagesRev: Date.now() })
-  })
-  chrome.storage.local.onChanged.addListener((c) => { if (c.savedPages) void show() })
-  void show()
-}
-
-/** 删除 button, as on the article and e-book pages (src/shared/deletePage.ts). */
-function deleteButton(id) {
-  const btn = document.querySelector('#delete')
-  btn.hidden = false
-  btn.onclick = async () => {
-    const title = document.querySelector('#title').textContent || 'PDF'
-    if (!confirm(`删除「${title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return
-    const res = await chrome.runtime.sendMessage({ type: 'PAGE_DELETE', id }).catch((e) => ({ ok: false, error: String(e) }))
-    if (!res?.ok) { alert(`没能删除：${res?.error ?? '后台没有响应'}`); return }
-    // In the 稍后阅读 page the list moves on to the next one.
-    btn.hidden = true
-    document.querySelector('#archive').hidden = true
-    if (window.parent === window) status.textContent = '已删除，可以关闭这个页面了。'
-  }
-}
+// The bar takes a second row when the window is narrow: the page and the notes start below it.
+const header = document.querySelector('header')
+new ResizeObserver(() => document.documentElement.style.setProperty('--head-h', header.offsetHeight + 'px')).observe(header)
 
 async function openPdf() {
   const savedId = new URLSearchParams(location.hash.slice(1)).get('saved')
@@ -143,8 +111,6 @@ async function openPdf() {
   let params = new URLSearchParams()
   let docSource
   if (savedId) {
-    archiveButton(savedId)
-    deleteButton(savedId)
     status.textContent = '正在打开 PDF…'
     const rec = await loadSaved(savedId)
     document.title = document.querySelector('#title').textContent = rec.title || 'PDF'

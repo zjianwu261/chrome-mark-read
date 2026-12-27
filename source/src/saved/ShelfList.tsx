@@ -9,9 +9,9 @@ interface Props {
   current?: string
   open: string[]
   onOpen: (open: string[]) => void
-  /** The name field is open: for a new folder, or one to put this page into. */
-  naming?: { page?: string }
-  onNaming: (naming: { page?: string } | undefined) => void
+  /** The name field for a new folder is open. */
+  naming: boolean
+  onNaming: (naming: boolean) => void
   onCreate: (name: string) => void
   onRename: (from: string, to: string) => void
   onRemove: (name: string) => void
@@ -49,8 +49,8 @@ export function ShelfList({ groups, current, open, onOpen, naming, onNaming, onC
   return (
     <>
       <div className="mb-1 flex h-6 items-center gap-2">
-        {naming ? <NameField key={naming.page ?? ''} label={naming.page ? '放进新文件夹：输入名称，回车' : '新文件夹的名称，回车确定'} onDone={(n) => { onNaming(undefined); if (n) onCreate(n) }} />
-          : <button data-new-shelf className={small} onClick={() => onNaming({})}>＋ 新建文件夹</button>}
+        {naming ? <NameField label="新文件夹的名称，回车确定" onDone={(n) => { onNaming(false); if (n) onCreate(n) }} />
+          : <button data-new-shelf className={small} onClick={() => onNaming(true)}>＋ 新建文件夹</button>}
         {!naming && <span className="flex-1" />}
         {names.length > 1 && !naming && <button data-all-shelves className={small} onClick={() => onOpen(allOpen ? open.filter((n) => !names.includes(n)) : [...new Set([...open, ...names])])}>{allOpen ? '全部收起' : '全部展开'}</button>}
       </div>
@@ -74,7 +74,7 @@ export function ShelfList({ groups, current, open, onOpen, naming, onNaming, onC
               </>}
             </div>
             {isOpen && (pages.length ? <ul className="ml-2 mt-1 space-y-1 border-l-2 border-gray-200 pb-1 pl-2">{pages.map(card)}</ul>
-              : <p className="px-4 py-2 text-[11.5px] text-gray-400">空的。把文章拖进来，或点文章上的「⋯」选这个文件夹。</p>)}
+              : <p className="px-4 py-2 text-[11.5px] text-gray-400">空的。把文章拖进来，或在正文上方的「⋯」里选这个文件夹。</p>)}
           </section>
         )
       })}

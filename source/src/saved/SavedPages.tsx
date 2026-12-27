@@ -4,9 +4,7 @@ import { editPages, listPages, migratePages } from '../shared/pages'
 import { putHistory, type HistoryRecord } from '../shared/history'
 import type { DriveState } from '../background/drive'
 import { articleIds, getArticle, putArticle } from '../shared/idb'
-import { askAndDelete } from '../shared/deletePage'
 import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
-import { REFETCH_EDITED } from '../shared/pageEdits'
 import { READ_POS_PREFIX, isDone, type ReadPos } from '../shared/readPos'
 import { Nav } from './Nav'
 import { tagPages } from '../shared/autoTag'
@@ -68,11 +66,11 @@ export function SavedPages() {
   const [retrying, setRetrying] = useState(false)
   const [view, setViewState] = useState<View>(() => { const v = sessionStorage.getItem(VIEW_KEY); return v === 'done' || v === 'star' || v === 'archive' ? v : 'inbox' })
   const [tagPick, setTagPick] = useState(() => sessionStorage.getItem(TAG_KEY) || undefined)
-  const setView = (v: View) => { setViewState(v); sessionStorage.setItem(VIEW_KEY, v); setSearch(''); setTag(undefined); setNaming(undefined) }
+  const setView = (v: View) => { setViewState(v); sessionStorage.setItem(VIEW_KEY, v); setSearch(''); setTag(undefined); setNaming(false) }
   const setTag = (t: string | undefined) => { setTagPick(t); if (t) sessionStorage.setItem(TAG_KEY, t); else sessionStorage.removeItem(TAG_KEY) }
-  /** Folders made here that may still be empty, and the name field for a new one (for this page). */
+  /** Folders made here that may still be empty, and whether the name of a new one is being typed. */
   const [emptyShelves, setEmptyShelves] = useState<EmptyShelves>({})
-  const [naming, setNaming] = useState<{ page?: string }>()
+  const [naming, setNaming] = useState(false)
   const [drive, setDrive] = useState<DriveState>({ connected: false, status: '未连接' })
   /** The search field is a button until it is needed (and stays open while it filters). */
   const [searching, setSearching] = useState(false)
@@ -91,10 +89,13 @@ export function SavedPages() {
   }
   // 设置 → 导入 → 「去看看」: close the settings and show that file.
   const openImported = useRef<(id: string) => void>(() => {})
+  /** 「转成网页」 in the bar above a book or PDF. */
+  const convert = useRef<(id: string) => void>(() => {})
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       const d = e.data as { source?: string; type?: string; id?: string; on?: boolean }
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'unsaved') unsaved.current = !!d.on
+      if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'convert' && d.id) convert.current(d.id)
       if (e.origin === location.origin && d?.source === 'markread-settings' && d.type === 'open-page' && d.id) openImported.current(d.id)
     }
     window.addEventListener('message', onMessage)
@@ -177,21 +178,6 @@ export function SavedPages() {
     return () => { clearTimeout(timer); chrome.storage.onChanged.removeListener(listener) }
   }, [])
 
-  // 重新抓取 from the list: busy / error per article; the reader on the right reloads when it shows that one.
-  const [refetch, setRefetch] = useState<Record<string, string>>({})
-  const [reloadNonce, setReloadNonce] = useState(0)
-  const refetchPage = async (p: SavedPageEntry) => {
-    if (p.edited && !confirm(REFETCH_EDITED)) return
-    setRefetch((r) => ({ ...r, [p.id]: '正在重新抓取…' }))
-    const res = await chrome.runtime.sendMessage({ type: 'PAGE_REFETCH', id: p.id }).catch((e) => ({ ok: false, error: String(e) })) as { ok: boolean; error?: string }
-    setRefetch((r) => { const { [p.id]: _x, ...rest } = r; return res?.ok ? rest : { ...rest, [p.id]: `失败：${res?.error ?? '后台没有响应'}` } })
-    if (res?.ok && !unsaved.current) setReloadNonce((n) => n + 1)
-  }
-
-  const remove = async (p: SavedPageEntry) => {
-    await askAndDelete(p)
-  }
-
   // Entries open in the embedded reader on the right. The reader takes the article from the local
   // cache, else from Google Drive, and only as a last resort re-extracts the original page.
   const readerSrc = (url: string, title: string, id?: string) => {
@@ -247,8 +233,13 @@ export function SavedPages() {
       openReader(url, title, id)
       void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
     } catch (e) {
-      say(`失败：${e instanceof Error ? e.message : String(e)}`)
+      say(`转成网页失败：${e instanceof Error ? e.message : String(e)}`)
     }
+  }
+
+  convert.current = (id) => {
+    const p = (pages ?? []).find((x) => x.id === id)
+    if (p && (!converting[id] || converting[id].includes('失败'))) void convertBook(p)
   }
 
   /** A saved page's own record in the reader (also right after importing, before the list has reloaded). */
@@ -274,7 +265,6 @@ export function SavedPages() {
   const places = byPlace(all, finished)
   const inView = places[view]
   const tags = countTags(inView)
-  const knownTags = countTags(all).filter(([t]) => t !== DOCS_TAG)
   // The chosen tag may be gone by now (renamed, removed, none left here).
   const tag = tagPick && countTags(all).some(([t]) => t === tagPick) ? tagPick : undefined
   // Searching goes through everything, archived pages included; a chosen tag still applies.
@@ -297,7 +287,6 @@ export function SavedPages() {
     const name = matchShelf(typed, allShelves)
     if (!name || !shelfView) return
     await addShelf(shelfView, name)
-    if (naming?.page) await setShelf(naming.page, name)
     setOpenShelves([...new Set([...openShelves, name])])
   }
   const renameOpen = async (from: string, typed: string) => {
@@ -349,18 +338,17 @@ export function SavedPages() {
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
   const pendingCount = (pages ?? []).filter((p) => p.pending).length
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : undefined)
-  useEffect(() => { unsaved.current = false }, [current?.src, reloadNonce]) // another text there: nothing of it is changed
+  useEffect(() => { unsaved.current = false }, [current?.src]) // another text there: nothing of it is changed
   // Keep the article being read in sight in the list (opened, next one after a deletion, another view or tag chosen).
   const pageList = useRef<HTMLDivElement>(null)
   const listed = !!current && shown.some((p) => p.id === current.key)
   useEffect(() => { if (listed) pageList.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [current?.key, view, tag, listed])
 
   const card = (p: SavedPageEntry) => (
-    <PageCard key={p.id} page={p} active={current?.key === p.id} knownTags={knownTags} onTag={setTag} shelves={shelfView && allShelves}
-      onNewShelf={() => { setNaming({ page: p.id }); pageList.current?.parentElement?.scrollTo(0, 0) }}
+    <PageCard key={p.id} page={p} active={current?.key === p.id} onTag={setTag}
       progress={progress[p.id] ?? 0} readAt={sort === 'read' ? readAt[p.id] : undefined} local={localIds.has(p.id)} connected={drive.connected}
-      task={converting[p.id] ? (converting[p.id].startsWith('失败') ? `转成网页${converting[p.id]}` : converting[p.id]) : refetch[p.id] && (refetch[p.id].startsWith('失败') ? `重新抓取${refetch[p.id]}` : refetch[p.id])}
-      onOpen={() => openReader(p.url, p.title, p.id)} onDelete={() => void remove(p)} onRefetch={() => void refetchPage(p)} onConvert={() => void convertBook(p)} />
+      task={converting[p.id]}
+      onOpen={() => openReader(p.url, p.title, p.id)} />
   )
 
   return (
@@ -468,13 +456,19 @@ export function SavedPages() {
 
       {/* Right: the reader itself */}
       <main className="relative min-w-0 flex-1 bg-white">
+        {current && converting[current.key] && (
+          <p role="status" data-converting className={`absolute bottom-5 left-1/2 z-20 max-w-[80%] -translate-x-1/2 rounded-full border border-gray-200 bg-white px-4 py-1.5 text-[12.5px] shadow-md ${converting[current.key].includes('失败') ? 'text-red-600' : 'text-[#2563EB]'}`}>
+            {converting[current.key]}
+            {converting[current.key].includes('失败') && <button aria-label="关闭" className="pl-2 text-gray-400" onClick={() => setConverting((c) => { const { [current.key]: _, ...rest } = c; return rest })}>✕</button>}
+          </p>
+        )}
         {layout.leftHidden && (
           <button onClick={() => saveLayout({ leftHidden: false })} title="显示列表"
             className="absolute left-0 top-1/2 z-20 rounded-r-md border border-l-0 border-gray-200 bg-white px-1 py-3 text-[12px] leading-tight text-gray-600 shadow-sm hover:bg-gray-50"
             style={{ writingMode: 'vertical-rl' }}>列表 »</button>
         )}
         {current ? (
-          <iframe key={current.src + '#' + reloadNonce} src={current.src} title="阅读" className="h-full w-full border-0" />
+          <iframe key={current.src} src={current.src} title="阅读" className="h-full w-full border-0" />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-gray-400">
             {pages === null ? '加载中…' : '在左侧选择一篇文章开始阅读'}

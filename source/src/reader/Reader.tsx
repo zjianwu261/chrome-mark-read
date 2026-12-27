@@ -13,13 +13,10 @@ import { Markdown } from '../shared/Markdown'
 import { MARKDOWN_CSS } from '../shared/markdownCss'
 import { fetchRemoteArticle } from './remote'
 import { rangeAtPoint } from '../shared/caret'
-import { READ_DONE, isDone, posKey, type ReadPos } from '../shared/readPos'
-import { editPages, listPages } from '../shared/pages'
-import { setArchived, setDone, setStarred } from '../shared/pageEdits'
-import { StarButton, isStarred } from '../shared/Star'
-import { SAVED_PAGES_KEY } from '../shared/messages'
+import { READ_DONE, posKey, type ReadPos } from '../shared/readPos'
+import { editPages } from '../shared/pages'
+import { PageActions, useSavedPage } from '../shared/PageActions'
 import { REFETCH_EDITED } from '../shared/pageEdits'
-import { askAndDelete } from '../shared/deletePage'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { ReadingControls } from '../shared/ReadingControls'
 import { ReadingProgress } from '../shared/ReadingProgress'
@@ -36,8 +33,10 @@ const OPEN_SAVED_KEY = 'readerOpenSaved'
 const SIDEBAR_MIN_VIEWPORT = 1100
 const SIDEBAR_MIN_EMBED = 900
 /** Embedded: from these widths on, the bar has room for full button labels / for everything in one row. */
-const BAR_FULL_LABELS = 1300
-const BAR_ONE_ROW = 1060
+const BAR_FULL_LABELS = 1480
+const BAR_ONE_ROW = 1180
+/** Narrower than this the title gets a line of its own. */
+const BAR_TITLE_ROW = 660
 const REFETCHING = '正在重新抓取…'
 
 type View =
@@ -259,30 +258,19 @@ export function Reader() {
   // Paint the page's highlights onto the panel's copy of the text.
   const html = view.kind === 'ready' ? view.html : ''
 
-  // ---- Archive the saved article being read (稍后阅读) ----
+  // ---- The saved article being read (稍后阅读) ----
   const archiveId = savedId || PARAM_SAVED || ''
-  const [archived, setArchivedState] = useState<boolean>()
-  const [starred, setStarredState] = useState(false)
-  const [done, setDoneState] = useState(false)
+  const { page, pages } = useSavedPage(archiveId)
   // 重新抓取: re-extract the original page into this saved article, then show the new copy.
   const [refetching, setRefetching] = useState<string>()
   const refetch = async () => {
     if (!archiveId || refetching === REFETCHING) return
-    if ((await listPages()).find((p) => p.id === archiveId)?.edited && !confirm(REFETCH_EDITED)) return
+    if (page?.edited && !confirm(REFETCH_EDITED)) return
     setRefetching(REFETCHING)
     const res = await chrome.runtime.sendMessage({ type: 'PAGE_REFETCH', id: archiveId }).catch((e) => ({ ok: false, error: String(e) })) as { ok: boolean; error?: string }
     if (res?.ok) location.reload()
     else setRefetching(`重新抓取失败：${res?.error ?? '后台没有响应'}`)
   }
-  useEffect(() => {
-    if (!archiveId) return setArchivedState(undefined)
-    const look = () => void listPages().then((l) => { const rec = l.find((p) => p.id === archiveId); setArchivedState(!!rec?.archived); setStarredState(!!rec && isStarred(rec)); setDoneState(!!rec && isDone(rec)) })
-    look()
-    const listener = (c: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === 'local' && c[SAVED_PAGES_KEY]) look() }
-    chrome.storage.onChanged.addListener(listener)
-    return () => chrome.storage.onChanged.removeListener(listener)
-  }, [archiveId])
-
   // ---- 编辑: change the saved text itself (typos, leftover ads); the page's record and highlights stay. ----
   const [editText, setEditText] = useState<{ dirty: boolean; busy?: boolean; error?: string }>()
   const isEditing = !!editText
@@ -338,8 +326,8 @@ export function Reader() {
     return () => { tell(false); window.removeEventListener('beforeunload', ask) }
   }, [unsaved])
 
-  const remove = async (title: string) => {
-    if (!await askAndDelete({ id: archiveId, title }) || EMBED) return // embedded: the list moves on to the next one
+  const onDeleted = () => {
+    if (EMBED) return // the list moves on to the next one
     if (TAB_MODE) setView({ kind: 'error', message: '已删除，可以关闭这个页面了。' })
     else backToLive()
   }
@@ -610,7 +598,7 @@ export function Reader() {
   const openOptions = () => void chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS' })
   const openManager = () => openSavedPages()
   /** 目录; a converted book's chapters can also be saved as articles of their own. */
-  const tocList = toc.fromBook && archiveId && archived !== undefined && view.kind === 'ready' ? (
+  const tocList = toc.fromBook && page && view.kind === 'ready' ? (
     <BookToc entries={toc.entries} offsetTop={bars.top} content={content} onSave={async (articles) => {
       const within = (r: Range, m: Range) => r.compareBoundaryPoints(Range.START_TO_START, m) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, m) >= 0
       const { ids, updated, kept } = await savePieces(archiveId, { title: view.title, byline: view.byline, url: view.url }, articles.map(({ range, ...a }) => ({
@@ -630,29 +618,24 @@ export function Reader() {
   const brief = EMBED && vw < BAR_FULL_LABELS
   const twoRows = EMBED && vw < BAR_ONE_ROW
   const chip = 'chip flex-none whitespace-nowrap rounded-md px-2 py-0.5'
-  const saved = !!archiveId && archived !== undefined
   const when = view.kind === 'ready' && view.savedAt ? formatDay(view.savedAt) : ''
-  const articleActions = view.kind === 'ready' && (savedId || TAB_MODE) && (
+  const shown = view.kind === 'ready' ? view : undefined
+  const original = shown?.url || page?.url || ''
+  const isWeb = /^https?:/i.test(original)
+  // (Also while the text is loading or can't be read: such a page can still be deleted, tagged, fetched again.)
+  const own = <>
+    {page && shown && !shown.remote && <button data-edit className={chip} title="编辑：改正文和标题，删掉多余的段落、图片" onClick={() => setEditText({ dirty: false })}>{brief ? '编辑' : '✎ 编辑'}</button>}
+    {isWeb && <button data-original className={chip} title="打开原网页" onClick={() => void chrome.tabs.create({ url: original })}>{brief ? '原网页' : '打开原网页'}</button>}
+    {page && isWeb && (
+      <button data-refetch aria-label="重新抓取" className={chip} onClick={() => void refetch()} disabled={refetching === REFETCHING}
+        title="重新抓取：重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）">{refetching === REFETCHING ? '正在抓取…' : brief ? '↻' : '↻ 重新抓取'}</button>
+    )}
+  </>
+  const articleActions = (page || (shown && (savedId || TAB_MODE))) && (
     <>
-      {saved && <>
-        <button data-archive className={chip} onClick={() => void setArchived([archiveId], !archived)}
-          title={archived ? `放回${done ? '「读完」' : starred ? '「★ 星标」' : ' Inbox'}` : '归档：读完了、觉得还有用的。离开 Inbox 和「读完」，在「归档」里能找到'}>
-          {archived ? '取消归档' : brief ? '归档' : '🗄 归档'}
-        </button>
-        <button data-delete className={`${chip} hover:!text-red-600`} title="从稍后阅读里删除（Google Drive 上的文件移到回收站）"
-          onClick={() => void remove(view.title)}>{brief ? '删除' : '🗑 删除'}</button>
-        <button data-done className={chip} onClick={() => { setDoneState(!done); void setDone([archiveId], !done) }}
-          title={done ? '改回没读完（没加星、没归档的回到 Inbox）' : '标为读完，离开 Inbox（读到末尾会自动标）'}>{done ? '✓ 已读完' : '读完'}</button>
-        <StarButton on={starred} size={15} label={!brief} className={chip} onChange={(v) => { setStarredState(v); void setStarred(archiveId, v) }} />
-      </>}
-      {saved && !view.remote && <button data-edit className={chip} title="编辑：改正文和标题，删掉多余的段落、图片" onClick={() => setEditText({ dirty: false })}>{brief ? '编辑' : '✎ 编辑'}</button>}
-      {/^https?:/i.test(view.url) && <button data-original className={chip} title="打开原网页" onClick={() => void chrome.tabs.create({ url: view.url })}>{brief ? '原网页' : '打开原网页'}</button>}
-      {archiveId && !view.remote && /^https?:/i.test(view.url) && (
-        <button data-refetch aria-label="重新抓取" className={chip} onClick={() => void refetch()} disabled={refetching === REFETCHING}
-          title="重新抓取：重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）">{refetching === REFETCHING ? '正在抓取…' : brief ? '↻' : '↻ 重新抓取'}</button>
-      )}
-      {!(EMBED && vw < 480) && <span data-saved-at className="muted flex-none whitespace-nowrap" title={view.remote ? '已从原网页提取 · 已缓存' : `已保存${when && ` · ${when}`}`}>
-        {view.remote ? (brief ? '已缓存' : '已从原网页提取 · 已缓存') : brief ? when.slice(5) || '已保存' : `已保存${when && ` · ${when}`}`}
+      {page ? <PageActions key={page.id} page={page} pages={pages} brief={brief} className={chip} onDeleted={onDeleted}>{own}</PageActions> : own}
+      {shown && !(EMBED && vw < BAR_TITLE_ROW) && <span data-saved-at className="muted flex-none whitespace-nowrap" title={shown.remote ? '已从原网页提取 · 已缓存' : `已保存${when && ` · ${when}`}`}>
+        {shown.remote ? (brief ? '已缓存' : '已从原网页提取 · 已缓存') : brief ? when.slice(5) || '已保存' : `已保存${when && ` · ${when}`}`}
       </span>}
     </>
   )
@@ -662,10 +645,10 @@ export function Reader() {
       {/* One row above the text: which article this is (the list on the left marks the same one), then the reading settings. */}
       <div ref={topBar} className={`bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `px-4 ${twoRows ? 'flex-wrap gap-x-3 gap-y-1.5' : 'gap-3'}` : 'flex-wrap gap-2 px-3'}`}>
         {editText && view.kind === 'ready' ? <EditBar root={() => content.current} dirty={editText.dirty} busy={!!editText.busy} error={editText.error} onSave={() => saveText.current()} onCancel={cancelEdit} /> : <>
-        {EMBED && view.kind === 'ready' && (
-          <span className={`flex min-w-0 items-center gap-2 ${twoRows ? `basis-full ${vw < 480 ? 'flex-wrap' : ''}` : 'flex-1'}`} data-reading-title title={view.title}>
+        {EMBED && (shown || page) && (
+          <span className={`flex min-w-0 items-center gap-2 ${twoRows ? `basis-full ${vw < BAR_TITLE_ROW ? 'flex-wrap' : ''}` : 'flex-1'}`} data-reading-title title={shown?.title ?? page?.title}>
             <span className="h-3.5 w-1 flex-none rounded-full" style={{ background: 'var(--link)' }} aria-hidden />
-            <span className={`truncate font-medium ${vw < 480 ? 'max-w-[calc(100%-12px)]' : 'min-w-0'}`} style={{ color: 'var(--link)' }}>{view.title}</span>
+            <span className={`truncate font-medium ${vw < BAR_TITLE_ROW ? 'max-w-[calc(100%-12px)]' : 'min-w-0'}`} style={{ color: 'var(--link)' }}>{shown?.title ?? page?.title}</span>
             {/* Up here they stay in reach while the text scrolls. */}
             {articleActions}
           </span>
@@ -680,6 +663,7 @@ export function Reader() {
 
       <div className="flex flex-1 items-start">
       <div className="min-w-0 flex-1 px-5 py-6">
+        {refetching && refetching !== REFETCHING && <p role="status" className="mb-3 text-center text-[13px] text-red-600">{refetching}</p>}
         {view.kind === 'loading' && <p className="muted py-16 text-center text-sm">{view.message ?? '正在提取正文…'}</p>}
         {view.kind === 'error' && (
           <div className="py-16 text-center text-sm leading-relaxed">
@@ -696,7 +680,6 @@ export function Reader() {
                 {showBack && <button className="chip rounded-md px-2 py-0.5" onClick={backToLive}>返回当前网页</button>}
               </div>
             )}
-            {refetching && refetching !== REFETCHING && <p role="status" className="mb-3 text-[.78em] text-red-600">{refetching}</p>}
             <h1 ref={titleEl} contentEditable={isEditing || undefined} suppressContentEditableWarning>{view.title}</h1>
             <p className="muted" style={{ fontSize: '.8em', margin: '0 0 1.6em' }}>
               {[view.byline, view.siteName].filter(Boolean).join(' · ')}

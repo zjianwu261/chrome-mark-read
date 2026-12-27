@@ -1,6 +1,6 @@
-import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-DWHRjjWY.js";
-import { r as reactExports, j as jsxRuntimeExports, s as streamAiChat, l as lookupWord, N as NOTE_MAX } from "./idb-DmL6rQjH.js";
-import { r as recordHistory, P as PLACEHOLDER_TEXT, b as PLACEHOLDER_CONTEXT, c as renderPrompt } from "./history-DMMPXfsy.js";
+import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
+import { r as reactExports, j as jsxRuntimeExports, s as streamAiChat, l as lookupWord, N as NOTE_MAX } from "./idb-CnXp8Jd6.js";
+import { r as recordHistory, P as PLACEHOLDER_TEXT, b as PLACEHOLDER_CONTEXT, c as renderPrompt } from "./history-DhTeAvVJ.js";
 function singleWord(text) {
   const w = text.trim().replace(/^[^a-z]+|[^a-z]+$/gi, "").replace(/’/g, "'");
   if (/[\p{L}\p{N}]/u.test(text.replace(/’/g, "'").replace(w, ""))) return void 0;

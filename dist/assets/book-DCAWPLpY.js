@@ -1,12 +1,15 @@
-import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-DmL6rQjH.js";
+import "./modulepreload-polyfill-DaKOjhqt.js";
+import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-CnXp8Jd6.js";
 import { O as Overlayer } from "./view-BDW4FABV.js";
-import { B as BOOK_MIME, l as listPages } from "./pages-Dmezn2Po.js";
-import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-CFM1O6br.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, p as posKey, S as StarButton, s as setStarred, i as isStarred, a as setDone, b as askAndDelete, W as WIDTHS, R as ResizeHandle, c as setArchived, d as savePrefs } from "./ResizeHandle-m9M2bQY4.js";
+import { B as BOOK_MIME } from "./pages-BNgM8NTI.js";
+import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-k8VJu-aY.js";
+import { u as useSavedPage, P as PageActions } from "./PageActions-BAq85ntL.js";
+import { p as posKey } from "./useDismiss-CdpmH6oo.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
 import "./preload-helper-DChMlIcJ.js";
-import "./InlineExplanation-DHBwmuUn.js";
-import "./Markdown-DWHRjjWY.js";
-import "./history-DMMPXfsy.js";
+import "./InlineExplanation-Dl8cDr5_.js";
+import "./Markdown-CW9qZT3w.js";
+import "./history-DhTeAvVJ.js";
 function fixedEnd(range, x, y) {
   const rects = Array.from(range.getClientRects()).filter((r2) => r2.width > 0.5);
   const a = rects[0], b = rects[rects.length - 1];
@@ -595,7 +598,7 @@ function BookPage() {
   const hash = new URLSearchParams(location.hash.slice(1));
   const id = hash.get("saved") ?? "";
   const embed = hash.get("embed") === "1";
-  const [rec, setRec] = reactExports.useState();
+  const { page: rec, pages } = useSavedPage(id);
   const [file, setFile] = reactExports.useState();
   const [start, setStart] = reactExports.useState();
   const [error, setError] = reactExports.useState();
@@ -704,15 +707,6 @@ function BookPage() {
     void savePrefs(p);
   };
   reactExports.useEffect(() => {
-    const look = async () => setRec((await listPages()).find((p) => p.id === id));
-    void look();
-    const onChange = (c2) => {
-      if (c2.savedPages) void look();
-    };
-    chrome.storage.local.onChanged.addListener(onChange);
-    return () => chrome.storage.local.onChanged.removeListener(onChange);
-  }, [id]);
-  reactExports.useEffect(() => {
     if (!id) {
       setError("没有指定电子书。");
       return;
@@ -740,7 +734,6 @@ function BookPage() {
     setPct(Math.round(f * 100));
     void chrome.storage.local.set({ [posKey(id)]: { ratio: f, at: Date.now() } });
   };
-  const archive = () => void setArchived([id], !rec?.archived);
   const [pad, setPadState] = reactExports.useState(loadPad);
   const setPad = (p) => {
     setPadState(p);
@@ -773,31 +766,26 @@ function BookPage() {
       removeEventListener("blur", away);
     };
   }, [padOpen]);
+  const [vw, setVw] = reactExports.useState(innerWidth);
+  reactExports.useEffect(() => {
+    const f = () => setVw(innerWidth);
+    addEventListener("resize", f);
+    return () => removeEventListener("resize", f);
+  }, []);
   const c = BOOK_COLORS[prefs.theme];
   const btn = "rounded px-2 py-0.5 hover:opacity-80 disabled:opacity-30";
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex h-full flex-col", style: { background: c.bg, color: c.fg }, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "flex shrink-0 items-center gap-2 px-3 pt-1.5 text-[13px]", style: { borderColor: c.line }, children: [
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex h-full flex-col", style: { background: c.bg, color: c.fg, "--bg": c.bg, "--fg": c.fg, "--line": c.line, "--muted": c.muted, "--link": c.link }, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "flex shrink-0 flex-wrap items-center gap-x-1 gap-y-1 px-3 pt-1.5 text-[13px]", style: { borderColor: c.line }, children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded px-1 text-[11px] font-medium", style: { border: `1px solid ${c.line}` }, children: (rec?.format ?? "BOOK").toUpperCase() }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 flex-1 truncate font-medium", style: embed ? { color: c.link } : void 0, title: rec?.title, children: rec?.title ?? "" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-[80px] flex-1 truncate font-medium", style: embed ? { color: c.link } : void 0, title: rec?.title, children: rec?.title ?? "" }),
       pct != null && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { style: { color: c.muted }, className: "tabular-nums", children: [
         pct,
         "%"
       ] }),
-      rec && /* @__PURE__ */ jsxRuntimeExports.jsx(StarButton, { on: isStarred(rec), size: 15, className: btn, label: true, onChange: (v) => void setStarred(id, v) }),
-      rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, title: rec.done ? "改回没读完（没加星、没归档的回到 Inbox）" : "标为读完，离开 Inbox（读到末尾会自动标）", onClick: () => void setDone([id], !rec.done), children: rec.done ? "✓ 已读完" : "读完" }),
-      rec && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: archive, children: rec.archived ? "取消归档" : "🗄 归档" }),
-      rec && /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "button",
-        {
-          className: btn + " hover:text-red-600",
-          title: "从稍后阅读里删除（Google Drive 上的文件移到回收站）",
-          onClick: () => void askAndDelete(rec).then((ok) => {
-            if (ok && !embed) setError("已删除，可以关闭这个页面了。");
-          }),
-          children: "🗑 删除"
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn, onClick: () => setShowToc(!showToc), "aria-pressed": showToc, title: showToc ? "收起目录" : "显示目录", children: "☰ 目录" })
+      rec && /* @__PURE__ */ jsxRuntimeExports.jsx(PageActions, { page: rec, pages, brief: vw < 900, className: btn + " flex-none whitespace-nowrap", onDeleted: () => {
+        if (!embed) setError("已删除，可以关闭这个页面了。");
+      } }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: btn + " flex-none whitespace-nowrap", onClick: () => setShowToc(!showToc), "aria-pressed": showToc, title: showToc ? "收起目录" : "显示目录", children: "☰ 目录" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "relative flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-[12px]", style: { borderColor: c.line }, children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingControls, { prefs, onChange: (patch) => setPrefs({ ...prefs, ...patch }) }),

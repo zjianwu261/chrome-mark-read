@@ -1,12 +1,13 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-CfB4EliF.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
-import { g as getArticle, r as reactExports, j as jsxRuntimeExports, b as articleIds, a as putArticle, c as clientExports } from "./idb-DmL6rQjH.js";
-import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e as createDeepSeekProvider, f as fileExcerpt, i as importFiles } from "./importFiles-BJcRsToR.js";
+import "./modulepreload-polyfill-DaKOjhqt.js";
+import { g as getArticle, r as reactExports, j as jsxRuntimeExports, b as articleIds, a as putArticle, c as clientExports } from "./idb-CnXp8Jd6.js";
+import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e as createDeepSeekProvider, f as fileExcerpt, i as importFiles } from "./importFiles-CSSe6rMz.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
-import { l as listPages, e as editPages, i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages } from "./pages-Dmezn2Po.js";
-import { g as getSettings, p as putHistory } from "./history-DMMPXfsy.js";
-import { t as toInbox, a as setDone, s as setStarred, c as setArchived, f as isDone, e as READ_DONE, i as isStarred, j as StarIcon, S as StarButton, l as loadPrefs, o as onPrefsChanged, R as ResizeHandle, k as READ_POS_PREFIX, g as REFETCH_EDITED, b as askAndDelete } from "./ResizeHandle-m9M2bQY4.js";
-import { t as tagsOf, c as countTags, D as DOCS_TAG, a as addTags, b as cleanTag, T as TAG_MAX, r as removeTag, d as renameTag, s as setTags, e as allTagsOf } from "./tags-DZbis_bs.js";
-import { c as clearTagQueue, T as TAG_QUEUE_KEY, t as tagNew } from "./tagQueue-zIhoITyx.js";
+import { l as listPages, i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, e as editPages } from "./pages-BNgM8NTI.js";
+import { g as getSettings, p as putHistory } from "./history-DhTeAvVJ.js";
+import { l as loadPrefs, o as onPrefsChanged, R as ResizeHandle } from "./ResizeHandle-BTPV9rje.js";
+import { t as tagsOf, g as countTags, D as DOCS_TAG, o as addTags, q as cleanTag, u as useDismiss, T as TAG_MAX, r as removeTag, v as toInbox, e as setDone, f as setStarred, d as setArchived, w as renameTag, i as isDone, R as READ_DONE, b as isStarred, x as StarIcon, h as SHELF_MAX, y as allTagsOf, z as groupByShelf, c as shelfNames, l as setShelf, A as READ_POS_PREFIX, j as SHELVES_KEY, B as hasShelves, n as setTags, s as shelfOf, C as removeShelf, m as matchShelf, E as renameShelf, k as addShelf } from "./useDismiss-CdpmH6oo.js";
+import { c as clearTagQueue, T as TAG_QUEUE_KEY, t as tagNew } from "./tagQueue-CFNfnxoa.js";
 function getProvider(settings) {
   switch (settings.provider) {
     case "deepseek":
@@ -103,35 +104,6 @@ async function tagPages(ids, { onProgress, add, readFile } = {}) {
   }
   onProgress?.(todo.length, todo.length);
   return out;
-}
-function useDismiss(open, box, onClose) {
-  reactExports.useEffect(() => {
-    if (!open) return;
-    const inside = (e) => e.target instanceof Node && !!box.current?.contains(e.target);
-    const click = (e) => {
-      if (!inside(e)) {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    const scroll = (e) => {
-      if (!inside(e)) onClose();
-    };
-    const esc = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("click", click, true);
-    window.addEventListener("scroll", scroll, { capture: true, passive: true });
-    window.addEventListener("keydown", esc);
-    window.addEventListener("blur", onClose);
-    return () => {
-      window.removeEventListener("click", click, true);
-      window.removeEventListener("scroll", scroll, true);
-      window.removeEventListener("keydown", esc);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [open]);
 }
 const SORTS = { read: "最近阅读", added: "最近添加", title: "标题" };
 const DEFAULT_SORT = "read";
@@ -370,37 +342,6 @@ function Nav({ roomy, tagged, syncing, onRefresh, view, counts, tags, tag, onVie
     ] })
   ] });
 }
-const SHELF_MAX = 24;
-const hasShelves = (view) => view === "star" || view === "archive";
-const SHELVES_KEY = "emptyShelves";
-const cleanShelf = (name) => name.replace(/\s+/g, " ").trim().slice(0, SHELF_MAX).trim();
-const shelfOf = (p) => typeof p.shelf === "string" && cleanShelf(p.shelf) || void 0;
-const byName = (a, b) => a.localeCompare(b, "zh", { numeric: true });
-const shelfNames = (pages, extra = []) => [.../* @__PURE__ */ new Set([...pages.flatMap((p) => shelfOf(p) ?? []), ...extra])].sort(byName);
-function groupByShelf(pages, extra = []) {
-  return { shelves: shelfNames(pages, extra).map((s) => [s, pages.filter((p) => shelfOf(p) === s)]), loose: pages.filter((p) => !shelfOf(p)) };
-}
-const matchShelf = (typed, names) => {
-  const name = cleanShelf(typed);
-  return names.find((n) => n.toLowerCase() === name.toLowerCase()) ?? (name || void 0);
-};
-const change = (match, shelf) => editPages((l) => l.map((p) => match(p) && !p.deleted && shelfOf(p) !== shelf ? { ...p, shelf, updatedAt: Date.now() } : p));
-const editEmpty = async (edit, only) => {
-  const cur = (await chrome.storage.local.get(SHELVES_KEY))[SHELVES_KEY] ?? {};
-  const next = { ...cur };
-  for (const v of only ? [only] : ["star", "archive"]) next[v] = [...new Set(edit(cur[v] ?? []))];
-  await chrome.storage.local.set({ [SHELVES_KEY]: next });
-};
-const setShelf = (id, shelf) => change((p) => p.id === id, shelf);
-const addShelf = (view, name) => editEmpty((l) => [...l, name], view);
-async function renameShelf(from, to) {
-  await editEmpty((l) => l.map((n) => n === from ? to : n));
-  await change((p) => shelfOf(p) === from, to);
-}
-async function removeShelf(name) {
-  await editEmpty((l) => l.filter((n) => n !== name));
-  await change((p) => shelfOf(p) === name, void 0);
-}
 const day = (iso) => new Date(iso).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
 const full = (iso) => new Date(iso).toLocaleString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 function formatSize(bytes) {
@@ -408,24 +349,10 @@ function formatSize(bytes) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
-function PageCard({ page: p, active, knownTags, onTag, shelves, onNewShelf, progress, readAt, local, connected, task, onOpen, onDelete, onRefetch, onConvert }) {
-  const btn = "whitespace-nowrap rounded px-1.5 py-0.5 hover:bg-gray-100";
+function PageCard({ page: p, active, onTag, progress, readAt, local, connected, task, onOpen }) {
   const done = isDone(p, progress);
   const busy = !!task && !task.includes("失败");
   const tags = tagsOf(p);
-  const [draft, setDraft] = reactExports.useState();
-  const saveTags = () => {
-    if (draft != null) void setTags({ [p.id]: draft.split(/[,，、\s#＃]+/) });
-    setDraft(void 0);
-  };
-  const more = (v) => {
-    if (v === "refetch") onRefetch();
-    else if (v === "convert") onConvert();
-    else if (v === "new-shelf") onNewShelf?.();
-    else if (v === "no-shelf") void setShelf(p.id, void 0);
-    else if (v.startsWith("shelf:")) void setShelf(p.id, v.slice(6));
-    else if (v === "drive") window.open(`https://drive.google.com/file/d/${p.driveFileId}/view`, "_blank", "noreferrer");
-  };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(
     "li",
     {
@@ -467,72 +394,6 @@ function PageCard({ page: p, active, knownTags, onTag, shelves, onNewShelf, prog
           !local && p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", title: "正文在 Google Drive 上，打开时下载到这台电脑", children: "未下载" }),
           !p.driveFileId && !p.pending && !isFileEntry(p) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", title: "Drive 上没有这篇的文件，打开时会重新读取原网页", children: "仅原网页" })
         ] }),
-        draft != null && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { onClick: (e) => e.stopPropagation(), className: "mt-1", "data-tag-editor": true, children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "input",
-            {
-              autoFocus: true,
-              value: draft,
-              onChange: (e) => setDraft(e.target.value),
-              "aria-label": "标签",
-              placeholder: "标签，用逗号分开",
-              onKeyDown: (e) => {
-                if (e.key === "Enter") saveTags();
-                else if (e.key === "Escape") setDraft(void 0);
-              },
-              className: "w-full rounded-md border border-[#2563EB] bg-white px-2 py-0.5 text-[12px] outline-none"
-            }
-          ),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-1 flex max-h-[44px] flex-wrap gap-1 overflow-hidden text-[11px]", onMouseDown: (e) => e.preventDefault(), children: [
-            knownTags.map(([t]) => t).filter((t) => !tagsOf({ tags: draft.split(/[,，、\s#＃]+/) }).includes(t)).slice(0, 12).map((t) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "rounded border border-gray-200 px-1 text-gray-500 hover:border-[#2563EB] hover:text-[#2563EB]", onClick: () => setDraft([...tagsOf({ tags: draft.split(/[,，、\s#＃]+/) }), t].join("，")), children: [
-              "#",
-              t
-            ] }, t)),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ml-auto rounded bg-[#2563EB] px-2 text-white", onClick: saveTags, children: "保存" })
-          ] })
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs(
-          "div",
-          {
-            hidden: draft != null,
-            onClick: (e) => e.stopPropagation(),
-            "data-card-actions": true,
-            className: "absolute bottom-1 right-1 card-actions items-center gap-0.5 rounded-md border border-gray-200 bg-white px-1 text-[11px] text-gray-500 shadow-sm",
-            children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx(StarButton, { on: isStarred(p), size: 13, className: btn, onChange: (v) => void setStarred(p.id, v) }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => void setDone([p.id], !done), className: btn, title: done ? "改回没读完（没加星、没归档的回到 Inbox）" : "标为读完，离开 Inbox", children: done ? "未读完" : "读完" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx(
-                "button",
-                {
-                  onClick: () => void setArchived([p.id], !p.archived),
-                  className: btn,
-                  title: p.archived ? "取消归档" : "归档后离开 Inbox，在「归档」里能找到",
-                  children: p.archived ? "取消归档" : "归档"
-                }
-              ),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: onDelete, className: btn + " hover:text-red-600", children: "删除" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: () => setDraft(tags.join("，")), className: btn, title: "改标签", children: "标签" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: "", onChange: (e) => more(e.target.value), "aria-label": "更多操作", title: shelves ? "放进文件夹、重新抓取、转成网页…" : "重新抓取、转成网页…", className: "w-[26px] rounded bg-white py-0.5 text-[11px] outline-none hover:bg-gray-100", children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", hidden: true, children: "⋯" }),
-                !isFileEntry(p) && /^https?:/i.test(p.url) && /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "refetch", disabled: busy, children: "重新抓取" }),
-                (p.kind === "pdf" || p.kind === "ebook" && p.format !== "cbz") && /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "convert", disabled: busy, children: "转成网页" }),
-                p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "drive", children: "在 Google Drive 中打开" }),
-                shelves && /* @__PURE__ */ jsxRuntimeExports.jsxs("optgroup", { label: "放进文件夹", children: [
-                  shelves.filter((s) => s !== shelfOf(p)).map((s) => /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: "shelf:" + s, children: [
-                    "📁 ",
-                    s
-                  ] }, s)),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "new-shelf", children: "＋ 新建文件夹…" }),
-                  shelfOf(p) && /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: "no-shelf", children: [
-                    "移出「",
-                    shelfOf(p),
-                    "」"
-                  ] })
-                ] })
-              ] })
-            ]
-          }
-        ),
         task && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: `mt-0.5 text-[11px] ${busy ? "text-[#2563EB]" : "text-red-600"}`, children: task })
       ]
     }
@@ -599,10 +460,10 @@ function ShelfList({ groups, current, open, onOpen, naming, onNaming, onCreate, 
   const small = "flex-none rounded px-1 text-[11px] text-gray-500 hover:text-[#2563EB]";
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-1 flex h-6 items-center gap-2", children: [
-      naming ? /* @__PURE__ */ jsxRuntimeExports.jsx(NameField, { label: naming.page ? "放进新文件夹：输入名称，回车" : "新文件夹的名称，回车确定", onDone: (n) => {
-        onNaming(void 0);
+      naming ? /* @__PURE__ */ jsxRuntimeExports.jsx(NameField, { label: "新文件夹的名称，回车确定", onDone: (n) => {
+        onNaming(false);
         if (n) onCreate(n);
-      } }, naming.page ?? "") : /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-new-shelf": true, className: small, onClick: () => onNaming({}), children: "＋ 新建文件夹" }),
+      } }) : /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-new-shelf": true, className: small, onClick: () => onNaming(true), children: "＋ 新建文件夹" }),
       !naming && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
       names.length > 1 && !naming && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-all-shelves": true, className: small, onClick: () => onOpen(allOpen ? open.filter((n) => !names.includes(n)) : [.../* @__PURE__ */ new Set([...open, ...names])]), children: allOpen ? "全部收起" : "全部展开" })
     ] }),
@@ -636,7 +497,7 @@ function ShelfList({ groups, current, open, onOpen, naming, onNaming, onCreate, 
             /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: `${small} hover:!text-red-600`, title: "只删文件夹，里面的文章不会被删除", onClick: () => onRemove(name), children: "删除" })
           ] })
         ] }) }),
-        isOpen && (pages.length ? /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "ml-2 mt-1 space-y-1 border-l-2 border-gray-200 pb-1 pl-2", children: pages.map(card) }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "px-4 py-2 text-[11.5px] text-gray-400", children: "空的。把文章拖进来，或点文章上的「⋯」选这个文件夹。" }))
+        isOpen && (pages.length ? /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "ml-2 mt-1 space-y-1 border-l-2 border-gray-200 pb-1 pl-2", children: pages.map(card) }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "px-4 py-2 text-[11.5px] text-gray-400", children: "空的。把文章拖进来，或在正文上方的「⋯」里选这个文件夹。" }))
       ] }, name);
     }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { "data-shelf": "", className: `rounded-lg ${ring("loose")}`, ...drop("loose", void 0), children: [
@@ -701,7 +562,7 @@ function SavedPages() {
     sessionStorage.setItem(VIEW_KEY, v);
     setSearch("");
     setTag(void 0);
-    setNaming(void 0);
+    setNaming(false);
   };
   const setTag = (t) => {
     setTagPick(t);
@@ -709,7 +570,7 @@ function SavedPages() {
     else sessionStorage.removeItem(TAG_KEY);
   };
   const [emptyShelves, setEmptyShelves] = reactExports.useState({});
-  const [naming, setNaming] = reactExports.useState();
+  const [naming, setNaming] = reactExports.useState(false);
   const [drive, setDrive] = reactExports.useState({ connected: false, status: "未连接" });
   const [searching, setSearching] = reactExports.useState(false);
   const [syncUsed, setSyncUsed] = reactExports.useState(0);
@@ -724,10 +585,13 @@ function SavedPages() {
   };
   const openImported = reactExports.useRef(() => {
   });
+  const convert = reactExports.useRef(() => {
+  });
   reactExports.useEffect(() => {
     const onMessage = (e) => {
       const d = e.data;
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "unsaved") unsaved.current = !!d.on;
+      if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "convert" && d.id) convert.current(d.id);
       if (e.origin === location.origin && d?.source === "markread-settings" && d.type === "open-page" && d.id) openImported.current(d.id);
     };
     window.addEventListener("message", onMessage);
@@ -821,21 +685,6 @@ function SavedPages() {
       chrome.storage.onChanged.removeListener(listener);
     };
   }, []);
-  const [refetch, setRefetch] = reactExports.useState({});
-  const [reloadNonce, setReloadNonce] = reactExports.useState(0);
-  const refetchPage = async (p) => {
-    if (p.edited && !confirm(REFETCH_EDITED)) return;
-    setRefetch((r) => ({ ...r, [p.id]: "正在重新抓取…" }));
-    const res = await chrome.runtime.sendMessage({ type: "PAGE_REFETCH", id: p.id }).catch((e) => ({ ok: false, error: String(e) }));
-    setRefetch((r) => {
-      const { [p.id]: _x, ...rest } = r;
-      return res?.ok ? rest : { ...rest, [p.id]: `失败：${res?.error ?? "后台没有响应"}` };
-    });
-    if (res?.ok && !unsaved.current) setReloadNonce((n) => n + 1);
-  };
-  const remove = async (p) => {
-    await askAndDelete(p);
-  };
   const readerSrc = (url, title, id) => {
     const pdf = id ? (pages ?? []).find((p) => p.id === id && p.kind === "pdf") : void 0;
     if (pdf) return chrome.runtime.getURL(`pdf/index.html#saved=${encodeURIComponent(pdf.id)}`);
@@ -896,8 +745,12 @@ function SavedPages() {
       void chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
       });
     } catch (e) {
-      say(`失败：${e instanceof Error ? e.message : String(e)}`);
+      say(`转成网页失败：${e instanceof Error ? e.message : String(e)}`);
     }
+  };
+  convert.current = (id) => {
+    const p = (pages ?? []).find((x) => x.id === id);
+    if (p && (!converting[id] || converting[id].includes("失败"))) void convertBook(p);
   };
   const openById = async (id) => {
     const p = (await listPages()).find((x) => x.id === id);
@@ -921,7 +774,6 @@ function SavedPages() {
   const places = byPlace(all, finished);
   const inView = places[view];
   const tags = countTags(inView);
-  const knownTags = countTags(all).filter(([t]) => t !== DOCS_TAG);
   const tag = tagPick && countTags(all).some(([t]) => t === tagPick) ? tagPick : void 0;
   const shown = (q ? all : inView).filter((p) => (!tag || allTagsOf(p).includes(tag)) && (!q || [p.title, p.url, p.siteName, ...allTagsOf(p)].some((s) => (s ?? "").toLowerCase().includes(q))));
   const sort = layout.sort && layout.sort in SORTS ? layout.sort : DEFAULT_SORT;
@@ -939,7 +791,6 @@ function SavedPages() {
     const name = matchShelf(typed, allShelves);
     if (!name || !shelfView) return;
     await addShelf(shelfView, name);
-    if (naming?.page) await setShelf(naming.page, name);
     setOpenShelves([.../* @__PURE__ */ new Set([...openShelves, name])]);
   };
   const renameOpen = async (from, typed) => {
@@ -990,7 +841,7 @@ function SavedPages() {
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : void 0);
   reactExports.useEffect(() => {
     unsaved.current = false;
-  }, [current?.src, reloadNonce]);
+  }, [current?.src]);
   const pageList = reactExports.useRef(null);
   const listed = !!current && shown.some((p) => p.id === current.key);
   reactExports.useEffect(() => {
@@ -1001,22 +852,13 @@ function SavedPages() {
     {
       page: p,
       active: current?.key === p.id,
-      knownTags,
       onTag: setTag,
-      shelves: shelfView && allShelves,
-      onNewShelf: () => {
-        setNaming({ page: p.id });
-        pageList.current?.parentElement?.scrollTo(0, 0);
-      },
       progress: progress[p.id] ?? 0,
       readAt: sort === "read" ? readAt[p.id] : void 0,
       local: localIds.has(p.id),
       connected: drive.connected,
-      task: converting[p.id] ? converting[p.id].startsWith("失败") ? `转成网页${converting[p.id]}` : converting[p.id] : refetch[p.id] && (refetch[p.id].startsWith("失败") ? `重新抓取${refetch[p.id]}` : refetch[p.id]),
-      onOpen: () => openReader(p.url, p.title, p.id),
-      onDelete: () => void remove(p),
-      onRefetch: () => void refetchPage(p),
-      onConvert: () => void convertBook(p)
+      task: converting[p.id],
+      onOpen: () => openReader(p.url, p.title, p.id)
     },
     p.id
   );
@@ -1214,6 +1056,13 @@ function SavedPages() {
       /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: chrome.runtime.getURL("options/index.html"), title: "设置", className: "h-full w-full border-0" })
     ] }) }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "relative min-w-0 flex-1 bg-white", children: [
+      current && converting[current.key] && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { role: "status", "data-converting": true, className: `absolute bottom-5 left-1/2 z-20 max-w-[80%] -translate-x-1/2 rounded-full border border-gray-200 bg-white px-4 py-1.5 text-[12.5px] shadow-md ${converting[current.key].includes("失败") ? "text-red-600" : "text-[#2563EB]"}`, children: [
+        converting[current.key],
+        converting[current.key].includes("失败") && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "aria-label": "关闭", className: "pl-2 text-gray-400", onClick: () => setConverting((c) => {
+          const { [current.key]: _, ...rest } = c;
+          return rest;
+        }), children: "✕" })
+      ] }),
       layout.leftHidden && /* @__PURE__ */ jsxRuntimeExports.jsx(
         "button",
         {
@@ -1224,7 +1073,7 @@ function SavedPages() {
           children: "列表 »"
         }
       ),
-      current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src + "#" + reloadNonce) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" })
+      current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" })
     ] })
   ] });
 }

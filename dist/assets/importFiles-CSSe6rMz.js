@@ -1,8 +1,8 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-CfB4EliF.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
-import { c as BOOK_ACCEPT, d as bookFormat, l as listPages, b as isFileEntry, B as BOOK_MIME, e as editPages } from "./pages-Dmezn2Po.js";
+import { c as BOOK_ACCEPT, d as bookFormat, l as listPages, b as isFileEntry, B as BOOK_MIME, e as editPages } from "./pages-BNgM8NTI.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
-import { a as putArticle } from "./idb-DmL6rQjH.js";
-import { t as tagNew } from "./tagQueue-zIhoITyx.js";
+import { a as putArticle } from "./idb-CnXp8Jd6.js";
+import { t as tagNew } from "./tagQueue-CFNfnxoa.js";
 async function fileExcerpt(art, format = "epub") {
   const read = async () => {
     if (art.pdf) return (await __vitePreload(async () => {

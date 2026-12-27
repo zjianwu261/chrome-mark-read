@@ -18,6 +18,7 @@ const requiredFiles = [
   'manifest.json',
   'explanation/index.html',
   'pdf/index.html',
+  'pdf/actions.js',
   'pdf/vendor/build/pdf.worker.min.mjs',
   'popup/index.html',
   'options/index.html',

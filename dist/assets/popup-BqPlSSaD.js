@@ -1,6 +1,7 @@
-import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-DmL6rQjH.js";
+import "./modulepreload-polyfill-DaKOjhqt.js";
+import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-CnXp8Jd6.js";
 import { o as openSavedPages } from "./openSaved-CvMFAU46.js";
-import { f as findSamePage, l as listPages } from "./pages-Dmezn2Po.js";
+import { f as findSamePage, l as listPages } from "./pages-BNgM8NTI.js";
 function App() {
   const [saving, setSaving] = reactExports.useState(false);
   const [saveResult, setSaveResult] = reactExports.useState(null);
