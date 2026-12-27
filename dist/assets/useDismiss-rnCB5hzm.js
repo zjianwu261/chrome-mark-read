@@ -25,6 +25,15 @@ function onPlainKey(key, act, atOnce = false) {
     window.removeEventListener("keyup", up);
   };
 }
+function onAltKey(key, act) {
+  const down = (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.code !== "Key" + key) return;
+    e.preventDefault();
+    act();
+  };
+  window.addEventListener("keydown", down);
+  return () => window.removeEventListener("keydown", down);
+}
 const STARRED = 5;
 const isStarred = (p) => p.rating === STARRED;
 function StarIcon({ on, size = 14 }) {
@@ -170,41 +179,42 @@ function useDismiss(open, box, onClose, { scroll: onScroll = true } = {}) {
   }, [open]);
 }
 export {
-  StarIcon as A,
-  allTagsOf as B,
-  groupByShelf as C,
+  renameTag as A,
+  StarIcon as B,
+  allTagsOf as C,
   DOCS_TAG as D,
-  READ_POS_PREFIX as E,
+  groupByShelf as E,
   hasShelves as F,
-  removeShelf as G,
-  renameShelf as H,
+  READ_POS_PREFIX as G,
+  removeShelf as H,
+  renameShelf as I,
   READ_DONE as R,
   StarButton as S,
   TAG_MAX as T,
   REFETCH_EDITED as a,
-  isDone as b,
-  isStarred as c,
-  shelfNames as d,
-  setDone as e,
-  setStarred as f,
-  countTags as g,
-  setArchived as h,
+  onAltKey as b,
+  isDone as c,
+  isStarred as d,
+  shelfNames as e,
+  setDone as f,
+  setStarred as g,
+  countTags as h,
   isField as i,
-  SHELF_MAX as j,
+  setArchived as j,
   keyOf as k,
-  SHELVES_KEY as l,
-  matchShelf as m,
-  addShelf as n,
+  SHELF_MAX as l,
+  SHELVES_KEY as m,
+  matchShelf as n,
   onPlainKey as o,
   posKey as p,
-  setShelf as q,
-  setTags as r,
+  addShelf as q,
+  setShelf as r,
   shelfOf as s,
   tagsOf as t,
   useDismiss as u,
-  addTags as v,
-  cleanTag as w,
-  removeTag as x,
-  toInbox as y,
-  renameTag as z
+  setTags as v,
+  addTags as w,
+  cleanTag as x,
+  removeTag as y,
+  toInbox as z
 };

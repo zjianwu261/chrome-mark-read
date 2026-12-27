@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { askAndDelete } from './deletePage'
-import { onPlainKey } from './keys'
+import { onAltKey, onPlainKey } from './keys'
 import { SAVED_PAGES_KEY, type SavedPageEntry } from './messages'
 import { setArchived, setDone, setStarred } from './pageEdits'
 import { listPages } from './pages'
@@ -71,8 +71,13 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
   useDismiss(open === 'tags', box, close)
   useDismiss(open === 'more', more, close)
 
-  // R: 刷新 is a button of the list page, also while the text has the focus.
-  useEffect(() => inListPage() ? onPlainKey('R', () => window.parent.postMessage({ source: 'markread-reader', type: 'refresh' }, location.origin), true) : undefined, [])
+  // Keys of the list page, also while the text has the focus: R 刷新, Alt+V shows this page's place in the list.
+  useEffect(() => {
+    if (!inListPage()) return
+    const tell = (type: string) => () => window.parent.postMessage({ source: 'markread-reader', type }, location.origin)
+    const offs = [onPlainKey('R', tell('refresh'), true), onAltKey('V', tell('locate'))]
+    return () => offs.forEach((off) => off())
+  }, [])
 
   const done = isDone(p)
   const tags = tagsOf(p)

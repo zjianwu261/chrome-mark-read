@@ -23,3 +23,14 @@ export function onPlainKey(key: string, act: () => void, atOnce = false): () => 
   window.addEventListener('keyup', up)
   return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
 }
+
+/** Runs `act` on Alt + this letter, wherever the focus is (by its place on the keyboard: a Mac types √ with ⌥V). */
+export function onAltKey(key: string, act: () => void): () => void {
+  const down = (e: KeyboardEvent) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.code !== 'Key' + key) return
+    e.preventDefault()
+    act()
+  }
+  window.addEventListener('keydown', down)
+  return () => window.removeEventListener('keydown', down)
+}

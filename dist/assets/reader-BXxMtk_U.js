@@ -1,11 +1,11 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { g as getArticle, a as putArticle, r as reactExports, j as jsxRuntimeExports, L as LOCAL_HL_PREFIX, e as editHighlights, N as NOTE_MAX, p as pushExplain, d as dropExplain, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-DLy2J2qc.js";
-import { t as tagsOf, o as onPlainKey, p as posKey, R as READ_DONE, a as REFETCH_EDITED } from "./useDismiss-DHXsT3Y-.js";
+import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as ReadingControls } from "./ReadingControls-XEX4i0yo.js";
+import { t as tagsOf, o as onPlainKey, p as posKey, R as READ_DONE, a as REFETCH_EDITED } from "./useDismiss-rnCB5hzm.js";
 import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-BNgM8NTI.js";
-import { u as useSavedPage, P as PageActions } from "./PageActions-lEHmvX-O.js";
+import { u as useSavedPage, P as PageActions } from "./PageActions-rT6qwYQZ.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
 import { t as tagNew } from "./tagQueue-CFNfnxoa.js";
 import "./InlineExplanation-Dl8cDr5_.js";

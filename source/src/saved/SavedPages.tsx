@@ -8,7 +8,7 @@ import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
 import { READ_POS_PREFIX, isDone, type ReadPos } from '../shared/readPos'
 import { Nav } from './Nav'
 import { tagPages } from '../shared/autoTag'
-import { onPlainKey } from '../shared/keys'
+import { onAltKey, onPlainKey } from '../shared/keys'
 import { fileExcerpt } from '../shared/fileExcerpt'
 import { TAG_QUEUE_KEY, clearTagQueue, tagNew, type TagQueue } from '../shared/tagQueue'
 import { DOCS_TAG, allTagsOf, countTags, setTags, tagsOf } from '../shared/tags'
@@ -92,6 +92,8 @@ export function SavedPages() {
   const openImported = useRef<(id: string) => void>(() => {})
   /** R, here or in the text on the right: the same as 刷新 (but never starts signing in). */
   const refreshKey = useRef(() => {})
+  /** Alt+V: where the article being read is in the list. */
+  const locate = useRef(() => {})
   /** 「转成网页」 in the bar above a book or PDF. */
   const convert = useRef<(id: string) => void>(() => {})
   useEffect(() => {
@@ -100,6 +102,7 @@ export function SavedPages() {
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'unsaved') unsaved.current = !!d.on
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'convert' && d.id) convert.current(d.id)
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'refresh') refreshKey.current()
+      if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'locate') locate.current()
       if (e.origin === location.origin && d?.source === 'markread-settings' && d.type === 'open-page' && d.id) openImported.current(d.id)
     }
     window.addEventListener('message', onMessage)
@@ -110,6 +113,7 @@ export function SavedPages() {
   const frame = useRef<HTMLIFrameElement>(null)
   useEffect(() => settingsOpen ? undefined : onPlainKey('E', () => frame.current?.contentWindow?.postMessage({ source: 'markread-list', type: 'edit' }, location.origin)), [settingsOpen])
   useEffect(() => settingsOpen ? undefined : onPlainKey('R', () => refreshKey.current(), true), [settingsOpen])
+  useEffect(() => settingsOpen ? undefined : onAltKey('V', () => locate.current()), [settingsOpen])
   useEffect(() => {
     if (!settingsOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSettingsOpen(false) }
@@ -352,6 +356,26 @@ export function SavedPages() {
   useEffect(() => { unsaved.current = false }, [current?.src]) // another text there: nothing of it is changed
   // Keep the article being read in sight in the list (opened, next one after a deletion, another view or tag chosen).
   const pageList = useRef<HTMLDivElement>(null)
+  // Alt+V: go to the place (Inbox / 读完 / ★ / 归档) the article is in, open its folder, and point it out.
+  const [found, setFound] = useState<{ id: string }>()
+  locate.current = () => {
+    const p = all.find((x) => x.id === current?.key)
+    if (!p) return
+    const has = (v: View) => places[v].includes(p)
+    const shelf = has('star') || has('archive') ? shelfOf(p) : undefined
+    const to: View = has(view) && (!shelf || hasShelves(view)) ? view : (['archive', 'star', 'done', 'inbox'] as const).find(has) ?? 'inbox'
+    if (to !== view || q || (tag && !allTagsOf(p).includes(tag))) setView(to)
+    setSearching(false)
+    const open = hasShelves(to) ? layout.shelves?.[to] ?? [] : []
+    saveLayout({ leftHidden: false, ...(shelf && hasShelves(to) && !open.includes(shelf) ? { shelves: { ...layout.shelves, [to]: [...open, shelf] } } : {}) })
+    setFound({ id: p.id })
+  }
+  useEffect(() => {
+    const el = found && [...pageList.current?.querySelectorAll<HTMLElement>('li[data-page]') ?? []].find((x) => x.dataset.page === found.id)
+    if (!el) return
+    el.scrollIntoView({ block: 'center' })
+    el.animate([{ boxShadow: '0 0 0 3px #F59E0B' }, { boxShadow: '0 0 0 3px #F59E0B', offset: .7 }, { boxShadow: '0 0 0 3px transparent' }], 1600)
+  }, [found])
   const listed = !!current && shown.some((p) => p.id === current.key)
   useEffect(() => { if (listed) pageList.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [current?.key, view, tag, listed])
 
