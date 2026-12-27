@@ -6,7 +6,7 @@ import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { l as listPages, i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, e as editPages } from "./pages-BNgM8NTI.js";
 import { g as getSettings, p as putHistory } from "./history-DhTeAvVJ.js";
 import { l as loadPrefs, o as onPrefsChanged, R as ResizeHandle } from "./ResizeHandle-BTPV9rje.js";
-import { t as tagsOf, h as countTags, D as DOCS_TAG, w as addTags, x as cleanTag, u as useDismiss, T as TAG_MAX, y as removeTag, z as toInbox, f as setDone, g as setStarred, j as setArchived, A as renameTag, c as isDone, R as READ_DONE, d as isStarred, B as StarIcon, l as SHELF_MAX, o as onPlainKey, b as onAltKey, C as allTagsOf, E as groupByShelf, e as shelfNames, s as shelfOf, F as hasShelves, r as setShelf, G as READ_POS_PREFIX, m as SHELVES_KEY, v as setTags, H as removeShelf, n as matchShelf, I as renameShelf, q as addShelf } from "./useDismiss-rnCB5hzm.js";
+import { t as tagsOf, h as countTags, D as DOCS_TAG, w as addTags, x as cleanTag, u as useDismiss, T as TAG_MAX, y as removeTag, z as toInbox, f as setDone, g as setStarred, j as setArchived, A as renameTag, c as isDone, R as READ_DONE, d as isStarred, B as StarIcon, l as SHELF_MAX, o as onPlainKey, b as onAltKey, C as allTagsOf, E as groupByShelf, e as shelfNames, s as shelfOf, F as hasShelves, r as setShelf, G as READ_POS_PREFIX, m as SHELVES_KEY, v as setTags, H as removeShelf, n as matchShelf, I as renameShelf, q as addShelf } from "./useDismiss-CRp1BlUv.js";
 import { c as clearTagQueue, T as TAG_QUEUE_KEY, t as tagNew } from "./tagQueue-CFNfnxoa.js";
 import { m as moveToFront } from "./openSaved-3uJ6kg7k.js";
 function getProvider(settings) {
@@ -204,7 +204,7 @@ function Nav({ roomy, tagged, syncing, onRefresh, view, counts, tags, tag, onVie
         {
           "data-place": true,
           "aria-expanded": open,
-          title: "切换 Inbox、读完、星标、归档，或按标签筛选（也可以把文章拖到这里再放进某一项）",
+          title: "切换 Inbox、读完、星标、归档，或按标签筛选；Alt+Q 依次切换（也可以把文章拖到这里再放进某一项）",
           onClick: () => setOpen(!open),
           onDragEnter: (e) => {
             if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) setOpen(true);
@@ -590,6 +590,8 @@ function SavedPages() {
   });
   const locate = reactExports.useRef(() => {
   });
+  const turnView = reactExports.useRef(() => {
+  });
   const convert = reactExports.useRef(() => {
   });
   reactExports.useEffect(() => {
@@ -599,6 +601,7 @@ function SavedPages() {
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "convert" && d.id) convert.current(d.id);
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "refresh") refreshKey.current();
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "locate") locate.current();
+      if (e.origin === location.origin && d?.source === "markread-reader" && (d.type === "next-view" || d.type === "prev-view")) turnView.current(d.type === "next-view" ? 1 : -1);
       if (e.origin === location.origin && d?.source === "markread-settings" && d.type === "open-page" && d.id) openImported.current(d.id);
     };
     window.addEventListener("message", onMessage);
@@ -609,6 +612,11 @@ function SavedPages() {
   reactExports.useEffect(() => settingsOpen ? void 0 : onPlainKey("E", () => frame.current?.contentWindow?.postMessage({ source: "markread-list", type: "edit" }, location.origin)), [settingsOpen]);
   reactExports.useEffect(() => settingsOpen ? void 0 : onPlainKey("R", () => refreshKey.current(), true), [settingsOpen]);
   reactExports.useEffect(() => settingsOpen ? void 0 : onAltKey("V", () => locate.current()), [settingsOpen]);
+  reactExports.useEffect(() => {
+    if (settingsOpen) return;
+    const offs = [onAltKey("Q", () => turnView.current(1)), onAltKey("Q", () => turnView.current(-1), true)];
+    return () => offs.forEach((off) => off());
+  }, [settingsOpen]);
   reactExports.useEffect(() => {
     if (!settingsOpen) return;
     const onKey = (e) => {
@@ -871,6 +879,12 @@ function SavedPages() {
     const open = hasShelves(to) ? layout.shelves?.[to] ?? [] : [];
     saveLayout({ leftHidden: false, ...shelf && hasShelves(to) && !open.includes(shelf) ? { shelves: { ...layout.shelves, [to]: [...open, shelf] } } : {} });
     setFound({ id: p.id });
+  };
+  turnView.current = (by) => {
+    const all2 = ["inbox", "done", "star", "archive"];
+    setView(all2[(all2.indexOf(view) + by + all2.length) % all2.length]);
+    setSearching(false);
+    if (layout.leftHidden) saveLayout({ leftHidden: false });
   };
   reactExports.useEffect(() => {
     const el = found && [...pageList.current?.querySelectorAll("li[data-page]") ?? []].find((x) => x.dataset.page === found.id);

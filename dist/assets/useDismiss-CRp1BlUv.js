@@ -25,9 +25,9 @@ function onPlainKey(key, act, atOnce = false) {
     window.removeEventListener("keyup", up);
   };
 }
-function onAltKey(key, act) {
+function onAltKey(key, act, shift = false) {
   const down = (e) => {
-    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.code !== "Key" + key) return;
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey !== shift || e.repeat || e.code !== "Key" + key) return;
     e.preventDefault();
     act();
   };

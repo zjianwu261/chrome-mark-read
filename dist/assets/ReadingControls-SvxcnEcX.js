@@ -1,7 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports, N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, c as clientExports } from "./idb-CnXp8Jd6.js";
 import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-Dl8cDr5_.js";
 import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./history-DhTeAvVJ.js";
-import { i as isField, k as keyOf, u as useDismiss } from "./useDismiss-rnCB5hzm.js";
+import { i as isField, k as keyOf, u as useDismiss } from "./useDismiss-CRp1BlUv.js";
 import { a as Markdown } from "./Markdown-CW9qZT3w.js";
 import { S as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-BTPV9rje.js";
 function Toolbar(props) {

@@ -94,6 +94,8 @@ export function SavedPages() {
   const refreshKey = useRef(() => {})
   /** Alt+V: where the article being read is in the list. */
   const locate = useRef(() => {})
+  /** Alt+Q / Alt+Shift+Q: Inbox → 读完 → ★ 星标 → 归档 and round again. (Alt+Tab belongs to the system.) */
+  const turnView = useRef<(by: 1 | -1) => void>(() => {})
   /** 「转成网页」 in the bar above a book or PDF. */
   const convert = useRef<(id: string) => void>(() => {})
   useEffect(() => {
@@ -103,6 +105,7 @@ export function SavedPages() {
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'convert' && d.id) convert.current(d.id)
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'refresh') refreshKey.current()
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'locate') locate.current()
+      if (e.origin === location.origin && d?.source === 'markread-reader' && (d.type === 'next-view' || d.type === 'prev-view')) turnView.current(d.type === 'next-view' ? 1 : -1)
       if (e.origin === location.origin && d?.source === 'markread-settings' && d.type === 'open-page' && d.id) openImported.current(d.id)
     }
     window.addEventListener('message', onMessage)
@@ -114,6 +117,11 @@ export function SavedPages() {
   useEffect(() => settingsOpen ? undefined : onPlainKey('E', () => frame.current?.contentWindow?.postMessage({ source: 'markread-list', type: 'edit' }, location.origin)), [settingsOpen])
   useEffect(() => settingsOpen ? undefined : onPlainKey('R', () => refreshKey.current(), true), [settingsOpen])
   useEffect(() => settingsOpen ? undefined : onAltKey('V', () => locate.current()), [settingsOpen])
+  useEffect(() => {
+    if (settingsOpen) return
+    const offs = [onAltKey('Q', () => turnView.current(1)), onAltKey('Q', () => turnView.current(-1), true)]
+    return () => offs.forEach((off) => off())
+  }, [settingsOpen])
   useEffect(() => {
     if (!settingsOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSettingsOpen(false) }
@@ -369,6 +377,12 @@ export function SavedPages() {
     const open = hasShelves(to) ? layout.shelves?.[to] ?? [] : []
     saveLayout({ leftHidden: false, ...(shelf && hasShelves(to) && !open.includes(shelf) ? { shelves: { ...layout.shelves, [to]: [...open, shelf] } } : {}) })
     setFound({ id: p.id })
+  }
+  turnView.current = (by) => {
+    const all: View[] = ['inbox', 'done', 'star', 'archive']
+    setView(all[(all.indexOf(view) + by + all.length) % all.length])
+    setSearching(false)
+    if (layout.leftHidden) saveLayout({ leftHidden: false })
   }
   useEffect(() => {
     const el = found && [...pageList.current?.querySelectorAll<HTMLElement>('li[data-page]') ?? []].find((x) => x.dataset.page === found.id)

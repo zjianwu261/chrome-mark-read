@@ -24,10 +24,10 @@ export function onPlainKey(key: string, act: () => void, atOnce = false): () => 
   return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
 }
 
-/** Runs `act` on Alt + this letter, wherever the focus is (by its place on the keyboard: a Mac types √ with ⌥V). */
-export function onAltKey(key: string, act: () => void): () => void {
+/** Runs `act` on Alt + this letter (`shift`: Alt + Shift), wherever the focus is (by its place on the keyboard: a Mac types √ with ⌥V). */
+export function onAltKey(key: string, act: () => void, shift = false): () => void {
   const down = (e: KeyboardEvent) => {
-    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.code !== 'Key' + key) return
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey !== shift || e.repeat || e.code !== 'Key' + key) return
     e.preventDefault()
     act()
   }

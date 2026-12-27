@@ -74,7 +74,7 @@ export function Nav({ roomy, tagged, syncing, onRefresh, view, counts, tags, tag
   return (
     <nav aria-label="Inbox、读完、星标、归档和标签" className="flex min-w-0 flex-1 items-center gap-1">
       <div className="flex h-[26px] min-w-0 items-center rounded-md border border-[#2563EB] bg-blue-50 text-[13px] text-[#2563EB]">
-        <button data-place aria-expanded={open} title="切换 Inbox、读完、星标、归档，或按标签筛选（也可以把文章拖到这里再放进某一项）" onClick={() => setOpen(!open)}
+        <button data-place aria-expanded={open} title="切换 Inbox、读完、星标、归档，或按标签筛选；Alt+Q 依次切换（也可以把文章拖到这里再放进某一项）" onClick={() => setOpen(!open)}
           onDragEnter={(e) => { if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) setOpen(true) }} className="flex h-full min-w-0 items-center gap-1.5 px-2 font-medium">
           <span className="truncate">{name}{tag && ` · #${tag}`}</span>
           <span className="flex-none text-[11px] font-normal tabular-nums opacity-70">{tag ? tagged : counts[view]}</span>

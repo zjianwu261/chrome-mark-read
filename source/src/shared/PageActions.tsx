@@ -71,11 +71,11 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
   useDismiss(open === 'tags', box, close)
   useDismiss(open === 'more', more, close)
 
-  // Keys of the list page, also while the text has the focus: R 刷新, Alt+V shows this page's place in the list.
+  // Keys of the list page, also while the text has the focus: R 刷新, Alt+V shows this page's place in the list, Alt(+Shift)+Q goes to the next (previous) list.
   useEffect(() => {
     if (!inListPage()) return
     const tell = (type: string) => () => window.parent.postMessage({ source: 'markread-reader', type }, location.origin)
-    const offs = [onPlainKey('R', tell('refresh'), true), onAltKey('V', tell('locate'))]
+    const offs = [onPlainKey('R', tell('refresh'), true), onAltKey('V', tell('locate')), onAltKey('Q', tell('next-view')), onAltKey('Q', tell('prev-view'), true)]
     return () => offs.forEach((off) => off())
   }, [])
 
