@@ -22,9 +22,9 @@ export function EditBar({ root, dirty, busy, error, touch = false, onSave, onCan
       {tool('去格式', '去除格式：选中的文字（没选就是光标所在的整段）变回普通正文，链接和列表保留', () => { const el = root(); if (el) clearFormat(el) })}
       {tool('删整段', '删掉光标所在（或选中的）整段、图片', () => { const el = root(); if (el) removeBlocks(el) }, 'hover:!text-red-600')}
       {/* Right after the tools, not at the far end of the bar. */}
-      <button data-edit-save className={`flex-none rounded-md bg-[#2563EB] font-medium ${touch ? pad + ' px-4' : 'ml-2 px-3 py-0.5'} text-white disabled:opacity-50`} disabled={busy || !dirty} title="保存（Ctrl+S）" onClick={onSave}>{busy ? '正在保存…' : '保存'}</button>
+      <button data-edit-save className={`flex-none rounded-md bg-[#2563EB] font-medium ${touch ? pad + ' px-4' : 'ml-2 px-3 py-0.5'} text-white disabled:opacity-50`} disabled={busy} title="保存（Ctrl+S）" onClick={onSave}>{busy ? '正在保存…' : '保存'}</button>
       <button data-edit-cancel className={`chip flex-none rounded-md ${touch ? pad : 'px-2.5 py-0.5'}`} disabled={busy} onClick={onCancel}>取消</button>
-      {(!touch || error) && <span role={error ? 'alert' : undefined} className={`min-w-0 ${touch ? 'basis-full' : 'flex-1 truncate'} ${error ? 'text-red-600' : 'muted'}`} title={error}>{error ?? (dirty ? '有改动，还没保存' : '直接在正文和标题里改')}</span>}
+      {(!touch || error) && <span role={error ? 'alert' : undefined} className={`min-w-0 ${touch ? 'basis-full' : 'flex-1 truncate'} ${error ? 'text-red-600' : 'muted'}`} title={error}>{error ?? (dirty ? '有改动，还没保存' : '直接在正文和标题里改；没有改动时，保存就是退出编辑')}</span>}
       {children}
     </div>
   )

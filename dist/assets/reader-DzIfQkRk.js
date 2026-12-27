@@ -834,9 +834,9 @@ function EditBar({ root, dirty, busy, error, touch = false, onSave, onCancel, ch
       const el = root();
       if (el) removeBlocks(el);
     }, "hover:!text-red-600"),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-save": true, className: `flex-none rounded-md bg-[#2563EB] font-medium ${touch ? pad + " px-4" : "ml-2 px-3 py-0.5"} text-white disabled:opacity-50`, disabled: busy || !dirty, title: "保存（Ctrl+S）", onClick: onSave, children: busy ? "正在保存…" : "保存" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-save": true, className: `flex-none rounded-md bg-[#2563EB] font-medium ${touch ? pad + " px-4" : "ml-2 px-3 py-0.5"} text-white disabled:opacity-50`, disabled: busy, title: "保存（Ctrl+S）", onClick: onSave, children: busy ? "正在保存…" : "保存" }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-cancel": true, className: `chip flex-none rounded-md ${touch ? pad : "px-2.5 py-0.5"}`, disabled: busy, onClick: onCancel, children: "取消" }),
-    (!touch || error) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { role: error ? "alert" : void 0, className: `min-w-0 ${touch ? "basis-full" : "flex-1 truncate"} ${error ? "text-red-600" : "muted"}`, title: error, children: error ?? (dirty ? "有改动，还没保存" : "直接在正文和标题里改") }),
+    (!touch || error) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { role: error ? "alert" : void 0, className: `min-w-0 ${touch ? "basis-full" : "flex-1 truncate"} ${error ? "text-red-600" : "muted"}`, title: error, children: error ?? (dirty ? "有改动，还没保存" : "直接在正文和标题里改；没有改动时，保存就是退出编辑") }),
     children
   ] });
 }
@@ -1071,7 +1071,8 @@ function Reader() {
   };
   saveText.current = () => void (async () => {
     const root = content.current;
-    if (!root || !archiveId || view.kind !== "ready" || !editText?.dirty || editText.busy) return;
+    if (!root || !archiveId || view.kind !== "ready" || !editText || editText.busy) return;
+    if (!editText.dirty) return setEditText(void 0);
     setEditText({ dirty: true, busy: true });
     try {
       const html2 = editedHtml(root);

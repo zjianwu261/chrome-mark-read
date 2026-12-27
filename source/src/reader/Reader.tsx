@@ -289,7 +289,8 @@ export function Reader() {
   }
   saveText.current = () => void (async () => {
     const root = content.current
-    if (!root || !archiveId || view.kind !== 'ready' || !editText?.dirty || editText.busy) return
+    if (!root || !archiveId || view.kind !== 'ready' || !editText || editText.busy) return
+    if (!editText.dirty) return setEditText(undefined) // nothing changed: just done
     setEditText({ dirty: true, busy: true })
     try {
       const html = editedHtml(root)

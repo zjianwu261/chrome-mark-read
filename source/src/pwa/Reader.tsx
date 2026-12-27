@@ -96,7 +96,8 @@ export function Reader({ id, page, pages, prefs, setPrefs, eink, setEink, onBack
   const endEdit = () => { settled.current = true; setDraft(undefined); setEdit(undefined); return delKv(draftKey) }
   const saveText = async (overwrite = false) => {
     const root = content.current
-    if (!root || !article || !onSaveText || !edit?.dirty || edit.busy) return
+    if (!root || !article || !onSaveText || !edit || edit.busy) return
+    if (!edit.dirty) return void endEdit() // nothing changed: just done
     setEdit({ dirty: true, busy: true })
     try {
       const text = editedHtml(root)
