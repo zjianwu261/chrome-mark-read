@@ -1,13 +1,14 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-CfB4EliF.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { g as getArticle, r as reactExports, j as jsxRuntimeExports, b as articleIds, a as putArticle, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e as createDeepSeekProvider, f as fileExcerpt, i as importFiles } from "./importFiles-DxGjCzMi.js";
+import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e as createDeepSeekProvider, f as fileExcerpt, i as importFiles } from "./importFiles-p4PWFufH.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { l as listPages, i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, e as editPages } from "./pages-BNgM8NTI.js";
 import { g as getSettings, p as putHistory } from "./history-DhTeAvVJ.js";
 import { l as loadPrefs, o as onPrefsChanged, R as ResizeHandle } from "./ResizeHandle-BTPV9rje.js";
 import { t as tagsOf, h as countTags, D as DOCS_TAG, w as addTags, x as cleanTag, u as useDismiss, T as TAG_MAX, y as removeTag, z as toInbox, f as setDone, g as setStarred, j as setArchived, A as renameTag, c as isDone, R as READ_DONE, d as isStarred, B as StarIcon, l as SHELF_MAX, o as onPlainKey, b as onAltKey, C as allTagsOf, E as groupByShelf, e as shelfNames, s as shelfOf, F as hasShelves, r as setShelf, G as READ_POS_PREFIX, m as SHELVES_KEY, v as setTags, H as removeShelf, n as matchShelf, I as renameShelf, q as addShelf } from "./useDismiss-CRp1BlUv.js";
 import { c as clearTagQueue, T as TAG_QUEUE_KEY, t as tagNew } from "./tagQueue-CFNfnxoa.js";
+import { i as isNoteEntry, N as NOTE_SITE_NAME } from "./notes-D8FNrtaC.js";
 import { m as moveToFront } from "./openSaved-3uJ6kg7k.js";
 function getProvider(settings) {
   switch (settings.provider) {
@@ -65,7 +66,7 @@ async function excerptOf(p, readFile) {
   const art = await getArticle(p.id).catch(() => void 0);
   if (art?.pdf || art?.book) return (art.excerpt ?? await readFile?.(art, p) ?? "").slice(0, FILE_EXCERPT);
   const html = art?.content ?? "";
-  return html.slice(0, 3e5).replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]*>/g, " ").replace(/<[^>]*$/, "").replace(/&(nbsp|#160);/g, " ").replace(/\s+/g, " ").trim().slice(0, EXCERPT);
+  return html.replace(/<img\b[^>]*>/gi, " ").slice(0, 3e5).replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]*>/g, " ").replace(/<[^>]*$/, "").replace(/&(nbsp|#160);/g, " ").replace(/\s+/g, " ").trim().slice(0, EXCERPT);
 }
 async function tagPages(ids, { onProgress, add, readFile } = {}) {
   const pages = (await listPages()).filter((p) => !p.deleted);
@@ -373,6 +374,7 @@ function PageCard({ page: p, active, onTag, progress, readAt, local, connected, 
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-0.5 flex h-[18px] items-center gap-x-2 overflow-hidden whitespace-nowrap text-[11px] text-gray-500", children: [
           active && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-[#2563EB] px-1 font-medium text-white", children: "正在读" }),
           isDocEntry(p) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-red-50 px-1 font-medium text-red-600", children: fileBadge(p) }),
+          isNoteEntry(p) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-emerald-50 px-1 font-medium text-emerald-700", children: "笔记" }),
           tags.slice(0, 2).map((t) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { title: `只看标签「${t}」`, className: "max-w-[90px] flex-none truncate text-[#2563EB] hover:underline", onClick: (e) => {
             e.stopPropagation();
             onTag(t);
@@ -391,7 +393,7 @@ function PageCard({ page: p, active, onTag, progress, readAt, local, connected, 
             "%"
           ] }) : null,
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { title: `保存于 ${full(p.savedAt)}${p.size ? `，${formatSize(p.size)}` : ""}${p.driveFileId ? "，已上传到 Google Drive" : ""}`, children: readAt ? `读于 ${day(new Date(readAt).toISOString())}` : day(p.savedAt) }),
-          p.siteName && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 truncate", children: p.siteName }),
+          p.siteName && !(isNoteEntry(p) && p.siteName === NOTE_SITE_NAME) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 truncate", children: p.siteName }),
           !local && p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", title: "正文在 Google Drive 上，打开时下载到这台电脑", children: "未下载" }),
           !p.driveFileId && !p.pending && !isFileEntry(p) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", title: "Drive 上没有这篇的文件，打开时会重新读取原网页", children: "仅原网页" })
         ] }),
@@ -510,6 +512,7 @@ function ShelfList({ groups, current, open, onOpen, naming, onNaming, onCreate, 
     ] })
   ] });
 }
+const NEW_NOTE_KEY = "__new_note__";
 const LAYOUT_KEY = "savedLayout";
 const LEFT = { min: 260, max: 640, def: 360 };
 const VIEW_KEY = "mr-view";
@@ -578,9 +581,10 @@ function SavedPages() {
   const [progress, setProgress] = reactExports.useState({});
   const [readAt, setReadAt] = reactExports.useState({});
   const [sel, setSel] = reactExports.useState();
+  const prevSel = reactExports.useRef();
   const unsaved = reactExports.useRef(false);
   const mayLeave = () => {
-    if (unsaved.current && !confirm("正在编辑的文章有改动还没保存，离开会丢掉。要离开吗？")) return false;
+    if (unsaved.current && !confirm("有改动还没保存，离开会丢掉。要离开吗？")) return false;
     unsaved.current = false;
     return true;
   };
@@ -594,11 +598,24 @@ function SavedPages() {
   });
   const convert = reactExports.useRef(() => {
   });
+  const startNewNote = reactExports.useRef(() => {
+  });
   reactExports.useEffect(() => {
     const onMessage = (e) => {
       const d = e.data;
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "unsaved") unsaved.current = !!d.on;
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "convert" && d.id) convert.current(d.id);
+      if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "new-note") startNewNote.current();
+      if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "note-created" && d.id) {
+        unsaved.current = false;
+        prevSel.current = void 0;
+        setSel({ key: d.id, src: chrome.runtime.getURL(`reader/index.html?saved=${encodeURIComponent(d.id)}&embed=1`) });
+      }
+      if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "cancel-new-note") {
+        unsaved.current = false;
+        setSel(prevSel.current);
+        prevSel.current = void 0;
+      }
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "refresh") refreshKey.current();
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "locate") locate.current();
       if (e.origin === location.origin && d?.source === "markread-reader" && (d.type === "next-view" || d.type === "prev-view")) turnView.current(d.type === "next-view" ? 1 : -1);
@@ -863,6 +880,13 @@ function SavedPages() {
   const syncPercent = Math.round(syncUsed / chrome.storage.sync.QUOTA_BYTES * 100);
   const pendingCount = (pages ?? []).filter((p) => p.pending).length;
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : void 0);
+  startNewNote.current = () => {
+    if (!mayLeave()) return;
+    if (sel?.key !== NEW_NOTE_KEY) prevSel.current = sel;
+    const q2 = new URLSearchParams({ new: "1", embed: "1", t: String(Date.now()) });
+    if (tag && tag !== DOCS_TAG) q2.set("tag", tag);
+    setSel({ key: NEW_NOTE_KEY, src: chrome.runtime.getURL(`reader/index.html?${q2}`) });
+  };
   reactExports.useEffect(() => {
     unsaved.current = false;
   }, [current?.src]);
@@ -979,7 +1003,7 @@ function SavedPages() {
               "aria-label": "设置",
               className: `${iconBtn} relative`,
               "data-drive-status": true,
-              title: ["设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）", "", `Google Drive：${drive.status}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ""}`, drive.lastError ?? "", `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join("\n"),
+              title: ["设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）", "", `Google Drive：${drive.status}${drive.email ? `（${drive.email}）` : ""}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ""}`, drive.lastError ?? "", `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join("\n"),
               children: [
                 "⚙",
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full ${drive.lastError || !drive.connected ? "bg-red-500" : drive.syncing ? "animate-pulse bg-[#2563EB]" : "bg-emerald-400"}`, "aria-hidden": true })
@@ -1121,7 +1145,30 @@ function SavedPages() {
           children: "列表 »"
         }
       ),
-      current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { ref: frame, src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-gray-400", children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" })
+      current ? /* @__PURE__ */ jsxRuntimeExports.jsx("iframe", { ref: frame, src: current.src, title: "阅读", className: "h-full w-full border-0" }, current.src) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex h-full flex-col", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center justify-end border-b border-gray-200 px-4 py-1.5 text-[13px]", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            "data-new-note": true,
+            onClick: () => startNewNote.current(),
+            className: "rounded-md border border-gray-200 bg-white px-2 py-0.5 text-gray-700 hover:bg-gray-50",
+            children: "＋ 新建笔记"
+          }
+        ) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-1 flex-col items-center justify-center gap-3 text-sm text-gray-400", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: pages === null ? "加载中…" : "在左侧选择一篇文章开始阅读" }),
+          pages !== null && /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
+            {
+              type: "button",
+              onClick: () => startNewNote.current(),
+              className: "rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[13px] text-gray-700 hover:bg-gray-50",
+              children: "＋ 新建笔记"
+            }
+          )
+        ] })
+      ] })
     ] })
   ] });
 }

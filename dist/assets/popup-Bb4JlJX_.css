@@ -1422,6 +1422,10 @@
     background-color: var(--color-emerald-400);
   }
 
+  .bg-gray-50 {
+    background-color: var(--color-gray-50);
+  }
+
   .bg-gray-50\/60 {
     background-color: #f9fafb99;
   }
@@ -1429,6 +1433,16 @@
   @supports (color: color-mix(in lab, red, red)) {
     .bg-gray-50\/60 {
       background-color: color-mix(in oklab, var(--color-gray-50) 60%, transparent);
+    }
+  }
+
+  .bg-gray-50\/70 {
+    background-color: #f9fafbb3;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .bg-gray-50\/70 {
+      background-color: color-mix(in oklab, var(--color-gray-50) 70%, transparent);
     }
   }
 
@@ -2258,11 +2272,6 @@
       background-color: #0000;
     }
   }
-}
-
-html, body, #root {
-  height: 100%;
-  margin: 0;
 }
 
 @property --tw-translate-x {

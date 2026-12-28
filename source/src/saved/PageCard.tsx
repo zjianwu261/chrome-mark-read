@@ -1,5 +1,6 @@
 import { fileBadge, isDocEntry, isFileEntry } from '../shared/books'
 import type { SavedPageEntry } from '../shared/messages'
+import { NOTE_SITE_NAME, isNoteEntry } from '../shared/notes'
 import { READ_DONE, isDone } from '../shared/readPos'
 import { StarIcon, isStarred } from '../shared/Star'
 import { tagsOf } from '../shared/tags'
@@ -46,6 +47,7 @@ export function PageCard({ page: p, active, onTag, progress, readAt, local, conn
       <div className="mt-0.5 flex h-[18px] items-center gap-x-2 overflow-hidden whitespace-nowrap text-[11px] text-gray-500">
         {active && <span className="rounded bg-[#2563EB] px-1 font-medium text-white">正在读</span>}
         {isDocEntry(p) && <span className="rounded bg-red-50 px-1 font-medium text-red-600">{fileBadge(p)}</span>}
+        {isNoteEntry(p) && <span className="rounded bg-emerald-50 px-1 font-medium text-emerald-700">笔记</span>}
         {tags.slice(0, 2).map((t) => <button key={t} title={`只看标签「${t}」`} className="max-w-[90px] flex-none truncate text-[#2563EB] hover:underline" onClick={(e) => { e.stopPropagation(); onTag(t) }}>#{t}</button>)}
         {tags.length > 2 && <span className="flex-none text-gray-400" title={tags.slice(2).join('、')}>+{tags.length - 2}</span>}
         {p.pending && <span className="rounded bg-amber-50 px-1 text-amber-700" title={connected ? (p.uploadError ? `上传失败，会自动重试：${p.uploadError}` : '等待下次同步上传') : '还没连接 Google Drive，正文只存在这台电脑上；连接后自动上传'}>待上传</span>}
@@ -53,7 +55,7 @@ export function PageCard({ page: p, active, onTag, progress, readAt, local, conn
         {done ? <span className="text-emerald-600">已读完</span>
           : progress > 0.01 ? <span className="text-[#2563EB]">{Math.round(progress * 100)}%</span> : null}
         <span title={`保存于 ${full(p.savedAt)}${p.size ? `，${formatSize(p.size)}` : ''}${p.driveFileId ? '，已上传到 Google Drive' : ''}`}>{readAt ? `读于 ${day(new Date(readAt).toISOString())}` : day(p.savedAt)}</span>
-        {p.siteName && <span className="min-w-0 truncate">{p.siteName}</span>}
+        {p.siteName && !(isNoteEntry(p) && p.siteName === NOTE_SITE_NAME) && <span className="min-w-0 truncate">{p.siteName}</span>}
         {!local && p.driveFileId && <span className="rounded bg-gray-100 px-1" title="正文在 Google Drive 上，打开时下载到这台电脑">未下载</span>}
         {!p.driveFileId && !p.pending && !isFileEntry(p) && <span className="rounded bg-gray-100 px-1" title="Drive 上没有这篇的文件，打开时会重新读取原网页">仅原网页</span>}
       </div>

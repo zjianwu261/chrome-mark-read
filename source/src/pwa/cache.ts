@@ -40,6 +40,11 @@ export async function pruneArticles(keep: Set<string>) {
 export const getKv = <T,>(key: string) => run<T | undefined>('kv', 'readonly', (s) => s.get(key))
 export const setKv = (key: string, value: unknown) => run('kv', 'readwrite', (s) => s.put(value, key))
 export const delKv = (key: string) => run('kv', 'readwrite', (s) => s.delete(key))
+/** Wipe all cached articles & metadata (used when switching to a different Google account on this device). */
+export async function clearAllCache(): Promise<void> {
+  await run('kv', 'readwrite', (s) => s.clear())
+  await run('articles', 'readwrite', (s) => s.clear())
+}
 
 /** Which version of the text Drive has: stars, tags or 归档 changes don't make the copy on this device outdated. */
 export const contentVersion = (p: SavedPageEntry) => p.contentAt ?? p.updatedAt

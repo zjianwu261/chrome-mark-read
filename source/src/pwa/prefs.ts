@@ -70,3 +70,10 @@ export const saveArrows = (on: boolean) => localStorage.setItem('mr-arrows', on 
 
 /** Exchange reading progress with the other devices (reading.json). Best effort: never fails a sync. */
 export const pushReading = async () => { try { applyReading(await syncReading(localReading())) } catch { /* next time */ } }
+/** Drop this device's saved reading positions when switching to a different Google account. */
+export function clearReading() {
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i)
+    if (k && (k.startsWith(POS_PREFIX) || k.startsWith(READ_AT_PREFIX))) localStorage.removeItem(k)
+  }
+}

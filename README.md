@@ -148,19 +148,26 @@ iPhone / iPad 上的 Chrome 和 Safari 不能装这个插件，所以另有一�
 
 还不能做的：PDF 里的高亮、自定义按钮和 Anki；保存新文章由电脑完成（手机上可以「＋ 添加链接」交给电脑）。
 
-### 一次性设置
+### 一次性设置（以及让其他用户用自己的 Google 账户登录）
 
 1. **Google Cloud 里加一个 Web 客户端**（必须是插件现在用的**同一个项目**，否则读不到插件建的文件）：
    打开 [Google Cloud 控制台 → API 和服务 → 凭据](https://console.cloud.google.com/apis/credentials)，确认顶部选的是插件那个项目 →「创建凭据」→「OAuth 客户端 ID」→ 应用类型选「Web 应用」：
    - 已获授权的 JavaScript 来源：`https://zjianwu261.github.io`
-   - 已获授权的重定向 URI：`https://zjianwu261.github.io/chrome-mark-read/`（结尾的 `/` 不能少）
+   - 已获授权的重定向 URI（两行都加上，结尾的 `/` 不能少）：
+     - `https://zjianwu261.github.io/chrome-mark-read/`（手机版 PWA）
+     - `https://jemkhadioghchcdlggmeglegeekcdieo.chromiumapp.org/`（扩展里「选择其他 Google 账户」以及 Edge / Brave / Arc 等浏览器登录）
 
-   创建后复制「客户端 ID」。如果「OAuth 同意屏幕」还在「测试」状态，确认自己的 Google 账户在测试用户里。
-2. **填入 Client ID**：写进 `source/src/pwa/config.ts` 的 `GOOGLE_CLIENT_ID`，然后 `npm run build`（会同时生成 `docs/`），提交推送。Client ID 不是密钥，只能从上面登记的网址使用，可以放进仓库。
-3. **开启 GitHub Pages**：仓库 Settings → Pages → Source 选「Deploy from a branch」，分支 `main`、目录 `/docs`，保存。一两分钟后可以访问 `https://zjianwu261.github.io/chrome-mark-read/`。
-4. **装到手机**：在 iPhone / iPad 的 Safari 打开上面的网址 → 分享按钮 →「添加到主屏幕」。从主屏幕图标打开，点「用 Google 登录」。
+   创建后复制「客户端 ID」。
+2. **向其他 Google 用户开放登录**：
+   打开 Google Cloud 控制台 → **Google Auth Platform / OAuth 同意屏幕 → 目标对象（Audience）**：
+   - 保持在「测试」状态时，只有手动添加进「测试用户」列表的 Google 账户能登录（最多 100 个）。
+   - 点 **「发布应用」（Publish App）** 切到「正式版」后，任何人都可直接用**自己的 Google 账户**登录电脑扩展和手机版（因为 MarkRead 只申请非敏感的 `drive.file` 权限，所有数据都各自存在每个用户自己的 Google Drive 里，互不可见）。
+   - 如果其他用户想改用自己的 Google Cloud 项目，也可以直接打开电脑扩展设置或手机版登录页 / 设置里的 **「高级：自定义 Google OAuth Client ID」** 填入自己的 Web Client ID，无需改代码或重新构建。
+3. **填入默认 Client ID**（仓库维护者）：写进 `source/src/pwa/config.ts` 的 `GOOGLE_CLIENT_ID`，然后 `npm run build`（会同时生成 `dist/` 和 `docs/`），提交推送。Client ID 不是密钥，只能从上面登记的网址使用，可以放进仓库。
+4. **开启 GitHub Pages**：仓库 Settings → Pages → Source 选「Deploy from a branch」，分支 `main`、目录 `/docs`，保存。一两分钟后可以访问 `https://zjianwu261.github.io/chrome-mark-read/`。
+5. **装到手机**：在 iPhone / iPad 的 Safari 打开上面的网址 → 分享按钮 →「添加到主屏幕」。从主屏幕图标打开，点「用 Google 登录」，选择自己的 Google 账户即可；退出并切换其他 Google 账户时，旧账户在手机上的缓存会自动清理。
 
-Google 的登录有效期是 1 小时，过期后点「刷新」会自动重新登录（一般不用再点同意）。
+Google 的登录有效期是 1 小时，过期后点「刷新」会自动按当前账户静默重新登录（一般不用再点同意）。
 
 ## 安装
 

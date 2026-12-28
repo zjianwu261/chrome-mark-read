@@ -34,8 +34,13 @@ html, body { margin: 0; }
 .reader-article hr { border: 0; border-top: 1px solid var(--line); margin: 1.5em 0; }
 
 .reader-article [contenteditable="true"] { outline: 1px dashed var(--link); outline-offset: 8px; border-radius: 2px; }
-.reader-article h1[contenteditable="true"] { outline-offset: 4px; }
+.reader-article h1[contenteditable="true"] { outline-offset: 4px; min-height: 1.3em; }
+.reader-article [contenteditable="true"][data-new-note="true"] { min-height: 280px; }
+.reader-article [contenteditable="true"][data-drop-active="true"] { outline: 2px solid var(--link); background: color-mix(in srgb, var(--link) 6%, transparent); }
 .reader-article [contenteditable="true"] img { cursor: pointer; }
+.reader-article [contenteditable="true"] img:hover { outline: 2px solid color-mix(in srgb, var(--link) 55%, transparent); outline-offset: 2px; }
+.reader-article [data-placeholder][data-empty="true"] { position: relative; }
+.reader-article [data-placeholder][data-empty="true"]::before { content: attr(data-placeholder); color: var(--muted); opacity: .55; font-weight: 400; pointer-events: none; position: absolute; left: 0; top: 0; }
 
 .reader-article ::highlight(reader-mark), ::highlight(reader-mark) { background: rgba(250, 204, 21, .45); color: inherit; }
 .reader[data-theme="dark"] ::highlight(reader-mark) { background: rgba(250, 204, 21, .35); }

@@ -58,7 +58,7 @@ async function excerptOf(p: SavedPageEntry, readFile?: ReadFile): Promise<string
   const art = await getArticle(p.id).catch(() => undefined)
   if (art?.pdf || art?.book) return (art.excerpt ?? await readFile?.(art, p) ?? '').slice(0, FILE_EXCERPT)
   const html = art?.content ?? ''
-  return html.slice(0, 300_000).replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/<[^>]*$/, '')
+  return html.replace(/<img\b[^>]*>/gi, ' ').slice(0, 300_000).replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/<[^>]*$/, '')
     .replace(/&(nbsp|#160);/g, ' ').replace(/\s+/g, ' ').trim().slice(0, EXCERPT)
 }
 

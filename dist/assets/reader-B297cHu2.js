@@ -5,58 +5,12 @@ import { t as tagsOf, o as onPlainKey, p as posKey, R as READ_DONE, a as REFETCH
 import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-BNgM8NTI.js";
-import { u as useSavedPage, P as PageActions } from "./PageActions-C8Pcfpks.js";
+import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-D7Btcwv7.js";
+import { N as NOTE_SITE_NAME, c as createNote, i as isNoteEntry } from "./notes-D8FNrtaC.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
 import { t as tagNew } from "./tagQueue-CFNfnxoa.js";
 import "./InlineExplanation-Dl8cDr5_.js";
 import "./history-DhTeAvVJ.js";
-const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
-function sanitize(html) {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  doc.querySelectorAll(DROP).forEach((el) => el.remove());
-  for (const el of doc.body.querySelectorAll("*")) {
-    for (const attr of [...el.attributes]) {
-      const name = attr.name.toLowerCase();
-      const value = attr.value.trim().toLowerCase();
-      if (name === "id" && /^mrb-\S*$/.test(attr.value)) continue;
-      if (name.startsWith("on") || name === "style" || name === "class" || name === "id" || (name === "href" || name === "src" || name === "xlink:href") && /^(javascript|vbscript|data:text)/.test(value)) {
-        el.removeAttribute(attr.name);
-      }
-    }
-    if (el.tagName === "IMG") fixLazyImage(el);
-    if (el.tagName === "A" && /^#mrb-/i.test(el.getAttribute("href") ?? "")) continue;
-    if (el.tagName === "A") {
-      el.setAttribute("target", "_blank");
-      el.setAttribute("rel", "noreferrer noopener");
-    }
-  }
-  return doc.body.innerHTML;
-}
-const LAZY_ATTRS = ["data-src", "data-original", "data-lazy-src", "data-actualsrc", "data-url"];
-function fixLazyImage(img) {
-  const src = img.getAttribute("src") ?? "";
-  const real = LAZY_ATTRS.map((a) => img.getAttribute(a)?.trim()).find((v) => v && /^(https?:)?\/\//i.test(v));
-  if (real && (!src || src.startsWith("data:") || /placeholder|blank|loading|spacer/i.test(src))) img.setAttribute("src", real);
-  img.setAttribute("referrerpolicy", "no-referrer");
-  img.setAttribute("loading", "lazy");
-}
-function bookAnchor(href) {
-  const id = href.slice(1);
-  let plain2 = id;
-  try {
-    plain2 = decodeURIComponent(id);
-  } catch {
-  }
-  return document.getElementById(id) ?? document.getElementById(plain2);
-}
-function jumpToBookAnchor(e, offset = 0) {
-  const a = e.target?.closest?.('a[href^="#mrb-"]');
-  if (!a) return false;
-  e.preventDefault();
-  const el = bookAnchor(a.getAttribute("href"));
-  if (el) scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - offset - 8));
-  return true;
-}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const textLength = (html) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, "").length;
 const MIN_TEXT = 300;
@@ -122,6 +76,53 @@ async function fetchRemoteArticle(url, titleHint, opts = {}) {
     if (tab.id != null) void chrome.tabs.remove(tab.id).catch(() => {
     });
   }
+}
+const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
+function sanitize(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll(DROP).forEach((el) => el.remove());
+  for (const el of doc.body.querySelectorAll("*")) {
+    for (const attr of [...el.attributes]) {
+      const name = attr.name.toLowerCase();
+      const value = attr.value.trim().toLowerCase();
+      if (name === "id" && /^mrb-\S*$/.test(attr.value)) continue;
+      if (name.startsWith("on") || name === "style" || name === "class" || name === "id" || (name === "href" || name === "src" || name === "xlink:href") && /^(javascript|vbscript|data:text)/.test(value)) {
+        el.removeAttribute(attr.name);
+      }
+    }
+    if (el.tagName === "IMG") fixLazyImage(el);
+    if (el.tagName === "A" && /^#mrb-/i.test(el.getAttribute("href") ?? "")) continue;
+    if (el.tagName === "A") {
+      el.setAttribute("target", "_blank");
+      el.setAttribute("rel", "noreferrer noopener");
+    }
+  }
+  return doc.body.innerHTML;
+}
+const LAZY_ATTRS = ["data-src", "data-original", "data-lazy-src", "data-actualsrc", "data-url"];
+function fixLazyImage(img) {
+  const src = img.getAttribute("src") ?? "";
+  const real = LAZY_ATTRS.map((a) => img.getAttribute(a)?.trim()).find((v) => v && /^(https?:)?\/\//i.test(v));
+  if (real && (!src || src.startsWith("data:") || /placeholder|blank|loading|spacer/i.test(src))) img.setAttribute("src", real);
+  img.setAttribute("referrerpolicy", "no-referrer");
+  img.setAttribute("loading", "lazy");
+}
+function bookAnchor(href) {
+  const id = href.slice(1);
+  let plain2 = id;
+  try {
+    plain2 = decodeURIComponent(id);
+  } catch {
+  }
+  return document.getElementById(id) ?? document.getElementById(plain2);
+}
+function jumpToBookAnchor(e, offset = 0) {
+  const a = e.target?.closest?.('a[href^="#mrb-"]');
+  if (!a) return false;
+  e.preventDefault();
+  const el = bookAnchor(a.getAttribute("href"));
+  if (el) scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - offset - 8));
+  return true;
 }
 function ReadingProgress({ content, minScreens = 3, offsetTop = 0 }) {
   const [pct, setPct] = reactExports.useState(0);
@@ -762,16 +763,183 @@ function plain(root) {
   select(rangeOf(root, span));
   return true;
 }
-function startEditing(root, title, onChange, onSave, focus = true) {
+const MAX_IMAGE_DIM = 1600;
+const SMALL_IMAGE_BYTES = 200 * 1024;
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const IMAGE_EXT = /\.(?:png|jpe?g|gif|webp|bmp|avif|heic|svg)$/i;
+const isImageFile = (f) => f.type.startsWith("image/") || f instanceof File && !f.type && IMAGE_EXT.test(f.name);
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => typeof r.result === "string" ? resolve(r.result) : reject(new Error("无法读取图片"));
+    r.onerror = () => reject(new Error("无法读取图片"));
+    r.readAsDataURL(file);
+  });
+}
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("图片格式不支持或已损坏"));
+    img.src = src;
+  });
+}
+async function fileToImageDataUrl(file) {
+  if (file.type === "image/gif") {
+    if (file.size > MAX_IMAGE_BYTES) throw new Error("GIF 图片超过 8 MB，无法插入");
+    return readAsDataUrl(file);
+  }
+  const raw = await readAsDataUrl(file);
+  const img = await loadImage(raw);
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (!w || !h) throw new Error("图片格式不支持或已损坏");
+  const isSvg = file.type === "image/svg+xml" || raw.startsWith("data:image/svg+xml");
+  const needsResize = w > MAX_IMAGE_DIM || h > MAX_IMAGE_DIM;
+  if (!isSvg && !needsResize && file.size <= SMALL_IMAGE_BYTES) return raw;
+  const scale = needsResize ? Math.min(MAX_IMAGE_DIM / w, MAX_IMAGE_DIM / h) : 1;
+  const cw = Math.max(1, Math.round(w * scale));
+  const ch = Math.max(1, Math.round(h * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return raw;
+  ctx.drawImage(img, 0, 0, cw, ch);
+  let out = canvas.toDataURL("image/webp", 0.85);
+  if (!out.startsWith("data:image/webp")) out = canvas.toDataURL("image/jpeg", 0.85);
+  if (!isSvg && !needsResize && raw.length < out.length) out = raw;
+  if (out.length > Math.ceil(MAX_IMAGE_BYTES * 1.4)) throw new Error("图片太大（超过 8 MB），无法插入");
+  return out;
+}
+function clipboardImages(dt) {
+  if (!dt) return [];
+  const out = [];
+  for (const it of [...dt.items ?? []]) {
+    if (it.kind === "file" && it.type.startsWith("image/")) {
+      const f = it.getAsFile();
+      if (f) out.push(f);
+    }
+  }
+  if (!out.length) {
+    for (const f of [...dt.files ?? []]) if (isImageFile(f)) out.push(f);
+  }
+  return out;
+}
+function caretAtPoint(x, y, root) {
+  const doc = document;
+  let r;
+  if (typeof doc.caretRangeFromPoint === "function") {
+    r = doc.caretRangeFromPoint(x, y) ?? void 0;
+  } else if (typeof doc.caretPositionFromPoint === "function") {
+    const pos = doc.caretPositionFromPoint(x, y);
+    if (pos) {
+      r = document.createRange();
+      r.setStart(pos.offsetNode, pos.offset);
+      r.collapse(true);
+    }
+  }
+  return r && root.contains(r.commonAncestorContainer) ? r : void 0;
+}
+async function insertImageFiles(root, files, opts) {
+  const imgs = [...files].filter(isImageFile);
+  if (!imgs.length) return 0;
+  const urls = [];
+  for (const f of imgs) {
+    try {
+      urls.push(await fileToImageDataUrl(f));
+    } catch (e) {
+      opts?.onError?.(e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (!urls.length) return 0;
+  root.focus({ preventScroll: true });
+  const sel = getSelection();
+  if (sel) {
+    if (opts?.range && root.contains(opts.range.commonAncestorContainer)) {
+      sel.removeAllRanges();
+      sel.addRange(opts.range);
+    } else if (!sel.rangeCount || !root.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+      const end = document.createRange();
+      end.selectNodeContents(root);
+      end.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(end);
+    }
+  }
+  const beforeCount = root.querySelectorAll("img").length;
+  const html = urls.map((u) => `<p><img src="${u}"></p>`).join("") + "<p><br></p>";
+  document.execCommand("insertHTML", false, html);
+  if (root.querySelectorAll("img").length === beforeCount) {
+    for (const u of urls) {
+      const p = document.createElement("p");
+      const im = document.createElement("img");
+      im.src = u;
+      p.appendChild(im);
+      root.appendChild(p);
+    }
+    const tail = document.createElement("p");
+    tail.appendChild(document.createElement("br"));
+    root.appendChild(tail);
+    const r = document.createRange();
+    r.setStart(tail, 0);
+    r.collapse(true);
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+  }
+  const inserted = root.querySelectorAll("img");
+  inserted[inserted.length - 1]?.scrollIntoView({ block: "nearest" });
+  root.dispatchEvent(new Event("input", { bubbles: true }));
+  opts?.onChange?.();
+  return urls.length;
+}
+function syncEmptyAttr(root, title) {
+  const set = (el, empty) => {
+    if (empty) el.setAttribute("data-empty", "true");
+    else el.removeAttribute("data-empty");
+  };
+  set(title, !title.textContent?.trim());
+  set(root, !root.textContent?.trim() && !root.querySelector(MEDIA));
+}
+function startEditing(root, title, onChange, onSave, focus = true, onError) {
   document.execCommand("styleWithCSS", false, "false");
   document.execCommand("defaultParagraphSeparator", false, "p");
+  const mark = () => {
+    syncEmptyAttr(root, title);
+    onChange();
+  };
+  syncEmptyAttr(root, title);
   const paste = (e) => {
-    e.preventDefault();
+    const imgs = clipboardImages(e.clipboardData);
     const text = e.clipboardData?.getData("text/plain") ?? "";
-    if (text) document.execCommand("insertText", false, e.currentTarget === title ? text.replace(/\s+/g, " ") : text.replace(/\r/g, "").replace(/\n{2,}/g, "\n"));
+    if (imgs.length && (e.currentTarget === root || !text.trim())) {
+      e.preventDefault();
+      void insertImageFiles(root, imgs, { onChange: mark, onError });
+      return;
+    }
+    e.preventDefault();
+    if (text) {
+      document.execCommand("insertText", false, e.currentTarget === title ? text.replace(/\s+/g, " ") : text.replace(/\r/g, "").replace(/\n{2,}/g, "\n"));
+      syncEmptyAttr(root, title);
+    }
+  };
+  const dragOver = (e) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    root.setAttribute("data-drop-active", "true");
+  };
+  const dragLeave = (e) => {
+    if (e.relatedTarget == null) root.removeAttribute("data-drop-active");
   };
   const drop = (e) => {
-    if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    root.removeAttribute("data-drop-active");
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    const imgs = [...e.dataTransfer.files ?? []].filter(isImageFile);
+    if (!imgs.length) return;
+    const range = caretAtPoint(e.clientX, e.clientY, root);
+    void insertImageFiles(root, imgs, { range, onChange: mark, onError });
   };
   const click = (e) => {
     const img = e.target.closest("img,video");
@@ -788,35 +956,59 @@ function startEditing(root, title, onChange, onSave, focus = true) {
     } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
       e.preventDefault();
       undo(root);
+      syncEmptyAttr(root, title);
     } else if (e.key === "Enter" && e.target === title) {
       e.preventDefault();
       if (!e.isComposing) root.focus();
     }
   };
   for (const el of [root, title]) {
-    el.addEventListener("input", onChange);
+    el.addEventListener("input", mark);
     el.addEventListener("paste", paste);
   }
-  root.addEventListener("drop", drop);
+  document.addEventListener("dragover", dragOver);
+  document.addEventListener("dragleave", dragLeave);
+  document.addEventListener("drop", drop);
   root.addEventListener("click", click);
   document.addEventListener("keydown", key);
-  if (focus) root.focus({ preventScroll: true });
+  if (focus) {
+    root.focus({ preventScroll: true });
+    if (!root.textContent?.trim() && !root.querySelector(MEDIA) && root.firstElementChild?.tagName === "P") {
+      const r = document.createRange();
+      r.setStart(root.firstElementChild, 0);
+      r.collapse(true);
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(r);
+    }
+  }
   return () => {
     for (const el of [root, title]) {
-      el.removeEventListener("input", onChange);
+      el.removeEventListener("input", mark);
       el.removeEventListener("paste", paste);
+      el.removeAttribute("data-empty");
     }
-    root.removeEventListener("drop", drop);
+    root.removeAttribute("data-drop-active");
+    document.removeEventListener("dragover", dragOver);
+    document.removeEventListener("dragleave", dragLeave);
+    document.removeEventListener("drop", drop);
     root.removeEventListener("click", click);
     document.removeEventListener("keydown", key);
   };
 }
-function EditBar({ root, dirty, busy, error, touch = false, onSave, onCancel, children }) {
+function EditBar({ root, dirty, busy, error, touch = false, heading = "✎ 正在编辑", hint = "直接在正文和标题里改；没有改动时，保存就是退出编辑", onImageError, onSave, onCancel, children }) {
+  const fileInput = reactExports.useRef(null);
+  const savedRange = reactExports.useRef();
   const pad = touch ? "min-h-[36px] min-w-[36px] px-2.5 py-1 text-[14px]" : "px-2 py-0.5";
   const tool = (label, title, run, cls = "") => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: `chip flex-none whitespace-nowrap rounded-md ${pad} ${cls}`, title, "aria-label": title, onMouseDown: (e) => e.preventDefault(), onClick: run, children: label });
   const cmd = (name) => () => void document.execCommand(name);
+  const pickImage = () => {
+    const el = root();
+    const sel = getSelection();
+    savedRange.current = el && sel?.rangeCount && el.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.getRangeAt(0).cloneRange() : void 0;
+    fileInput.current?.click();
+  };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: `flex min-w-0 flex-1 flex-wrap items-center gap-y-1.5 ${touch ? "gap-x-1.5" : "gap-x-2"}`, "data-edit-bar": true, children: [
-    !touch && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none font-medium", style: { color: "var(--link)" }, children: "✎ 正在编辑" }),
+    !touch && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none font-medium", style: { color: "var(--link)" }, children: heading }),
     tool("↶", "撤销（Ctrl+Z）", () => {
       const el = root();
       if (el) undo(el);
@@ -826,6 +1018,24 @@ function EditBar({ root, dirty, busy, error, touch = false, onSave, onCancel, ch
     tool(/* @__PURE__ */ jsxRuntimeExports.jsx("i", { children: "I" }), "斜体（Ctrl+I）", cmd("italic")),
     tool("标题", "变成小标题，再点一次变回正文", () => toggleBlock("h2")),
     tool("引用", "变成引用，再点一次变回正文", () => toggleBlock("blockquote")),
+    tool("贴图", "插入图片（也可直接 Ctrl+V 粘贴截图或拖入图片）", pickImage),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(
+      "input",
+      {
+        ref: fileInput,
+        type: "file",
+        accept: "image/*",
+        multiple: true,
+        className: "hidden",
+        "aria-hidden": true,
+        onChange: (e) => {
+          const el = root();
+          const files = e.target.files ? [...e.target.files] : [];
+          e.target.value = "";
+          if (el && files.length) void insertImageFiles(el, files, { range: savedRange.current, onError: onImageError });
+        }
+      }
+    ),
     tool("去格式", "去除格式：选中的文字（没选就是光标所在的整段）变回普通正文，链接和列表保留", () => {
       const el = root();
       if (el) clearFormat(el);
@@ -836,7 +1046,7 @@ function EditBar({ root, dirty, busy, error, touch = false, onSave, onCancel, ch
     }, "hover:!text-red-600"),
     /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-save": true, className: `flex-none rounded-md bg-[#2563EB] font-medium ${touch ? pad + " px-4" : "ml-2 px-3 py-0.5"} text-white disabled:opacity-50`, disabled: busy, title: "保存（Ctrl+S）", onClick: onSave, children: busy ? "正在保存…" : "保存" }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "data-edit-cancel": true, className: `chip flex-none rounded-md ${touch ? pad : "px-2.5 py-0.5"}`, disabled: busy, onClick: onCancel, children: "取消" }),
-    (!touch || error) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { role: error ? "alert" : void 0, className: `min-w-0 ${touch ? "basis-full" : "flex-1 truncate"} ${error ? "text-red-600" : "muted"}`, title: error, children: error ?? (dirty ? "有改动，还没保存" : "直接在正文和标题里改；没有改动时，保存就是退出编辑") }),
+    (!touch || error) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { role: error ? "alert" : void 0, className: `min-w-0 ${touch ? "basis-full" : "flex-1 truncate"} ${error ? "text-red-600" : "muted"}`, title: error, children: error ?? (dirty ? "有改动，还没保存" : hint) }),
     children
   ] });
 }
@@ -858,11 +1068,14 @@ const params = new URLSearchParams(location.search);
 const PARAM_SAVED = params.get("saved") ?? "";
 const PARAM_URL = params.get("url") ?? "";
 const PARAM_TITLE = params.get("title") ?? "";
-const TAB_MODE = !!(PARAM_SAVED || PARAM_URL);
+const PARAM_NEW = params.get("new") === "1";
+const PARAM_TAG = params.get("tag") ?? "";
+const TAB_MODE = !!(PARAM_SAVED || PARAM_URL || PARAM_NEW);
 const EMBED = params.get("embed") === "1";
 function Reader() {
   const [prefs, setPrefs] = reactExports.useState(DEFAULT_PREFS);
-  const [view, setView] = reactExports.useState({ kind: "loading" });
+  const [isNewNote, setIsNewNote] = reactExports.useState(PARAM_NEW);
+  const [view, setView] = reactExports.useState(() => PARAM_NEW ? { kind: "ready", title: "", html: "<p><br></p>", byline: "", siteName: NOTE_SITE_NAME, url: "" } : { kind: "loading" });
   const [savedId, setSavedId] = reactExports.useState(PARAM_SAVED || void 0);
   const [marks, setMarks] = reactExports.useState([]);
   const [editing, setEditing] = reactExports.useState();
@@ -947,6 +1160,10 @@ function Reader() {
   }, []);
   reactExports.useEffect(() => {
     if (!TAB_MODE) return;
+    if (PARAM_NEW) {
+      document.title = "新建笔记 - MarkRead";
+      return;
+    }
     let alive = true;
     void (async () => {
       try {
@@ -1053,7 +1270,7 @@ function Reader() {
     if (res?.ok) location.reload();
     else setRefetching(`重新抓取失败：${res?.error ?? "后台没有响应"}`);
   };
-  const [editText, setEditText] = reactExports.useState();
+  const [editText, setEditText] = reactExports.useState(() => PARAM_NEW ? { dirty: false } : void 0);
   const isEditing = !!editText;
   const editingRef = reactExports.useRef(false);
   editingRef.current = isEditing;
@@ -1071,19 +1288,48 @@ function Reader() {
   };
   saveText.current = () => void (async () => {
     const root = content.current;
-    if (!root || !archiveId || view.kind !== "ready" || !editText || editText.busy) return;
+    if (!root || view.kind !== "ready" || !editText || editText.busy) return;
+    if (isNewNote) {
+      const html2 = editedHtml(root);
+      const typedTitle = titleEl.current?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+      if (isEmptyHtml(html2) && !typedTitle) {
+        setEditText({ dirty: editText.dirty, error: "笔记内容是空的，没有保存" });
+        return;
+      }
+      setEditText({ dirty: true, busy: true });
+      try {
+        const clean = isEmptyHtml(html2) ? "" : html2;
+        const entry = await createNote({ title: typedTitle, content: clean, tags: PARAM_TAG ? [PARAM_TAG] : void 0 });
+        if (EMBED) {
+          setEditText(void 0);
+          setIsNewNote(false);
+          window.parent.postMessage({ source: "markread-reader", type: "note-created", id: entry.id }, location.origin);
+        } else {
+          history.replaceState(null, "", `?saved=${encodeURIComponent(entry.id)}`);
+          setSavedId(entry.id);
+          setIsNewNote(false);
+          document.title = entry.title;
+          await showText({ title: entry.title, html: clean, url: entry.url, savedAt: entry.savedAt });
+        }
+      } catch (e) {
+        setEditText({ dirty: true, error: `没有保存：${e instanceof Error ? e.message : String(e)}` });
+      }
+      return;
+    }
+    if (!archiveId) return;
     if (!editText.dirty) return setEditText(void 0);
     setEditText({ dirty: true, busy: true });
     try {
       const html2 = editedHtml(root);
       const title = titleEl.current?.textContent?.replace(/\s+/g, " ").trim() || view.title;
-      if (isEmptyHtml(html2)) throw new Error("正文是空的，没有保存");
+      if (isEmptyHtml(html2) && !(isNoteEntry(view) && title)) throw new Error("正文是空的，没有保存");
+      const clean = isEmptyHtml(html2) ? "" : html2;
       const art = await getArticle(archiveId);
       if (!art) throw new Error("这台电脑上找不到这篇的正文");
-      await putArticle({ ...art, title, content: html2 });
-      await editPages((l) => l.map((p) => p.id === archiveId ? { ...p, title, edited: true, size: new Blob([html2]).size, pending: true, uploadError: void 0, updatedAt: Date.now() } : p));
+      await putArticle({ ...art, title, content: clean });
+      await editPages((l) => l.map((p) => p.id === archiveId ? { ...p, title, edited: true, size: new Blob([clean]).size, pending: true, uploadError: void 0, updatedAt: Date.now() } : p));
       if (TAB_MODE) document.title = title;
-      await showText({ title, html: html2 });
+      await showText({ title, html: clean });
       void chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
       });
     } catch (e) {
@@ -1091,12 +1337,30 @@ function Reader() {
     }
   })();
   const cancelEdit = () => {
+    if (isNewNote) {
+      if (editText?.dirty && !confirm("放弃这篇还没保存的笔记？")) return;
+      setEditText(void 0);
+      if (EMBED) window.parent.postMessage({ source: "markread-reader", type: "cancel-new-note" }, location.origin);
+      else {
+        setIsNewNote(false);
+        setView({ kind: "error", message: "已取消新建笔记。" });
+        window.close();
+      }
+      return;
+    }
     if (!editText?.dirty) setEditText(void 0);
     else if (confirm("放弃这次的改动？")) void showText({});
   };
   reactExports.useEffect(() => {
     if (!isEditing || !content.current || !titleEl.current) return;
-    return startEditing(content.current, titleEl.current, () => setEditText((e) => e && (e.dirty && !e.error ? e : { dirty: true })), () => saveText.current());
+    return startEditing(
+      content.current,
+      titleEl.current,
+      () => setEditText((e) => e && (e.dirty && !e.error ? e : { dirty: true })),
+      () => saveText.current(),
+      true,
+      (msg) => setEditText((e) => e ? { ...e, error: msg } : e)
+    );
   }, [isEditing]);
   const canEdit = !!page && view.kind === "ready" && !view.remote && !isEditing;
   reactExports.useEffect(() => {
@@ -1346,7 +1610,7 @@ function Reader() {
     const top = topBar.current?.offsetHeight ?? 0;
     setBars((b) => b.top === top ? b : { ...b, top });
   });
-  const sidebarFits = TAB_MODE && vw >= (EMBED ? SIDEBAR_MIN_EMBED : SIDEBAR_MIN_VIEWPORT) && view.kind === "ready";
+  const sidebarFits = TAB_MODE && !isNewNote && vw >= (EMBED ? SIDEBAR_MIN_EMBED : SIDEBAR_MIN_VIEWPORT) && view.kind === "ready";
   const sidebarVisible = sidebarFits && prefs.sidebar;
   const notesMax = Math.max(NOTES_WIDTH.min, Math.min(NOTES_WIDTH.max, vw - 420));
   const notesWidth = Math.min(prefs.notesWidth, notesMax);
@@ -1492,15 +1756,29 @@ function Reader() {
     shown && !(EMBED && vw < 560) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "data-saved-at": true, className: "muted flex-none whitespace-nowrap", title: shown.remote ? "已从原网页提取 · 已缓存" : `已保存${when && ` · ${when}`}`, children: shown.remote ? brief ? "已缓存" : "已从原网页提取 · 已缓存" : brief ? when.slice(5) || "已保存" : `已保存${when && ` · ${when}`}` })
   ] });
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "reader flex min-h-screen flex-col", "data-theme": prefs.theme, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: topBar, className: `bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `gap-2 px-4 ${twoRows ? "flex-wrap" : ""}` : "flex-wrap gap-2 px-3"}`, children: editText && view.kind === "ready" ? /* @__PURE__ */ jsxRuntimeExports.jsx(EditBar, { root: () => content.current, dirty: editText.dirty, busy: !!editText.busy, error: editText.error, onSave: () => saveText.current(), onCancel: cancelEdit }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: topBar, className: `bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `gap-2 px-4 ${twoRows ? "flex-wrap" : ""}` : "flex-wrap gap-2 px-3"}`, children: editText && view.kind === "ready" ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+      EditBar,
+      {
+        root: () => content.current,
+        dirty: editText.dirty,
+        busy: !!editText.busy,
+        error: editText.error,
+        heading: isNewNote ? "✎ 新建笔记" : void 0,
+        hint: isNewNote ? "输入文字，可直接 Ctrl+V 粘贴截图或拖入图片" : void 0,
+        onImageError: (msg) => setEditText((e) => e ? { ...e, error: msg } : e),
+        onSave: () => saveText.current(),
+        onCancel: cancelEdit
+      }
+    ) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
       EMBED && (shown || page) && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: `flex min-w-0 items-center gap-2 ${twoRows ? "basis-full" : ""}`, "data-reading-title": true, title: shown?.title ?? page?.title, children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "h-3.5 w-1 flex-none rounded-full", style: { background: "var(--link)" }, "aria-hidden": true }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 truncate font-medium", style: { color: "var(--link)" }, children: shown?.title ?? page?.title })
         ] }),
-        articleActions,
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" })
+        articleActions
       ] }),
+      EMBED && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(NewNoteButton, { brief, className: chip }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingControls, { prefs, onChange: updatePrefs, width: TAB_MODE && vw >= 560, sidebar: sidebarFits, className: chip }),
       !EMBED && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("button", { onClick: openOptions, className: "chip rounded-lg px-2 py-1 text-[15px] leading-none", title: "设置", "aria-label": "设置", children: "⚙" }),
@@ -1526,9 +1804,30 @@ function Reader() {
                 articleActions,
                 showBack && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "chip rounded-md px-2 py-0.5", onClick: backToLive, children: "返回当前网页" })
               ] }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { ref: titleEl, contentEditable: isEditing || void 0, suppressContentEditableWarning: true, children: view.title }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "h1",
+                {
+                  ref: titleEl,
+                  contentEditable: isEditing || void 0,
+                  suppressContentEditableWarning: true,
+                  "data-placeholder": isEditing ? isNewNote ? "笔记标题（可选，留空自动取首行）" : "文章标题" : void 0,
+                  children: view.title
+                }
+              ),
               /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted", style: { fontSize: ".8em", margin: "0 0 1.6em" }, children: [view.byline, view.siteName].filter(Boolean).join(" · ") }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: content, "data-article-text": true, contentEditable: isEditing || void 0, suppressContentEditableWarning: true, spellCheck: false, dangerouslySetInnerHTML: { __html: view.html } }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "div",
+                {
+                  ref: content,
+                  "data-article-text": true,
+                  "data-new-note": isNewNote ? "true" : void 0,
+                  "data-placeholder": isEditing ? "写点什么… 支持 Ctrl+V 粘贴截图或拖入图片" : void 0,
+                  contentEditable: isEditing || void 0,
+                  suppressContentEditableWarning: true,
+                  spellCheck: false,
+                  dangerouslySetInnerHTML: { __html: view.html }
+                }
+              ),
               /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: MARKDOWN_CSS }),
               marks.length > 0 && !sidebarVisible && /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mt-10 border-t pt-4", "data-notes": true, style: { borderColor: "var(--line)", fontSize: ".88em" }, children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { style: { marginTop: 0 }, children: [
@@ -1538,7 +1837,7 @@ function Reader() {
                 ] }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: orderedMarks.map((m) => markItem(m, false)) })
               ] }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingProgress, { content, offsetTop: bars.top })
+              !isEditing && /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingProgress, { content, offsetTop: bars.top })
             ]
           }
         )

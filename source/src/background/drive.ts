@@ -10,6 +10,7 @@
  * (newest updatedAt wins; a newer deletion wins), so concurrent edits converge on the
  * next sync even though the file itself is last-writer-wins.
  */
+import { GOOGLE_CLIENT_ID } from '../pwa/config'
 import { BOOK_MIME } from '../shared/books'
 import { listHistory, mergeHistory, mergeRecords, putHistory, sameHistoryRecord, type HistoryRecord } from '../shared/history'
 import { getArticle, deleteArticle, putArticle } from '../shared/idb'
@@ -28,6 +29,9 @@ export { mergeHighlights, mergeMark, type HighlightsFile } from '../shared/highl
 const FOLDER = 'MarkRead'
 const STATE_KEY = 'driveState'
 const TEST_KEY = '__driveTest'
+const WEB_TOKEN_KEY = 'driveWebToken'
+export const CUSTOM_CLIENT_ID_KEY = 'driveClientId'
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 
 export interface DriveState {
@@ -37,15 +41,21 @@ export interface DriveState {
   syncing?: boolean
   lastSync?: string
   lastError?: string
+  /** Connected Google account email (fetched via Drive about API; uses only drive.file). */
+  email?: string
+  /** 'chrome' = chrome.identity.getAuthToken, 'web' = launchWebAuthFlow (Edge/Brave/other Google accounts/custom Client ID). */
+  authMode?: 'chrome' | 'web'
 }
 
 /** Tests: storage.local `__driveTest` = {base, token, debounceMs?} points the sync at a fake Drive. */
 interface DriveTest { base: string; token: string; debounceMs?: number; resumableAt?: number }
+interface WebToken { access: string; exp: number }
 
 class NeedAuth extends Error {}
 class HttpError extends Error { constructor(readonly status: number) { super(`Drive 请求失败（${status}）`) } }
 
 const getTest = async () => (await chrome.storage.local.get(TEST_KEY))[TEST_KEY] as DriveTest | undefined
+export const getCustomClientId = async () => String((await chrome.storage.local.get(CUSTOM_CLIENT_ID_KEY))[CUSTOM_CLIENT_ID_KEY] ?? '').trim()
 
 export async function getDriveState(): Promise<DriveState> {
   const s = (await chrome.storage.local.get(STATE_KEY))[STATE_KEY] as DriveState | undefined
@@ -56,28 +66,95 @@ async function setState(patch: Partial<DriveState>) {
   await chrome.storage.local.set({ [STATE_KEY]: { ...(await getDriveState()), ...patch } })
 }
 
-async function token(interactive: boolean): Promise<string> {
-  const test = await getTest()
-  if (test) return test.token
+async function readWebToken(): Promise<WebToken | undefined> {
+  const t = (await chrome.storage.local.get(WEB_TOKEN_KEY))[WEB_TOKEN_KEY] as Partial<WebToken> | undefined
+  return t?.access && typeof t.exp === 'number' && t.exp > Date.now() + 60_000 ? { access: t.access, exp: t.exp } : undefined
+}
+
+/** OAuth2 implicit flow in a popup (works in Chrome, Edge, Brave, Arc, for any Google account or a custom Client ID). */
+async function webAuth(interactive: boolean, opts: { loginHint?: string; selectAccount?: boolean } = {}): Promise<string> {
+  const clientId = (await getCustomClientId()) || GOOGLE_CLIENT_ID
+  if (!clientId) throw new Error('没有可用的 Google OAuth Client ID')
+  const redirectUri = chrome.identity.getRedirectURL()
+  const state = crypto.randomUUID()
+  const q = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'token',
+    scope: DRIVE_SCOPE,
+    include_granted_scopes: 'true',
+    state,
+    ...(interactive
+      ? (opts.selectAccount ? { prompt: 'select_account' } : {})
+      : { prompt: 'none', ...(opts.loginHint ? { login_hint: opts.loginHint } : {}) }),
+  })
+  const back = await chrome.identity.launchWebAuthFlow({ url: `https://accounts.google.com/o/oauth2/v2/auth?${q}`, interactive })
+  if (!back) throw new NeedAuth('没有完成授权')
+  const hash = back.includes('#') ? back.slice(back.indexOf('#') + 1) : ''
+  const p = new URLSearchParams(hash)
+  if (p.get('state') !== state) throw new Error('登录返回的数据不匹配，请重试')
+  const err = p.get('error')
+  if (err) {
+    if (/access_denied|cancel|interaction_required|login_required|consent_required/i.test(err)) throw new NeedAuth('没有完成授权')
+    throw new Error(`Google 授权失败：${err}`)
+  }
+  const access = p.get('access_token')
+  if (!access) throw new NeedAuth('没有拿到 Google 授权')
+  const exp = Date.now() + Number(p.get('expires_in') ?? 3600) * 1000
+  await chrome.storage.local.set({ [WEB_TOKEN_KEY]: { access, exp } satisfies WebToken })
+  return access
+}
+
+async function chromeToken(interactive: boolean): Promise<string> {
   const res = await chrome.identity.getAuthToken({ interactive }) as unknown as string | { token?: string } | undefined
   const t = typeof res === 'string' ? res : res?.token
   if (!t) throw new NeedAuth('没有可用的 Google 授权')
   return t
 }
 
+async function effectiveMode(): Promise<'chrome' | 'web'> {
+  if (await getCustomClientId()) return 'web'
+  return (await getDriveState()).authMode ?? 'chrome'
+}
+
+async function token(interactive: boolean, mode?: 'chrome' | 'web'): Promise<{ access: string; mode: 'chrome' | 'web' }> {
+  const test = await getTest()
+  if (test) return { access: test.token, mode: 'chrome' }
+  const use = mode ?? await effectiveMode()
+  if (use === 'web') {
+    if (!interactive) {
+      const cached = await readWebToken()
+      if (cached) return { access: cached.access, mode: 'web' }
+    }
+    const hint = (await getDriveState()).email
+    return { access: await webAuth(interactive, { loginHint: hint, selectAccount: interactive }), mode: 'web' }
+  }
+  return { access: await chromeToken(interactive), mode: 'chrome' }
+}
+
 /** Authorised fetch against the Drive API; one silent retry with a fresh token on 401. */
 async function api(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const test = await getTest()
   const base = test?.base ?? 'https://www.googleapis.com'
-  const t = await token(false)
+  const { access: t, mode } = await token(false)
   const res = await fetch(base + path, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${t}` } })
   if (res.status === 401) {
     if (test || !retry) throw new NeedAuth('授权已失效')
-    await chrome.identity.removeCachedAuthToken({ token: t })
+    if (mode === 'web') await chrome.storage.local.remove(WEB_TOKEN_KEY)
+    else await chrome.identity.removeCachedAuthToken({ token: t })
     return api(path, init, false)
   }
   if (!res.ok) throw new HttpError(res.status)
   return res
+}
+
+/** Connected Google account email (best effort; works with drive.file only). */
+async function fetchAccountEmail(): Promise<string | undefined> {
+  try {
+    const res = await api('/drive/v3/about?fields=user(emailAddress)')
+    const email = ((await res.json()) as { user?: { emailAddress?: string } })?.user?.emailAddress
+    return typeof email === 'string' && email ? email : undefined
+  } catch { return undefined }
 }
 
 interface DriveFile { id: string; name: string; md5Checksum?: string }
@@ -131,7 +208,7 @@ async function upload(parent: string, existing: DriveFile | undefined, name: str
     const start = await api('/upload/drive/v3/files?uploadType=resumable', { method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime }, body: meta })
     const location = start.headers.get('Location')
     if (!location) throw new Error('Drive 没有返回上传地址')
-    const t = await token(false)
+    const { access: t } = await token(false)
     const res = await fetch(location, { method: 'PUT', headers: { 'Content-Type': mime, Authorization: `Bearer ${t}` }, body })
     if (!res.ok) throw new Error(`Drive 上传失败（${res.status}）`)
     return (await res.json()).id
@@ -436,7 +513,8 @@ export function syncNow(): Promise<DriveState> {
       if (!state.connected) return state
       await setState({ syncing: true, status: '同步中…' })
       await runSync()
-      await setState({ syncing: false, status: '已连接', lastSync: new Date().toISOString(), lastError: undefined })
+      const email = (await getDriveState()).email ?? await fetchAccountEmail()
+      await setState({ syncing: false, status: '已连接', lastSync: new Date().toISOString(), lastError: undefined, ...(email ? { email } : {}) })
     } catch (e) {
       if (e instanceof NeedAuth) await setState({ syncing: false, status: '需要重新连接', lastError: '授权已失效或被撤销，请在设置里重新连接。' })
       else await setState({ syncing: false, status: '同步出错', lastError: e instanceof Error ? e.message : String(e) })
@@ -471,13 +549,29 @@ export async function clearInterruptedSync() {
   if (s.syncing && !running) await setState({ syncing: false, status: s.connected ? '已连接' : '未连接' })
 }
 
-/** User action (settings page). Shows Google's consent window the first time. */
-export async function connect(): Promise<DriveState> {
+/** User action (settings page). Shows Google's consent window the first time. `mode: 'web'` lets any Google account (or Edge/Brave/custom Client ID) sign in via launchWebAuthFlow. */
+export async function connect(opts?: { mode?: 'chrome' | 'web' }): Promise<DriveState> {
+  const custom = await getCustomClientId()
+  let used: 'chrome' | 'web' = custom || opts?.mode === 'web' ? 'web' : 'chrome'
   try {
-    await token(true)
-    await setState({ connected: true, status: '已连接', lastError: undefined })
+    if (used === 'chrome') {
+      try {
+        await token(true, 'chrome')
+      } catch (e) {
+        // User explicitly cancelled Chrome's prompt: stop here. Otherwise (Edge, Brave, Chrome without profile sign-in…): fall back to Web OAuth.
+        const msg = e instanceof Error ? e.message : String(e)
+        if (/did not approve|cancel|user closed/i.test(msg) || typeof chrome.identity?.launchWebAuthFlow !== 'function') throw e
+        used = 'web'
+        await token(true, 'web')
+      }
+    } else {
+      await token(true, 'web')
+    }
+    await setState({ connected: true, status: '已连接', authMode: used, email: undefined, lastError: undefined })
+    const email = await fetchAccountEmail()
+    if (email) await setState({ email })
   } catch (e) {
-    await setState({ connected: false, status: '未连接', lastError: e instanceof NeedAuth || (e instanceof Error && /cancel|did not approve|not signed/i.test(e.message)) ? '没有完成授权。' : `连接失败：${e instanceof Error ? e.message : String(e)}` })
+    await setState({ connected: false, status: '未连接', lastError: e instanceof NeedAuth || (e instanceof Error && /cancel|did not approve|not signed|user closed/i.test(e.message)) ? '没有完成授权。' : `连接失败：${e instanceof Error ? e.message : String(e)}` })
     return getDriveState()
   }
   return syncNow()
@@ -486,11 +580,18 @@ export async function connect(): Promise<DriveState> {
 export async function disconnect(): Promise<DriveState> {
   try {
     if (!(await getTest())) {
-      const res = await chrome.identity.getAuthToken({ interactive: false }) as unknown as string | { token?: string } | undefined
-      const t = typeof res === 'string' ? res : res?.token
-      if (t) {
-        await chrome.identity.removeCachedAuthToken({ token: t })
-        await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(t)}`, { method: 'POST' }).catch(() => {})
+      const web = (await chrome.storage.local.get(WEB_TOKEN_KEY))[WEB_TOKEN_KEY] as Partial<WebToken> | undefined
+      if (web?.access) {
+        await chrome.storage.local.remove(WEB_TOKEN_KEY)
+        await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(web.access)}`, { method: 'POST' }).catch(() => {})
+      }
+      if (typeof chrome.identity?.getAuthToken === 'function') {
+        const res = await chrome.identity.getAuthToken({ interactive: false }) as unknown as string | { token?: string } | undefined
+        const t = typeof res === 'string' ? res : res?.token
+        if (t) {
+          await chrome.identity.removeCachedAuthToken({ token: t })
+          await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(t)}`, { method: 'POST' }).catch(() => {})
+        }
       }
     }
   } catch { /* nothing cached */ }

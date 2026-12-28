@@ -3,7 +3,7 @@ import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_
 import { O as Overlayer } from "./view-BDW4FABV.js";
 import { B as BOOK_MIME } from "./pages-BNgM8NTI.js";
 import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-SvxcnEcX.js";
-import { u as useSavedPage, P as PageActions } from "./PageActions-C8Pcfpks.js";
+import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-D7Btcwv7.js";
 import { p as posKey } from "./useDismiss-CRp1BlUv.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
 import "./preload-helper-DChMlIcJ.js";
@@ -765,6 +765,7 @@ function BookPage() {
       rec && /* @__PURE__ */ jsxRuntimeExports.jsx(PageActions, { page: rec, pages, brief: vw < 900, className: btn + " flex-none whitespace-nowrap", onDeleted: () => {
         if (!embed) setError("已删除，可以关闭这个页面了。");
       } }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(NewNoteButton, { brief: vw < 900, className: btn + " flex-none whitespace-nowrap" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(ReadingControls, { prefs, onChange: (patch) => setPrefs({ ...prefs, ...patch }), className: btn + " whitespace-nowrap", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2 border-t pt-2.5", style: { borderColor: c.line }, children: [
         ["top", "bottom"].map((k) => /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-3", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-8 flex-none opacity-60", title: "正文上方 / 下方留的空白", children: k === "top" ? "上方" : "下方" }),

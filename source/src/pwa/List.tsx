@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { fileBadge, isDocEntry } from '../shared/books'
 import type { SavedPageEntry } from '../shared/messages'
+import { NOTE_SITE_NAME, isNoteEntry } from '../shared/notes'
 import { isDone } from '../shared/readPos'
 import { SortMenu, type SortKey } from '../shared/SortMenu'
 import { byPlace, countPlaces, type View } from '../shared/places'
@@ -79,11 +80,12 @@ export function List({ onArchive, onDelete, onShelf, onSettings, onAdd, inbox, p
         <button onClick={() => onOpen(p.id)} className="block w-full border-b border-gray-100 px-4 py-3 text-left active:bg-gray-50">
           <div className={`text-[15px] font-medium leading-snug ${done ? 'text-gray-400' : 'text-gray-900'}`}>
             {isDocEntry(p) && <span className="mr-1 rounded bg-red-50 px-1 text-[11px] text-red-600">{fileBadge(p)}</span>}
+            {isNoteEntry(p) && <span className="mr-1 rounded bg-emerald-50 px-1 text-[11px] text-emerald-700">笔记</span>}
             {p.title || p.url}
           </div>
           <div className={`mt-1 flex items-center gap-2 text-xs text-gray-400 ${shelfView ? 'pr-12' : ''}`}>
             {isStarred(p) && <span className="shrink-0" aria-label="已加星"><StarIcon on size={13} /></span>}
-            <span className="truncate">{p.siteName}</span>
+            {p.siteName && !(isNoteEntry(p) && p.siteName === NOTE_SITE_NAME) && <span className="truncate">{p.siteName}</span>}
             <span className="shrink-0">{sort === 'read' && getReadAt(p.id) ? `读于 ${day(new Date(getReadAt(p.id)).toISOString())}` : day(p.savedAt)}</span>
             {tagsOf(p).slice(0, 2).map((t) => <span key={t} className="shrink-0 text-[#2563EB]">#{t}</span>)}
             {done ? <span className="shrink-0 text-emerald-600">已读完</span>

@@ -4,12 +4,12 @@ import type { SavedPageEntry } from '../shared/messages'
 import { normalizeUrl } from '../shared/pages'
 import type { Prefs } from '../shared/readerPrefs'
 import { AiSettings } from './AiSettings'
-import { cachedArticleIds, contentVersion, getCachedPages, getKv, pruneArticles, putCachedArticle, setCachedPages, setKv, type CachedArticle } from './cache'
-import { configured, editInbox, everSignedIn, fetchInbox, fetchPages, hasToken, NeedAuth, saveArticle, signIn, signOut, takeRedirect, updatePage } from './google'
+import { cachedArticleIds, clearAllCache, contentVersion, getCachedPages, getKv, pruneArticles, putCachedArticle, setCachedPages, setKv, type CachedArticle } from './cache'
+import { configured, editInbox, everSignedIn, fetchAccountEmail, fetchInbox, fetchPages, getCustomClientId, hasToken, NeedAuth, redirectUri, saveArticle, setCustomClientId, signIn, signOut, takeRedirect, updatePage } from './google'
 import { AddLink, InboxSection, pendingAdd, takeAddParam } from './Inbox'
 import { List } from './List'
-import { syncMarks } from './marks'
-import { loadEink, loadPrefs, pushReading, saveEink, savePrefs } from './prefs'
+import { resetMarks, syncMarks } from './marks'
+import { clearReading, loadEink, loadPrefs, pushReading, saveEink, savePrefs } from './prefs'
 import { Reader } from './Reader'
 import { STARRED, isStarred } from '../shared/Star'
 import { Toast } from './Swipe'
@@ -143,6 +143,14 @@ export function App() {
     setSyncing(true)
     setStatus(undefined)
     try {
+      const { switched } = await fetchAccountEmail()
+      if (switched) {
+        await clearAllCache()
+        resetMarks()
+        clearReading()
+        setInboxState([])
+        setOffline(new Set())
+      }
       const list = await fetchPages()
       await setCachedPages(list)
       await pruneArticles(new Set(list.map((p) => p.id)))
@@ -194,16 +202,7 @@ export function App() {
   }
 
   if (needLogin && !pages) {
-    return (
-      <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 p-8 text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#2563EB] text-3xl font-bold text-white">I</div>
-        <h1 className="text-xl font-semibold">MarkRead 手机版</h1>
-        <p className="text-sm text-gray-500">登录电脑插件连接的同一个 Google 账户，就能在这里阅读稍后阅读里的文章。</p>
-        {signError && <p className="text-sm text-red-600">{signError}</p>}
-        <button onClick={() => signIn(false)} className="w-full rounded-xl bg-[#2563EB] px-4 py-3 font-medium text-white">用 Google 登录</button>
-        <p className="text-xs text-gray-400">只请求访问 MarkRead 自己创建的文件，看不到你 Drive 里的其他内容。</p>
-      </div>
-    )
+    return <LoginScreen signError={signError} />
   }
 
   const savedUrls = new Set((pages ?? []).map((p) => normalizeUrl(p.url)))
@@ -214,6 +213,38 @@ export function App() {
     needLogin={needLogin} offline={offline} onSync={() => void sync()} onOpen={openArticle}
     onArchive={(p) => void changePage(p, p.archived ? 'unarchive' : 'archive')} onDelete={(p) => void changePage(p, 'delete')}
     onShelf={(p, shelf) => void writePage(p.id, { shelf }, (ps) => ps.map((x) => x.id === p.id ? { ...x, shelf } : x))} />{toastView}</>
+}
+
+function LoginScreen({ signError }: { signError?: string }) {
+  const [clientId, setClientId] = useState(getCustomClientId)
+  const [saved, setSaved] = useState(false)
+  return (
+    <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 p-8 text-center">
+      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#2563EB] text-3xl font-bold text-white">I</div>
+      <h1 className="text-xl font-semibold">MarkRead 手机版</h1>
+      <p className="text-sm text-gray-500">用你自己的 Google 账户登录，阅读并同步你自己 Google Drive 里的文章和笔记。</p>
+      {signError && <p className="text-sm text-red-600">{signError}</p>}
+      <button onClick={() => signIn(false)} className="w-full rounded-xl bg-[#2563EB] px-4 py-3 font-medium text-white">用 Google 登录</button>
+      <p className="text-xs text-gray-400">只请求访问 MarkRead 自己创建的文件，看不到你 Drive 里的其他内容。</p>
+      <details className="mt-2 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-left text-xs text-gray-600">
+        <summary className="cursor-pointer select-none font-medium text-gray-700">
+          高级：使用自己的 Google Client ID{clientId ? '（已启用）' : '（可选）'}
+        </summary>
+        <p className="mt-2 leading-relaxed text-gray-500">
+          留空使用默认配置。如需使用自己的 Google Cloud 项目，把下方地址加到「已获授权的重定向 URI」，再填入 Web Client ID：
+        </p>
+        <code className="mt-1.5 block break-all rounded border border-gray-200 bg-white px-2 py-1 text-[11px] text-gray-700">{redirectUri()}</code>
+        <div className="mt-2 flex gap-2">
+          <input type="text" value={clientId} onChange={(e) => { setClientId(e.target.value); setSaved(false) }}
+            placeholder="xxx.apps.googleusercontent.com（留空默认）"
+            className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#2563EB]" />
+          <button type="button" onClick={() => { setCustomClientId(clientId); setClientId(getCustomClientId()); setSaved(true); setTimeout(() => setSaved(false), 2000) }}
+            className="shrink-0 rounded-lg bg-[#2563EB] px-3 py-1.5 text-white">保存</button>
+        </div>
+        {saved && <p className="mt-1 text-emerald-600">已保存 ✓</p>}
+      </details>
+    </div>
+  )
 }
 
 function Setup() {

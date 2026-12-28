@@ -16,8 +16,9 @@ import { fetchRemoteArticle } from './remote'
 import { rangeAtPoint } from '../shared/caret'
 import { READ_DONE, posKey, type ReadPos } from '../shared/readPos'
 import { editPages } from '../shared/pages'
-import { PageActions, useSavedPage } from '../shared/PageActions'
+import { NewNoteButton, PageActions, useSavedPage } from '../shared/PageActions'
 import { REFETCH_EDITED } from '../shared/pageEdits'
+import { NOTE_SITE_NAME, createNote, isNoteEntry } from '../shared/notes'
 import { ResizeHandle } from '../shared/ResizeHandle'
 import { ReadingControls } from '../shared/ReadingControls'
 import { ReadingProgress } from '../shared/ReadingProgress'
@@ -55,18 +56,23 @@ function squashedOffset(root: Node, range: Range): number {
   return squash(before.toString()).length
 }
 
-// Standalone tab mode: reader/index.html?saved=<entryId> or ?url=<url>&title=<title>.
+// Standalone tab mode: reader/index.html?saved=<entryId>, ?url=<url>&title=<title>, or ?new=1 (new note).
 const params = new URLSearchParams(location.search)
 const PARAM_SAVED = params.get('saved') ?? ''
 const PARAM_URL = params.get('url') ?? ''
 const PARAM_TITLE = params.get('title') ?? ''
-const TAB_MODE = !!(PARAM_SAVED || PARAM_URL)
+const PARAM_NEW = params.get('new') === '1'
+const PARAM_TAG = params.get('tag') ?? ''
+const TAB_MODE = !!(PARAM_SAVED || PARAM_URL || PARAM_NEW)
 // Embedded in the 稍后阅读 page: the bar shows the title; settings and the list are over there.
 const EMBED = params.get('embed') === '1'
 
 export function Reader() {
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS)
-  const [view, setView] = useState<View>({ kind: 'loading' })
+  const [isNewNote, setIsNewNote] = useState(PARAM_NEW)
+  const [view, setView] = useState<View>(() => PARAM_NEW
+    ? { kind: 'ready', title: '', html: '<p><br></p>', byline: '', siteName: NOTE_SITE_NAME, url: '' }
+    : { kind: 'loading' })
   const [savedId, setSavedId] = useState<string | undefined>(PARAM_SAVED || undefined)
   const [marks, setMarks] = useState<{ id: string; text: string; prefix?: string; note?: string; explain?: ExplainEntry[] }[]>([])
   const [editing, setEditing] = useState<{ id: string; draft: string }>()
@@ -155,6 +161,7 @@ export function Reader() {
 
   useEffect(() => {
     if (!TAB_MODE) return
+    if (PARAM_NEW) { document.title = '新建笔记 - MarkRead'; return }
     let alive = true
     void (async () => {
       try {
@@ -270,15 +277,15 @@ export function Reader() {
     if (res?.ok) location.reload()
     else setRefetching(`重新抓取失败：${res?.error ?? '后台没有响应'}`)
   }
-  // ---- 编辑: change the saved text itself (typos, leftover ads); the page's record and highlights stay. ----
-  const [editText, setEditText] = useState<{ dirty: boolean; busy?: boolean; error?: string }>()
+  // ---- 编辑 / 新建笔记: change the saved text itself (or write a new note with text & pasted images). ----
+  const [editText, setEditText] = useState<{ dirty: boolean; busy?: boolean; error?: string } | undefined>(() => PARAM_NEW ? { dirty: false } : undefined)
   const isEditing = !!editText
   const editingRef = useRef(false)
   editingRef.current = isEditing
   const titleEl = useRef<HTMLHeadingElement>(null)
   const saveText = useRef<() => void>(() => {})
   /** Show the text anew (the edited one, or the old one again), at the same place. */
-  const showText = async (change: { title?: string; html?: string }) => {
+  const showText = async (change: { title?: string; html?: string; url?: string; savedAt?: string }) => {
     if (view.kind !== 'ready') return
     const y = window.scrollY
     setEditText(undefined)
@@ -289,31 +296,74 @@ export function Reader() {
   }
   saveText.current = () => void (async () => {
     const root = content.current
-    if (!root || !archiveId || view.kind !== 'ready' || !editText || editText.busy) return
+    if (!root || view.kind !== 'ready' || !editText || editText.busy) return
+    if (isNewNote) {
+      const html = editedHtml(root)
+      const typedTitle = titleEl.current?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+      if (isEmptyHtml(html) && !typedTitle) {
+        setEditText({ dirty: editText.dirty, error: '笔记内容是空的，没有保存' })
+        return
+      }
+      setEditText({ dirty: true, busy: true })
+      try {
+        const clean = isEmptyHtml(html) ? '' : html
+        const entry = await createNote({ title: typedTitle, content: clean, tags: PARAM_TAG ? [PARAM_TAG] : undefined })
+        if (EMBED) {
+          setEditText(undefined)
+          setIsNewNote(false)
+          window.parent.postMessage({ source: 'markread-reader', type: 'note-created', id: entry.id }, location.origin)
+        } else {
+          history.replaceState(null, '', `?saved=${encodeURIComponent(entry.id)}`)
+          setSavedId(entry.id)
+          setIsNewNote(false)
+          document.title = entry.title
+          await showText({ title: entry.title, html: clean, url: entry.url, savedAt: entry.savedAt })
+        }
+      } catch (e) {
+        setEditText({ dirty: true, error: `没有保存：${e instanceof Error ? e.message : String(e)}` })
+      }
+      return
+    }
+    if (!archiveId) return
     if (!editText.dirty) return setEditText(undefined) // nothing changed: just done
     setEditText({ dirty: true, busy: true })
     try {
       const html = editedHtml(root)
       const title = titleEl.current?.textContent?.replace(/\s+/g, ' ').trim() || view.title
-      if (isEmptyHtml(html)) throw new Error('正文是空的，没有保存')
+      if (isEmptyHtml(html) && !(isNoteEntry(view) && title)) throw new Error('正文是空的，没有保存')
+      const clean = isEmptyHtml(html) ? '' : html
       const art = await getArticle(archiveId)
       if (!art) throw new Error('这台电脑上找不到这篇的正文')
-      await putArticle({ ...art, title, content: html })
-      await editPages((l) => l.map((p) => p.id === archiveId ? { ...p, title, edited: true, size: new Blob([html]).size, pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
+      await putArticle({ ...art, title, content: clean })
+      await editPages((l) => l.map((p) => p.id === archiveId ? { ...p, title, edited: true, size: new Blob([clean]).size, pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
       if (TAB_MODE) document.title = title
-      await showText({ title, html })
+      await showText({ title, html: clean })
       void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
     } catch (e) {
       setEditText({ dirty: true, error: `没有保存：${e instanceof Error ? e.message : String(e)}` })
     }
   })()
   const cancelEdit = () => {
+    if (isNewNote) {
+      if (editText?.dirty && !confirm('放弃这篇还没保存的笔记？')) return
+      setEditText(undefined)
+      if (EMBED) window.parent.postMessage({ source: 'markread-reader', type: 'cancel-new-note' }, location.origin)
+      else { setIsNewNote(false); setView({ kind: 'error', message: '已取消新建笔记。' }); window.close() }
+      return
+    }
     if (!editText?.dirty) setEditText(undefined)
     else if (confirm('放弃这次的改动？')) void showText({})
   }
   useEffect(() => {
     if (!isEditing || !content.current || !titleEl.current) return
-    return startEditing(content.current, titleEl.current, () => setEditText((e) => e && (e.dirty && !e.error ? e : { dirty: true })), () => saveText.current())
+    return startEditing(
+      content.current,
+      titleEl.current,
+      () => setEditText((e) => e && (e.dirty && !e.error ? e : { dirty: true })),
+      () => saveText.current(),
+      true,
+      (msg) => setEditText((e) => e ? { ...e, error: msg } : e),
+    )
   }, [isEditing])
   // E: the same as the button; pressed over the list on the left, that page passes it on.
   const canEdit = !!page && view.kind === 'ready' && !view.remote && !isEditing
@@ -538,7 +588,7 @@ export function Reader() {
     setBars((b) => (b.top === top ? b : { ...b, top }))
   })
 
-  const sidebarFits = TAB_MODE && vw >= (EMBED ? SIDEBAR_MIN_EMBED : SIDEBAR_MIN_VIEWPORT) && view.kind === 'ready'
+  const sidebarFits = TAB_MODE && !isNewNote && vw >= (EMBED ? SIDEBAR_MIN_EMBED : SIDEBAR_MIN_VIEWPORT) && view.kind === 'ready'
   const sidebarVisible = sidebarFits && prefs.sidebar
   // Never let the notes column squeeze the article below ~420px.
   const notesMax = Math.max(NOTES_WIDTH.min, Math.min(NOTES_WIDTH.max, vw - 420))
@@ -647,9 +697,15 @@ export function Reader() {
 
   return (
     <div className="reader flex min-h-screen flex-col" data-theme={prefs.theme}>
-      {/* One row above the text: which article this is (the list on the left marks the same one), what can be done with it, and 页面设置. */}
+      {/* One row above the text: which article this is (the list on the left marks the same one), what can be done with it, 新建笔记 and 页面设置. */}
       <div ref={topBar} className={`bar sticky top-0 z-20 flex flex-none items-center border-b py-1.5 text-[13px] ${EMBED ? `gap-2 px-4 ${twoRows ? 'flex-wrap' : ''}` : 'flex-wrap gap-2 px-3'}`}>
-        {editText && view.kind === 'ready' ? <EditBar root={() => content.current} dirty={editText.dirty} busy={!!editText.busy} error={editText.error} onSave={() => saveText.current()} onCancel={cancelEdit} /> : <>
+        {editText && view.kind === 'ready' ? (
+          <EditBar root={() => content.current} dirty={editText.dirty} busy={!!editText.busy} error={editText.error}
+            heading={isNewNote ? '✎ 新建笔记' : undefined}
+            hint={isNewNote ? '输入文字，可直接 Ctrl+V 粘贴截图或拖入图片' : undefined}
+            onImageError={(msg) => setEditText((e) => e ? { ...e, error: msg } : e)}
+            onSave={() => saveText.current()} onCancel={cancelEdit} />
+        ) : <>
         {EMBED && (shown || page) && <>
           <span className={`flex min-w-0 items-center gap-2 ${twoRows ? 'basis-full' : ''}`} data-reading-title title={shown?.title ?? page?.title}>
             <span className="h-3.5 w-1 flex-none rounded-full" style={{ background: 'var(--link)' }} aria-hidden />
@@ -657,8 +713,9 @@ export function Reader() {
           </span>
           {/* Up here they stay in reach while the text scrolls. */}
           {articleActions}
-          <span className="flex-1" />
         </>}
+        {EMBED && <span className="flex-1" />}
+        <NewNoteButton brief={brief} className={chip} />
         <ReadingControls prefs={prefs} onChange={updatePrefs} width={TAB_MODE && vw >= 560} sidebar={sidebarFits} className={chip} />
         {!EMBED && <>
           <button onClick={openOptions} className="chip rounded-lg px-2 py-1 text-[15px] leading-none" title="设置" aria-label="设置">⚙</button>
@@ -686,11 +743,14 @@ export function Reader() {
                 {showBack && <button className="chip rounded-md px-2 py-0.5" onClick={backToLive}>返回当前网页</button>}
               </div>
             )}
-            <h1 ref={titleEl} contentEditable={isEditing || undefined} suppressContentEditableWarning>{view.title}</h1>
+            <h1 ref={titleEl} contentEditable={isEditing || undefined} suppressContentEditableWarning
+              data-placeholder={isEditing ? (isNewNote ? '笔记标题（可选，留空自动取首行）' : '文章标题') : undefined}>{view.title}</h1>
             <p className="muted" style={{ fontSize: '.8em', margin: '0 0 1.6em' }}>
               {[view.byline, view.siteName].filter(Boolean).join(' · ')}
             </p>
-            <div ref={content} data-article-text contentEditable={isEditing || undefined} suppressContentEditableWarning spellCheck={false} dangerouslySetInnerHTML={{ __html: view.html }} />
+            <div ref={content} data-article-text data-new-note={isNewNote ? 'true' : undefined}
+              data-placeholder={isEditing ? '写点什么… 支持 Ctrl+V 粘贴截图或拖入图片' : undefined}
+              contentEditable={isEditing || undefined} suppressContentEditableWarning spellCheck={false} dangerouslySetInnerHTML={{ __html: view.html }} />
             <style>{MARKDOWN_CSS}</style>
             {marks.length > 0 && !sidebarVisible && (
               <section className="mt-10 border-t pt-4" data-notes style={{ borderColor: 'var(--line)', fontSize: '.88em' }}>
@@ -699,7 +759,7 @@ export function Reader() {
               </section>
             )}
             {/* Long articles (converted books…): where you are, the chapters, and drag / click to jump. */}
-            <ReadingProgress content={content} offsetTop={bars.top} />
+            {!isEditing && <ReadingProgress content={content} offsetTop={bars.top} />}
           </article>
         )}
       </div>

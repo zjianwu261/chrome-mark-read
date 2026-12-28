@@ -8,6 +8,7 @@ import { ImportSection } from './ImportSection'
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODELS } from '../ai/deepseek'
 import { OPENAI_BASE_URL, OPENAI_MODELS } from '../ai/openai'
 import { OLLAMA_BASE_URL, OLLAMA_MODELS } from '../ai/ollama'
+import { CUSTOM_CLIENT_ID_KEY, type DriveState } from '../background/drive'
 
 const PROVIDERS: { id: ProviderId; name: string; desc: string; models: string[]; defaultModel: string }[] = [
   { id: 'deepseek', name: 'DeepSeek', desc: '高性价比云端模型', models: DEEPSEEK_MODELS, defaultModel: 'deepseek-v4-flash' },
@@ -25,19 +26,37 @@ export function Settings() {
   const [settings, setSettings] = useState<SettingsType | null>(null)
   const [saved, setSaved] = useState(false)
   const [expanded, setExpanded] = useState<number | null>(null)
-  const [drive, setDrive] = useState<{ connected: boolean; status: string; lastSync?: string; lastError?: string }>({ connected: false, status: '未连接' })
+  const [drive, setDrive] = useState<DriveState>({ connected: false, status: '未连接' })
   const [driveBusy, setDriveBusy] = useState(false)
+  const [customClientId, setCustomClientId] = useState('')
+  const [clientSaved, setClientSaved] = useState(false)
+  const [copiedRedirect, setCopiedRedirect] = useState(false)
+  const redirectUri = chrome.identity?.getRedirectURL?.() ?? ''
 
   useEffect(() => {
-    const show = (s?: typeof drive) => s && setDrive(s)
-    void chrome.storage.local.get('driveState').then((d) => show(d.driveState))
-    const listener = (c: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === 'local' && c.driveState) show(c.driveState.newValue) }
+    const show = (s?: DriveState) => s && setDrive(s)
+    void chrome.storage.local.get(['driveState', CUSTOM_CLIENT_ID_KEY]).then((d) => {
+      show(d.driveState)
+      setCustomClientId(String(d[CUSTOM_CLIENT_ID_KEY] ?? ''))
+    })
+    const listener = (c: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && c.driveState) show(c.driveState.newValue)
+      if (area === 'local' && c[CUSTOM_CLIENT_ID_KEY]) setCustomClientId(String(c[CUSTOM_CLIENT_ID_KEY].newValue ?? ''))
+    }
     chrome.storage.onChanged.addListener(listener)
     return () => chrome.storage.onChanged.removeListener(listener)
   }, [])
-  const driveCall = async (type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW') => {
+  const driveCall = async (type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW', extra?: { mode?: 'chrome' | 'web' }) => {
     setDriveBusy(true)
-    try { setDrive(await chrome.runtime.sendMessage({ type })) } finally { setDriveBusy(false) }
+    try { setDrive(await chrome.runtime.sendMessage({ type, ...extra })) } finally { setDriveBusy(false) }
+  }
+  const saveClientId = async () => {
+    const val = customClientId.trim()
+    if (val) await chrome.storage.local.set({ [CUSTOM_CLIENT_ID_KEY]: val })
+    else await chrome.storage.local.remove(CUSTOM_CLIENT_ID_KEY)
+    setCustomClientId(val)
+    setClientSaved(true)
+    setTimeout(() => setClientSaved(false), 2500)
   }
 
   useEffect(() => {
@@ -254,18 +273,49 @@ export function Settings() {
           </label>
           <HistorySection />
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="rounded-lg bg-gray-100 px-3 py-1.5">Google Drive：{drive.status}</span>
+            <span className="rounded-lg bg-gray-100 px-3 py-1.5">
+              Google Drive：{drive.status}{drive.connected && drive.email ? `（${drive.email}）` : ''}
+            </span>
             {drive.connected ? (
               <>
                 <button disabled={driveBusy} onClick={() => driveCall('DRIVE_SYNC_NOW')} className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50">立即同步</button>
                 <button disabled={driveBusy} onClick={() => driveCall('DRIVE_DISCONNECT')} className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50">断开</button>
               </>
             ) : (
-              <button disabled={driveBusy} onClick={() => driveCall('DRIVE_CONNECT')} className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50">连接 Google Drive</button>
+              <>
+                <button disabled={driveBusy} onClick={() => driveCall('DRIVE_CONNECT')} className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50">连接 Google Drive</button>
+                {!customClientId.trim() && (
+                  <button disabled={driveBusy} onClick={() => driveCall('DRIVE_CONNECT', { mode: 'web' })} className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50 disabled:opacity-50"
+                    title="弹出 Google 登录窗口，选择任意 Google 账户登录（Edge / Brave 或非当前 Chrome 账户适用）">选择其他 Google 账户</button>
+                )}
+              </>
             )}
             {drive.lastSync && <span className="text-xs text-gray-500">上次同步：{new Date(drive.lastSync).toLocaleString('zh-CN')}</span>}
           </div>
           {drive.lastError && <p className="mt-2 text-xs text-red-600">{drive.lastError}</p>}
+          <details className="mt-3 rounded-xl border border-gray-200 bg-gray-50/70 px-3 py-2 text-xs text-gray-600">
+            <summary className="cursor-pointer select-none font-medium text-gray-700">
+              高级：自定义 Google OAuth Client ID{customClientId.trim() ? '（已启用）' : '（可选）'}
+            </summary>
+            <p className="mt-2 leading-relaxed text-gray-500">
+              留空时使用内置配置，支持任意已授权的 Google 账户登录。如果你想使用自己的 Google Cloud 项目，在控制台创建一个「Web 应用」类型的 OAuth 客户端 ID，并把下方重定向 URI 加入「已获授权的重定向 URI」，然后把 Client ID 填在这里：
+            </p>
+            {redirectUri && (
+              <div className="mt-2 flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded bg-white px-2 py-1 text-[11px] text-gray-700 border border-gray-200" title={redirectUri}>{redirectUri}</code>
+                <button type="button" onClick={() => { void navigator.clipboard.writeText(redirectUri); setCopiedRedirect(true); setTimeout(() => setCopiedRedirect(false), 2000) }}
+                  className="flex-none rounded border border-gray-300 bg-white px-2 py-1 text-[11px] hover:bg-gray-50">{copiedRedirect ? '已复制 ✓' : '复制 URI'}</button>
+              </div>
+            )}
+            <div className="mt-2 flex items-center gap-2">
+              <input type="text" value={customClientId} onChange={(e) => { setCustomClientId(e.target.value); setClientSaved(false) }}
+                placeholder="xxx.apps.googleusercontent.com（留空使用默认）"
+                className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#2563EB]" />
+              <button type="button" onClick={() => void saveClientId()} className="flex-none rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs text-white hover:bg-[#1D4ED8]">保存</button>
+              {clientSaved && <span className="flex-none text-emerald-600">已保存 ✓</span>}
+            </div>
+            <p className="mt-1.5 text-[11px] text-gray-400">切换 Client ID 后，请先点「断开」再重新连接 Google Drive；手机版（PWA）也需填入同一个项目下的 Web Client ID。</p>
+          </details>
           <p className="mt-3 text-xs text-gray-400">
             保存的正文（<code>MarkRead/pages</code>）、查询记录和带笔记/解释的高亮都存放在你自己 Google Drive 的 <code>MarkRead</code> 文件夹（只能访问本扩展创建的文件，占用你的免费 15 GB）。
             每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，连接后自动上传。

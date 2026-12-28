@@ -138,7 +138,7 @@ interface Requests {
   PAGE_DOWNLOAD: { id: string }
   PAGE_REFETCH: { id: string }
   PAGE_DELETE: { id: string }
-  DRIVE_CONNECT: object
+  DRIVE_CONNECT: { mode?: 'chrome' | 'web' }
   DRIVE_DISCONNECT: object
   DRIVE_SYNC_NOW: object
   DRIVE_STATE: object
@@ -161,7 +161,7 @@ const handlers: { [K in keyof Requests]: Handler<Requests[K]> } = {
   PAGE_DOWNLOAD: (m) => downloadPage(m.id),
   PAGE_REFETCH: (m) => refetchPage(m.id),
   PAGE_DELETE: async (m) => { await deletePage(m.id); void syncNow(); return { ok: true } },
-  DRIVE_CONNECT: () => connect(),
+  DRIVE_CONNECT: (m) => connect(m.mode ? { mode: m.mode } : undefined),
   DRIVE_DISCONNECT: () => disconnect(),
   DRIVE_SYNC_NOW: () => syncNow(),
   DRIVE_STATE: () => getDriveState(),

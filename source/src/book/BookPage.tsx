@@ -4,7 +4,7 @@ import { mountToolbar } from '../content/ui/mountToolbar'
 import type { ExternalSelection, HighlightAction } from '../content/ui/Root'
 import { LOCAL_HL_PREFIX, NOTE_MAX, dropExplain, editHighlights, pushExplain, type ExplainEntry, type ExplainMatch, type HighlightMark, type HighlightRecord } from '../shared/sync'
 import { getArticle } from '../shared/idb'
-import { PageActions, useSavedPage } from '../shared/PageActions'
+import { NewNoteButton, PageActions, useSavedPage } from '../shared/PageActions'
 import { posKey, type ReadPos } from '../shared/readPos'
 import { DEFAULT_PREFS, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs } from '../shared/readerPrefs'
 import { ReadingControls } from '../shared/ReadingControls'
@@ -147,6 +147,7 @@ export function BookPage() {
         <span className="min-w-[80px] flex-1 truncate font-medium" style={embed ? { color: c.link } : undefined} title={rec?.title}>{rec?.title ?? ''}</span>
         {pct != null && <span style={{ color: c.muted }} className="tabular-nums">{pct}%</span>}
         {rec && <PageActions page={rec} pages={pages} brief={vw < 900} className={btn + ' flex-none whitespace-nowrap'} onDeleted={() => { if (!embed) setError('已删除，可以关闭这个页面了。') }} />}
+        <NewNoteButton brief={vw < 900} className={btn + ' flex-none whitespace-nowrap'} />
         <ReadingControls prefs={prefs} onChange={(patch) => setPrefs({ ...prefs, ...patch })} className={btn + ' whitespace-nowrap'}>
           <div className="space-y-2 border-t pt-2.5" style={{ borderColor: c.line }}>
             {(['top', 'bottom'] as const).map((k) => (

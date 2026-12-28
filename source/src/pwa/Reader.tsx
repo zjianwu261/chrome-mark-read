@@ -6,6 +6,7 @@ import type { SavedPageEntry } from '../shared/messages'
 import { SIZE, THEMES, WIDTHS, type Prefs, type Theme, type Width } from '../shared/readerPrefs'
 import { EditBar } from '../reader/EditBar'
 import { editedHtml, isEmptyHtml, startEditing } from '../reader/editText'
+import { isNoteEntry } from '../shared/notes'
 import { isDone } from '../shared/readPos'
 import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
 import { StarButton, isStarred } from '../shared/Star'
@@ -102,9 +103,10 @@ export function Reader({ id, page, pages, prefs, setPrefs, eink, setEink, onBack
     setEdit({ dirty: true, busy: true })
     try {
       const text = editedHtml(root)
-      if (isEmptyHtml(text)) throw new Error('正文是空的')
       const title = titleEl.current?.textContent?.replace(/\s+/g, ' ').trim() || article.title
-      const saved = await onSaveText({ ...article, title, content: text }, base.current, overwrite)
+      if (isEmptyHtml(text) && !(isNoteEntry(article) && title)) throw new Error('正文是空的')
+      const clean = isEmptyHtml(text) ? '' : text
+      const saved = await onSaveText({ ...article, title, content: clean }, base.current, overwrite)
       setArticle(saved)
       await endEdit()
       setToast('已保存')
@@ -140,7 +142,7 @@ export function Reader({ id, page, pages, prefs, setPrefs, eink, setEink, onBack
       setEdit((e) => e && (e.dirty && !e.error ? e : { dirty: true }))
       clearTimeout(timer)
       timer = setTimeout(() => void keep(), 1500)
-    }, () => void saveRef.current(), false)
+    }, () => void saveRef.current(), false, (msg) => setEdit((e) => e ? { ...e, error: msg } : e))
     const hide = () => { if (document.visibilityState === 'hidden') void keep() }
     document.addEventListener('visibilitychange', hide)
     addEventListener('pagehide', hide)
@@ -256,7 +258,8 @@ export function Reader({ id, page, pages, prefs, setPrefs, eink, setEink, onBack
     <div className="reader min-h-screen" data-theme={theme}>
       <div className="fixed inset-x-0 top-0 z-[11] h-[env(safe-area-inset-top)]" style={{ background: 'var(--bg)' }} />
       <header style={editing ? undefined : slideUp(away)} className="bar sticky top-0 z-10 flex items-center gap-2 border-b px-2 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
-        {edit ? <EditBar touch root={() => content.current} dirty={edit.dirty} busy={!!edit.busy} error={edit.error} onSave={() => void saveText()}
+        {edit ? <EditBar touch root={() => content.current} dirty={edit.dirty} busy={!!edit.busy} error={edit.error}
+          onImageError={(msg) => setEdit((e) => e ? { ...e, error: msg } : e)} onSave={() => void saveText()}
           onCancel={() => { if (!edit.dirty || confirm('放弃这次的改动？')) void endEdit() }}>
           {edit.signIn && <button className="rounded-md bg-[#2563EB] px-3 py-1 text-[14px] text-white" onClick={() => void keepDraft.current().then(onSignIn)}>重新登录</button>}
         </EditBar> : <>

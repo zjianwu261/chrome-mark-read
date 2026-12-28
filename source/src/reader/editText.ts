@@ -175,17 +175,194 @@ function plain(root: HTMLElement): boolean {
   return true
 }
 
-/** Typing, pasting and clicking in the text while it is edited. `focus: false`: the reader taps where to start (on a phone the keyboard comes up then). Returns the clean-up. */
-export function startEditing(root: HTMLElement, title: HTMLElement, onChange: () => void, onSave: () => void, focus = true): () => void {
+const MAX_IMAGE_DIM = 1600
+const SMALL_IMAGE_BYTES = 200 * 1024
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+const IMAGE_EXT = /\.(?:png|jpe?g|gif|webp|bmp|avif|heic|svg)$/i
+
+const isImageFile = (f: Blob): boolean =>
+  f.type.startsWith('image/') || (f instanceof File && !f.type && IMAGE_EXT.test(f.name))
+
+function readAsDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => typeof r.result === 'string' ? resolve(r.result) : reject(new Error('无法读取图片'))
+    r.onerror = () => reject(new Error('无法读取图片'))
+    r.readAsDataURL(file)
+  })
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('图片格式不支持或已损坏'))
+    img.src = src
+  })
+}
+
+/** Read and (when large) resize/compress an image file into a data: URL ready to embed in the note HTML. */
+export async function fileToImageDataUrl(file: Blob): Promise<string> {
+  if (file.type === 'image/gif') {
+    if (file.size > MAX_IMAGE_BYTES) throw new Error('GIF 图片超过 8 MB，无法插入')
+    return readAsDataUrl(file)
+  }
+  const raw = await readAsDataUrl(file)
+  const img = await loadImage(raw)
+  const w = img.naturalWidth
+  const h = img.naturalHeight
+  if (!w || !h) throw new Error('图片格式不支持或已损坏')
+  const isSvg = file.type === 'image/svg+xml' || raw.startsWith('data:image/svg+xml')
+  const needsResize = w > MAX_IMAGE_DIM || h > MAX_IMAGE_DIM
+  if (!isSvg && !needsResize && file.size <= SMALL_IMAGE_BYTES) return raw
+  const scale = needsResize ? Math.min(MAX_IMAGE_DIM / w, MAX_IMAGE_DIM / h) : 1
+  const cw = Math.max(1, Math.round(w * scale))
+  const ch = Math.max(1, Math.round(h * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = cw
+  canvas.height = ch
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return raw
+  ctx.drawImage(img, 0, 0, cw, ch)
+  let out = canvas.toDataURL('image/webp', 0.85)
+  if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', 0.85)
+  if (!isSvg && !needsResize && raw.length < out.length) out = raw
+  if (out.length > Math.ceil(MAX_IMAGE_BYTES * 1.4)) throw new Error('图片太大（超过 8 MB），无法插入')
+  return out
+}
+
+function clipboardImages(dt: DataTransfer | null): Blob[] {
+  if (!dt) return []
+  const out: Blob[] = []
+  for (const it of [...(dt.items ?? [])]) {
+    if (it.kind === 'file' && it.type.startsWith('image/')) {
+      const f = it.getAsFile()
+      if (f) out.push(f)
+    }
+  }
+  if (!out.length) {
+    for (const f of [...(dt.files ?? [])]) if (isImageFile(f)) out.push(f)
+  }
+  return out
+}
+
+function caretAtPoint(x: number, y: number, root: HTMLElement): Range | undefined {
+  const doc = document as Document & {
+    caretRangeFromPoint?: (x: number, y: number) => Range | null
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
+  }
+  let r: Range | undefined
+  if (typeof doc.caretRangeFromPoint === 'function') {
+    r = doc.caretRangeFromPoint(x, y) ?? undefined
+  } else if (typeof doc.caretPositionFromPoint === 'function') {
+    const pos = doc.caretPositionFromPoint(x, y)
+    if (pos) {
+      r = document.createRange()
+      r.setStart(pos.offsetNode, pos.offset)
+      r.collapse(true)
+    }
+  }
+  return r && root.contains(r.commonAncestorContainer) ? r : undefined
+}
+
+/** Insert image files at the caret (or saved range / end of `root`). Dispatches `input` so callers mark dirty. */
+export async function insertImageFiles(root: HTMLElement, files: Iterable<Blob>, opts?: {
+  range?: Range; onChange?: () => void; onError?: (msg: string) => void
+}): Promise<number> {
+  const imgs = [...files].filter(isImageFile)
+  if (!imgs.length) return 0
+  const urls: string[] = []
+  for (const f of imgs) {
+    try { urls.push(await fileToImageDataUrl(f)) } catch (e) { opts?.onError?.(e instanceof Error ? e.message : String(e)) }
+  }
+  if (!urls.length) return 0
+  root.focus({ preventScroll: true })
+  const sel = getSelection()
+  if (sel) {
+    if (opts?.range && root.contains(opts.range.commonAncestorContainer)) {
+      sel.removeAllRanges()
+      sel.addRange(opts.range)
+    } else if (!sel.rangeCount || !root.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+      const end = document.createRange()
+      end.selectNodeContents(root)
+      end.collapse(false)
+      sel.removeAllRanges()
+      sel.addRange(end)
+    }
+  }
+  const beforeCount = root.querySelectorAll('img').length
+  const html = urls.map((u) => `<p><img src="${u}"></p>`).join('') + '<p><br></p>'
+  document.execCommand('insertHTML', false, html)
+  if (root.querySelectorAll('img').length === beforeCount) {
+    for (const u of urls) {
+      const p = document.createElement('p')
+      const im = document.createElement('img')
+      im.src = u
+      p.appendChild(im)
+      root.appendChild(p)
+    }
+    const tail = document.createElement('p')
+    tail.appendChild(document.createElement('br'))
+    root.appendChild(tail)
+    const r = document.createRange()
+    r.setStart(tail, 0)
+    r.collapse(true)
+    sel?.removeAllRanges()
+    sel?.addRange(r)
+  }
+  const inserted = root.querySelectorAll('img')
+  inserted[inserted.length - 1]?.scrollIntoView({ block: 'nearest' })
+  root.dispatchEvent(new Event('input', { bubbles: true }))
+  opts?.onChange?.()
+  return urls.length
+}
+
+/** Keep `data-empty="true"` in sync for CSS placeholders inside contentEditable elements. */
+export function syncEmptyAttr(root: HTMLElement, title: HTMLElement) {
+  const set = (el: HTMLElement, empty: boolean) => { if (empty) el.setAttribute('data-empty', 'true'); else el.removeAttribute('data-empty') }
+  set(title, !title.textContent?.trim())
+  set(root, !root.textContent?.trim() && !root.querySelector(MEDIA))
+}
+
+/** Typing, pasting (plain text or images), dragging images and clicking in the text while it is edited. `focus: false`: the reader taps where to start (on a phone the keyboard comes up then). Returns the clean-up. */
+export function startEditing(root: HTMLElement, title: HTMLElement, onChange: () => void, onSave: () => void, focus = true, onError?: (msg: string) => void): () => void {
   document.execCommand('styleWithCSS', false, 'false')
   document.execCommand('defaultParagraphSeparator', false, 'p')
+  const mark = () => { syncEmptyAttr(root, title); onChange() }
+  syncEmptyAttr(root, title)
   const paste = (e: ClipboardEvent) => {
+    const imgs = clipboardImages(e.clipboardData)
+    const text = e.clipboardData?.getData('text/plain') ?? ''
+    if (imgs.length && (e.currentTarget === root || !text.trim())) {
+      e.preventDefault()
+      void insertImageFiles(root, imgs, { onChange: mark, onError })
+      return
+    }
     // Words only: another page's fonts, boxes and remote pictures stay out.
     e.preventDefault()
-    const text = e.clipboardData?.getData('text/plain') ?? ''
-    if (text) document.execCommand('insertText', false, e.currentTarget === title ? text.replace(/\s+/g, ' ') : text.replace(/\r/g, '').replace(/\n{2,}/g, '\n'))
+    if (text) {
+      document.execCommand('insertText', false, e.currentTarget === title ? text.replace(/\s+/g, ' ') : text.replace(/\r/g, '').replace(/\n{2,}/g, '\n'))
+      syncEmptyAttr(root, title)
+    }
   }
-  const drop = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
+  const dragOver = (e: DragEvent) => {
+    if (!e.dataTransfer?.types.includes('Files')) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    root.setAttribute('data-drop-active', 'true')
+  }
+  const dragLeave = (e: DragEvent) => {
+    if (e.relatedTarget == null) root.removeAttribute('data-drop-active')
+  }
+  const drop = (e: DragEvent) => {
+    root.removeAttribute('data-drop-active')
+    if (!e.dataTransfer?.types.includes('Files')) return
+    e.preventDefault()
+    const imgs = [...(e.dataTransfer.files ?? [])].filter(isImageFile)
+    if (!imgs.length) return
+    const range = caretAtPoint(e.clientX, e.clientY, root)
+    void insertImageFiles(root, imgs, { range, onChange: mark, onError })
+  }
   const click = (e: MouseEvent) => {
     const img = (e.target as Element).closest('img,video')
     if (!img) return
@@ -196,17 +373,31 @@ export function startEditing(root: HTMLElement, title: HTMLElement, onChange: ()
   }
   const key = (e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); onSave() }
-    else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(root) }
+    else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(root); syncEmptyAttr(root, title) }
     else if (e.key === 'Enter' && e.target === title) { e.preventDefault(); if (!e.isComposing) root.focus() }
   }
-  for (const el of [root, title]) { el.addEventListener('input', onChange); el.addEventListener('paste', paste) }
-  root.addEventListener('drop', drop)
+  for (const el of [root, title]) { el.addEventListener('input', mark); el.addEventListener('paste', paste) }
+  document.addEventListener('dragover', dragOver)
+  document.addEventListener('dragleave', dragLeave)
+  document.addEventListener('drop', drop)
   root.addEventListener('click', click)
   document.addEventListener('keydown', key)
-  if (focus) root.focus({ preventScroll: true })
+  if (focus) {
+    root.focus({ preventScroll: true })
+    if (!root.textContent?.trim() && !root.querySelector(MEDIA) && root.firstElementChild?.tagName === 'P') {
+      const r = document.createRange()
+      r.setStart(root.firstElementChild, 0)
+      r.collapse(true)
+      getSelection()?.removeAllRanges()
+      getSelection()?.addRange(r)
+    }
+  }
   return () => {
-    for (const el of [root, title]) { el.removeEventListener('input', onChange); el.removeEventListener('paste', paste) }
-    root.removeEventListener('drop', drop)
+    for (const el of [root, title]) { el.removeEventListener('input', mark); el.removeEventListener('paste', paste); el.removeAttribute('data-empty') }
+    root.removeAttribute('data-drop-active')
+    document.removeEventListener('dragover', dragOver)
+    document.removeEventListener('dragleave', dragLeave)
+    document.removeEventListener('drop', drop)
     root.removeEventListener('click', click)
     document.removeEventListener('keydown', key)
   }

@@ -20,6 +20,8 @@ import { SHELVES_KEY, addShelf, groupByShelf, hasShelves, matchShelf, removeShel
 import { ShelfList } from './ShelfList'
 import { ResizeHandle } from '../shared/ResizeHandle'
 
+const NEW_NOTE_KEY = '__new_note__'
+
 /** Left column width / visibility of the 稍后阅读 page, remembered across visits. */
 const LAYOUT_KEY = 'savedLayout'
 const LEFT = { min: 260, max: 640, def: 360 }
@@ -81,10 +83,11 @@ export function SavedPages() {
   const [readAt, setReadAt] = useState<Record<string, number>>({})
   /** What the right-hand reader shows; undefined = the first one of Inbox. */
   const [sel, setSel] = useState<{ key: string; src: string }>()
-  /** The article on the right is being edited and has changes: opening another one asks first. */
+  const prevSel = useRef<{ key: string; src: string }>()
+  /** The article or note on the right is being edited and has changes: opening another one asks first. */
   const unsaved = useRef(false)
   const mayLeave = () => {
-    if (unsaved.current && !confirm('正在编辑的文章有改动还没保存，离开会丢掉。要离开吗？')) return false
+    if (unsaved.current && !confirm('有改动还没保存，离开会丢掉。要离开吗？')) return false
     unsaved.current = false
     return true
   }
@@ -98,11 +101,24 @@ export function SavedPages() {
   const turnView = useRef<(by: 1 | -1) => void>(() => {})
   /** 「转成网页」 in the bar above a book or PDF. */
   const convert = useRef<(id: string) => void>(() => {})
+  /** 「＋ 新建笔记」 in the bar above an article, book or PDF. */
+  const startNewNote = useRef(() => {})
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       const d = e.data as { source?: string; type?: string; id?: string; on?: boolean }
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'unsaved') unsaved.current = !!d.on
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'convert' && d.id) convert.current(d.id)
+      if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'new-note') startNewNote.current()
+      if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'note-created' && d.id) {
+        unsaved.current = false
+        prevSel.current = undefined
+        setSel({ key: d.id, src: chrome.runtime.getURL(`reader/index.html?saved=${encodeURIComponent(d.id)}&embed=1`) })
+      }
+      if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'cancel-new-note') {
+        unsaved.current = false
+        setSel(prevSel.current)
+        prevSel.current = undefined
+      }
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'refresh') refreshKey.current()
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'locate') locate.current()
       if (e.origin === location.origin && d?.source === 'markread-reader' && (d.type === 'next-view' || d.type === 'prev-view')) turnView.current(d.type === 'next-view' ? 1 : -1)
@@ -361,6 +377,13 @@ export function SavedPages() {
   const syncPercent = Math.round((syncUsed / chrome.storage.sync.QUOTA_BYTES) * 100)
   const pendingCount = (pages ?? []).filter((p) => p.pending).length
   const current = sel ?? (first ? { key: first.id, src: readerSrc(first.url, first.title, first.id) } : undefined)
+  startNewNote.current = () => {
+    if (!mayLeave()) return
+    if (sel?.key !== NEW_NOTE_KEY) prevSel.current = sel
+    const q = new URLSearchParams({ new: '1', embed: '1', t: String(Date.now()) })
+    if (tag && tag !== DOCS_TAG) q.set('tag', tag)
+    setSel({ key: NEW_NOTE_KEY, src: chrome.runtime.getURL(`reader/index.html?${q}`) })
+  }
   useEffect(() => { unsaved.current = false }, [current?.src]) // another text there: nothing of it is changed
   // Keep the article being read in sight in the list (opened, next one after a deletion, another view or tag chosen).
   const pageList = useRef<HTMLDivElement>(null)
@@ -426,7 +449,7 @@ export function SavedPages() {
             </>}
             {/* The dot is the Drive sync state. */}
             <button onClick={() => setSettingsOpen(true)} aria-label="设置" className={`${iconBtn} relative`} data-drive-status
-              title={['设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）', '', `Google Drive：${drive.status}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ''}`, drive.lastError ?? '', `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join('\n')}>
+              title={['设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）', '', `Google Drive：${drive.status}${drive.email ? `（${drive.email}）` : ''}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ''}`, drive.lastError ?? '', `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join('\n')}>
               ⚙<span className={`absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full ${drive.lastError || !drive.connected ? 'bg-red-500' : drive.syncing ? 'animate-pulse bg-[#2563EB]' : 'bg-emerald-400'}`} aria-hidden />
             </button>
             <button onClick={() => saveLayout({ leftHidden: true })} title="隐藏左栏" aria-label="隐藏左栏" className={iconBtn}>«</button>
@@ -519,8 +542,18 @@ export function SavedPages() {
         {current ? (
           <iframe ref={frame} key={current.src} src={current.src} title="阅读" className="h-full w-full border-0" />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-gray-400">
-            {pages === null ? '加载中…' : '在左侧选择一篇文章开始阅读'}
+          <div className="flex h-full flex-col">
+            <div className="flex items-center justify-end border-b border-gray-200 px-4 py-1.5 text-[13px]">
+              <button type="button" data-new-note onClick={() => startNewNote.current()}
+                className="rounded-md border border-gray-200 bg-white px-2 py-0.5 text-gray-700 hover:bg-gray-50">＋ 新建笔记</button>
+            </div>
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-gray-400">
+              <span>{pages === null ? '加载中…' : '在左侧选择一篇文章开始阅读'}</span>
+              {pages !== null && (
+                <button type="button" onClick={() => startNewNote.current()}
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[13px] text-gray-700 hover:bg-gray-50">＋ 新建笔记</button>
+              )}
+            </div>
           </div>
         )}
       </main>

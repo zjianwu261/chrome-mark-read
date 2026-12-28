@@ -21,14 +21,26 @@ const TOKEN_KEY = 'mr-token'
 const STATE_KEY = 'mr-oauth-state'
 /** Set once the user has signed in on this device: later renewals can be silent. */
 const SIGNED_KEY = 'mr-signed-in'
+const EMAIL_KEY = 'mr-email'
+const LAST_EMAIL_KEY = 'mr-last-email'
+const CUSTOM_CLIENT_KEY = 'mr-client-id'
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 
 export class NeedAuth extends Error {}
 
 interface Token { access: string; exp: number }
 
-export const configured = () => !!GOOGLE_CLIENT_ID
+export const getCustomClientId = () => (localStorage.getItem(CUSTOM_CLIENT_KEY) ?? '').trim()
+export const setCustomClientId = (id: string) => {
+  const v = id.trim()
+  if (v) localStorage.setItem(CUSTOM_CLIENT_KEY, v)
+  else localStorage.removeItem(CUSTOM_CLIENT_KEY)
+  rootId = undefined
+}
+export const activeClientId = () => getCustomClientId() || GOOGLE_CLIENT_ID
+export const configured = () => !!activeClientId()
 export const everSignedIn = () => localStorage.getItem(SIGNED_KEY) === '1'
+export const currentEmail = () => localStorage.getItem(EMAIL_KEY) || undefined
 
 function readToken(): Token | undefined {
   try {
@@ -39,24 +51,27 @@ function readToken(): Token | undefined {
 export const hasToken = () => !!readToken()
 
 /** Where Google sends the user back: this page, without query or hash. */
-const redirectUri = () => location.origin + location.pathname
+export const redirectUri = () => location.origin + location.pathname
 
 /** Leaves for Google's sign-in page. `silent` renews without any screen when already approved. */
 export function signIn(silent = false) {
   const state = crypto.randomUUID()
   sessionStorage.setItem(STATE_KEY, state)
+  const hint = currentEmail()
   const q = new URLSearchParams({
-    client_id: GOOGLE_CLIENT_ID, redirect_uri: redirectUri(), response_type: 'token',
+    client_id: activeClientId(), redirect_uri: redirectUri(), response_type: 'token',
     scope: SCOPE, include_granted_scopes: 'true', state,
-    ...(silent ? { prompt: 'none' } : {}),
+    ...(silent ? { prompt: 'none', ...(hint ? { login_hint: hint } : {}) } : { prompt: 'select_account' }),
   })
   location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${q}`)
 }
 
 export function signOut() {
   const t = readToken()
+  rootId = undefined
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(SIGNED_KEY)
+  localStorage.removeItem(EMAIL_KEY)
   if (t) void fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(t.access)}`, { method: 'POST' }).catch(() => {})
 }
 
@@ -97,14 +112,44 @@ async function list(q: string): Promise<{ id: string; name: string }[]> {
   return (await res.json()).files ?? []
 }
 
+/** Identify the signed-in Google account (uses drive.file only) and report whether it switched from a different account on this device. */
+export async function fetchAccountEmail(): Promise<{ email?: string; switched: boolean }> {
+  try {
+    const res = await api('/drive/v3/about?fields=user(emailAddress)')
+    const email = ((await res.json()) as { user?: { emailAddress?: string } })?.user?.emailAddress
+    if (typeof email !== 'string' || !email) return { switched: false }
+    const prev = localStorage.getItem(LAST_EMAIL_KEY)
+    const switched = !!prev && prev.toLowerCase() !== email.toLowerCase()
+    if (switched) rootId = undefined
+    localStorage.setItem(EMAIL_KEY, email)
+    localStorage.setItem(LAST_EMAIL_KEY, email)
+    return { email, switched }
+  } catch (e) {
+    if (e instanceof NeedAuth) throw e
+    return { email: currentEmail(), switched: false }
+  }
+}
+
 let rootId: string | undefined
-async function root(): Promise<string> {
+async function findRoot(): Promise<string | undefined> {
   if (rootId) return rootId
   const [found] = await list(`mimeType='${FOLDER_MIME}' and trashed=false and appProperties has { key='instaexplain' and value='root' }`)
-  if (!found) throw new Error('Google Drive 里还没有 MarkRead 的数据。请先在电脑上的插件里连接 Google Drive 并同步一次；如果已经同步过，检查手机版的 Client ID 是否和插件在同一个 Google Cloud 项目里。')
-  return rootId = found.id
+  return found ? (rootId = found.id) : undefined
 }
-const fileIn = async (name: string) => (await list(`'${await root()}' in parents and trashed=false and name='${name}'`))[0]
+async function ensureRoot(): Promise<string> {
+  const found = await findRoot()
+  if (found) return found
+  const res = await api('/drive/v3/files', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'MarkRead', mimeType: FOLDER_MIME, appProperties: { instaexplain: 'root' } }),
+  })
+  return rootId = (await res.json()).id
+}
+const fileIn = async (name: string) => {
+  const r = await findRoot()
+  return r ? (await list(`'${r}' in parents and trashed=false and name='${name}'`))[0] : undefined
+}
 
 const visible = (records: SavedPageEntry[]) => records
   .filter((p) => p && p.id && !p.deleted && p.driveFileId)
@@ -189,7 +234,7 @@ async function putJson(name: string, id: string | undefined, data: unknown) {
     return
   }
   const boundary = 'mr' + crypto.randomUUID()
-  const meta = JSON.stringify({ name, mimeType: 'application/json', parents: [await root()] })
+  const meta = JSON.stringify({ name, mimeType: 'application/json', parents: [await ensureRoot()] })
   await api('/upload/drive/v3/files?uploadType=multipart', {
     method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
     body: `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`,

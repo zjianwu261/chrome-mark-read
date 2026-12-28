@@ -8,6 +8,13 @@ async function askAndDelete(p) {
   return !!res?.ok;
 }
 const inListPage = () => window.parent !== window;
+function NewNoteButton({ brief = false, className = "" }) {
+  const open = () => {
+    if (inListPage()) window.parent.postMessage({ source: "markread-reader", type: "new-note" }, location.origin);
+    else window.open(chrome.runtime.getURL("reader/index.html?new=1"), "_blank");
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-new-note": true, className, title: "新建笔记：简单的文字和贴图笔记（保存在稍后阅读，随 Google Drive 同步）", onClick: open, children: brief ? "＋ 笔记" : "＋ 新建笔记" });
+}
 function useSavedPage(id) {
   const [pages, setPages] = reactExports.useState([]);
   reactExports.useEffect(() => {
@@ -207,6 +214,7 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
   ] });
 }
 export {
+  NewNoteButton as N,
   PageActions as P,
   inListPage as i,
   useSavedPage as u

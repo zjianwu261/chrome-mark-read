@@ -1,6 +1,6 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { I as IMPORT_ACCEPT, i as importFiles, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL } from "./importFiles-DxGjCzMi.js";
+import { I as IMPORT_ACCEPT, i as importFiles, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL } from "./importFiles-p4PWFufH.js";
 import { s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, g as getSettings, d as defaultActions, a as saveSettings } from "./history-DhTeAvVJ.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
 import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
@@ -398,6 +398,7 @@ function ImportSection() {
     /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ。导入后在稍后阅读的 Inbox 里，自动带「PDF·书」标签；会同步到 Google Drive。" })
   ] });
 }
+const CUSTOM_CLIENT_ID_KEY = "driveClientId";
 const PROVIDERS = [
   { id: "deepseek", name: "DeepSeek", desc: "高性价比云端模型", models: DEEPSEEK_MODELS, defaultModel: "deepseek-v4-flash" },
   { id: "openai", name: "OpenAI", desc: "GPT 系列云端模型", models: OPENAI_MODELS, defaultModel: "gpt-4.1" },
@@ -412,22 +413,38 @@ function Settings() {
   const [expanded, setExpanded] = reactExports.useState(null);
   const [drive, setDrive] = reactExports.useState({ connected: false, status: "未连接" });
   const [driveBusy, setDriveBusy] = reactExports.useState(false);
+  const [customClientId, setCustomClientId] = reactExports.useState("");
+  const [clientSaved, setClientSaved] = reactExports.useState(false);
+  const [copiedRedirect, setCopiedRedirect] = reactExports.useState(false);
+  const redirectUri = chrome.identity?.getRedirectURL?.() ?? "";
   reactExports.useEffect(() => {
     const show = (s) => s && setDrive(s);
-    void chrome.storage.local.get("driveState").then((d) => show(d.driveState));
+    void chrome.storage.local.get(["driveState", CUSTOM_CLIENT_ID_KEY]).then((d) => {
+      show(d.driveState);
+      setCustomClientId(String(d[CUSTOM_CLIENT_ID_KEY] ?? ""));
+    });
     const listener = (c, area) => {
       if (area === "local" && c.driveState) show(c.driveState.newValue);
+      if (area === "local" && c[CUSTOM_CLIENT_ID_KEY]) setCustomClientId(String(c[CUSTOM_CLIENT_ID_KEY].newValue ?? ""));
     };
     chrome.storage.onChanged.addListener(listener);
     return () => chrome.storage.onChanged.removeListener(listener);
   }, []);
-  const driveCall = async (type) => {
+  const driveCall = async (type, extra) => {
     setDriveBusy(true);
     try {
-      setDrive(await chrome.runtime.sendMessage({ type }));
+      setDrive(await chrome.runtime.sendMessage({ type, ...extra }));
     } finally {
       setDriveBusy(false);
     }
+  };
+  const saveClientId = async () => {
+    const val = customClientId.trim();
+    if (val) await chrome.storage.local.set({ [CUSTOM_CLIENT_ID_KEY]: val });
+    else await chrome.storage.local.remove(CUSTOM_CLIENT_ID_KEY);
+    setCustomClientId(val);
+    setClientSaved(true);
+    setTimeout(() => setClientSaved(false), 2500);
   };
   reactExports.useEffect(() => {
     getSettings().then(setSettings);
@@ -634,18 +651,72 @@ function Settings() {
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2 text-sm", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "rounded-lg bg-gray-100 px-3 py-1.5", children: [
           "Google Drive：",
-          drive.status
+          drive.status,
+          drive.connected && drive.email ? `（${drive.email}）` : ""
         ] }),
         drive.connected ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { disabled: driveBusy, onClick: () => driveCall("DRIVE_SYNC_NOW"), className: "rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50", children: "立即同步" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { disabled: driveBusy, onClick: () => driveCall("DRIVE_DISCONNECT"), className: "rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50", children: "断开" })
-        ] }) : /* @__PURE__ */ jsxRuntimeExports.jsx("button", { disabled: driveBusy, onClick: () => driveCall("DRIVE_CONNECT"), className: "rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50", children: "连接 Google Drive" }),
+        ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { disabled: driveBusy, onClick: () => driveCall("DRIVE_CONNECT"), className: "rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50", children: "连接 Google Drive" }),
+          !customClientId.trim() && /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
+            {
+              disabled: driveBusy,
+              onClick: () => driveCall("DRIVE_CONNECT", { mode: "web" }),
+              className: "rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50 disabled:opacity-50",
+              title: "弹出 Google 登录窗口，选择任意 Google 账户登录（Edge / Brave 或非当前 Chrome 账户适用）",
+              children: "选择其他 Google 账户"
+            }
+          )
+        ] }),
         drive.lastSync && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-xs text-gray-500", children: [
           "上次同步：",
           new Date(drive.lastSync).toLocaleString("zh-CN")
         ] })
       ] }),
       drive.lastError && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-2 text-xs text-red-600", children: drive.lastError }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { className: "mt-3 rounded-xl border border-gray-200 bg-gray-50/70 px-3 py-2 text-xs text-gray-600", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("summary", { className: "cursor-pointer select-none font-medium text-gray-700", children: [
+          "高级：自定义 Google OAuth Client ID",
+          customClientId.trim() ? "（已启用）" : "（可选）"
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-2 leading-relaxed text-gray-500", children: "留空时使用内置配置，支持任意已授权的 Google 账户登录。如果你想使用自己的 Google Cloud 项目，在控制台创建一个「Web 应用」类型的 OAuth 客户端 ID，并把下方重定向 URI 加入「已获授权的重定向 URI」，然后把 Client ID 填在这里：" }),
+        redirectUri && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-2 flex items-center gap-2", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "min-w-0 flex-1 truncate rounded bg-white px-2 py-1 text-[11px] text-gray-700 border border-gray-200", title: redirectUri, children: redirectUri }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
+            {
+              type: "button",
+              onClick: () => {
+                void navigator.clipboard.writeText(redirectUri);
+                setCopiedRedirect(true);
+                setTimeout(() => setCopiedRedirect(false), 2e3);
+              },
+              className: "flex-none rounded border border-gray-300 bg-white px-2 py-1 text-[11px] hover:bg-gray-50",
+              children: copiedRedirect ? "已复制 ✓" : "复制 URI"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-2 flex items-center gap-2", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              type: "text",
+              value: customClientId,
+              onChange: (e) => {
+                setCustomClientId(e.target.value);
+                setClientSaved(false);
+              },
+              placeholder: "xxx.apps.googleusercontent.com（留空使用默认）",
+              className: "min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#2563EB]"
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => void saveClientId(), className: "flex-none rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs text-white hover:bg-[#1D4ED8]", children: "保存" }),
+          clientSaved && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none text-emerald-600", children: "已保存 ✓" })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-1.5 text-[11px] text-gray-400", children: "切换 Client ID 后，请先点「断开」再重新连接 Google Drive；手机版（PWA）也需填入同一个项目下的 Web Client ID。" })
+      ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mt-3 text-xs text-gray-400", children: [
         "保存的正文（",
         /* @__PURE__ */ jsxRuntimeExports.jsx("code", { children: "MarkRead/pages" }),

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { FakeDrive, fakeChrome } from './fakes'
 import { getArticle, putArticle, putRecords, resetIdb } from './fakeIdb'
-import { downloadPage, scheduleSync, syncNow } from '../src/background/drive'
+import { CUSTOM_CLIENT_ID_KEY, connect, disconnect, downloadPage, scheduleSync, syncNow } from '../src/background/drive'
 import { buildCleanHtml } from '../src/background/pageHtml'
 
 const page = (id: string, extra: object = {}) => ({ id, title: id, url: `https://ex.com/${id}`, siteName: '', savedAt: '2026-01-01T00:00:00Z', size: 1, driveFileId: 'file-' + id, updatedAt: 100, ...extra })
@@ -115,4 +115,56 @@ test('an unchanged sync writes nothing and skips history files it already has', 
   assert.equal(c.storage.local.data.pagesRev, rev)
   const h = drive.byName('history-2026-01.json')[0].id
   assert.equal(drive.count(new RegExp(h)), 0)
+})
+
+test('web OAuth (other Google account / custom Client ID / Edge fallback) connects, stores email, and disconnects cleanly', async () => {
+  const seenAuthUrls: string[] = []
+  const revoked: string[] = []
+  const c = fakeChrome({ svMigrated: true }) as unknown as Record<string, unknown>
+  let getAuthErr: string | undefined
+  c.identity = {
+    getRedirectURL: () => 'https://ext.chromiumapp.org/',
+    async getAuthToken() { throw new Error(getAuthErr ?? 'OAuth2 not supported') },
+    async removeCachedAuthToken() {},
+    async launchWebAuthFlow({ url }: { url: string; interactive: boolean }) {
+      seenAuthUrls.push(url)
+      const q = new URL(url).searchParams
+      return `${q.get('redirect_uri')}#access_token=web-tok-1&expires_in=3600&state=${q.get('state')}`
+    },
+  }
+  globalThis.fetch = (async (input: string, init: RequestInit = {}) => {
+    const u = new URL(input)
+    if (u.hostname === 'oauth2.googleapis.com' && u.pathname === '/revoke') {
+      revoked.push(u.searchParams.get('token') ?? '')
+      return new Response('', { status: 200 })
+    }
+    if (u.pathname === '/drive/v3/about') return Response.json({ user: { emailAddress: 'other@gmail.com' } })
+    return drive.fetch('https://drive.test' + u.pathname + u.search, init)
+  }) as typeof fetch
+
+  // 1. Default connect on Edge/Brave (getAuthToken unsupported) falls back to launchWebAuthFlow
+  const st1 = await connect()
+  assert.equal(st1.connected, true)
+  assert.equal(st1.authMode, 'web')
+  assert.equal(st1.email, 'other@gmail.com')
+  assert.equal(new URL(seenAuthUrls[0]).searchParams.get('prompt'), 'select_account')
+
+  // Disconnect revokes web token and clears state
+  const stOff = await disconnect()
+  assert.equal(stOff.connected, false)
+  assert.deepEqual(revoked, ['web-tok-1'])
+
+  // 2. Explicit user cancel in Chrome does NOT fall back to web flow
+  seenAuthUrls.length = 0
+  getAuthErr = 'The user did not approve access'
+  const stCancel = await connect()
+  assert.equal(stCancel.connected, false)
+  assert.equal(seenAuthUrls.length, 0)
+
+  // 3. Custom Client ID always uses launchWebAuthFlow with that Client ID
+  await (c.storage as { local: { set: (o: object) => Promise<void> } }).local.set({ [CUSTOM_CLIENT_ID_KEY]: 'my-custom.apps.googleusercontent.com' })
+  const stCustom = await connect()
+  assert.equal(stCustom.connected, true)
+  assert.equal(stCustom.authMode, 'web')
+  assert.equal(new URL(seenAuthUrls[0]).searchParams.get('client_id'), 'my-custom.apps.googleusercontent.com')
 })

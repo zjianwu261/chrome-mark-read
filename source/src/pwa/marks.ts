@@ -67,3 +67,10 @@ export function syncMarks(): Promise<void> {
   return running
 }
 export const hasUnsyncedMarks = () => localStorage.getItem(DIRTY) === '1'
+/** Drop in-memory marks and dirty flag when switching to a different Google account. */
+export function resetMarks() {
+  clearTimeout(timer)
+  file = emptyHighlights()
+  localStorage.removeItem(DIRTY)
+  notify()
+}

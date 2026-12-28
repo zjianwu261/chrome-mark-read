@@ -13,6 +13,19 @@ import { useDismiss } from './useDismiss'
 /** Shown on the right of the 稍后阅读 page (not in a tab of its own). */
 export const inListPage = () => window.parent !== window
 
+/** Button in the bar above articles, e-books and PDFs to create a new text / image note. */
+export function NewNoteButton({ brief = false, className = '' }: { brief?: boolean; className?: string }) {
+  const open = () => {
+    if (inListPage()) window.parent.postMessage({ source: 'markread-reader', type: 'new-note' }, location.origin)
+    else window.open(chrome.runtime.getURL('reader/index.html?new=1'), '_blank')
+  }
+  return (
+    <button type="button" data-new-note className={className} title="新建笔记：简单的文字和贴图笔记（保存在稍后阅读，随 Google Drive 同步）" onClick={open}>
+      {brief ? '＋ 笔记' : '＋ 新建笔记'}
+    </button>
+  )
+}
+
 /** The record of the page being read, kept up to date, and all the others. */
 export function useSavedPage(id: string): { page?: SavedPageEntry; pages: SavedPageEntry[] } {
   const [pages, setPages] = useState<SavedPageEntry[]>([])
