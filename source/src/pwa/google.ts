@@ -154,7 +154,7 @@ export function takeRedirect(): string | undefined {
   const error = p.get('error')
   if (error) {
     if (/interaction_required|login_required|consent_required/.test(error)) { signIn(false); return }
-    return error === 'access_denied' ? '没有完成授权。' : `登录失败：${error}`
+    return error === 'access_denied' ? '没有完成授权（如提示应用正在测试或未通过验证，需开发者在 Google Cloud 发布应用或将你的邮箱加入测试用户；也可在下方填入自己的 Client ID，或改用坚果云登录）。' : `登录失败：${error}`
   }
   const access = p.get('access_token')
   if (!access) return '登录失败：没有拿到授权。'

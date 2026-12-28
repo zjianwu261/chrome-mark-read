@@ -170,7 +170,7 @@ iPhone / iPad 上的 Chrome 和 Safari 不能装这个插件，所以另有一�
 2. **向其他 Google 用户开放登录**：
    打开 Google Cloud 控制台 → **Google Auth Platform / OAuth 同意屏幕 → 目标对象（Audience）**：
    - 保持在「测试」状态时，只有手动添加进「测试用户」列表的 Google 账户能登录（最多 100 个）。
-   - 点 **「发布应用」（Publish App）** 切到「正式版」后，任何人都可直接用**自己的 Google 账户**登录电脑扩展和手机版（因为 MarkRead 只申请非敏感的 `drive.file` 权限，所有数据都各自存在每个用户自己的 Google Drive 里，互不可见）。
+   - 点 **「发布应用」（Publish App）** 切到「正式版」后，任何人都可直接用**自己的 Google 账户**登录电脑扩展和手机版（因为 MarkRead 只申请非敏感的 `drive.file` 权限，所有数据都各自存在每个用户自己的 Google Drive 里，互不可见）。如果同意屏幕需要填写隐私政策网址，可直接填 `https://zjianwu261.github.io/chrome-mark-read/privacy.html`（已随 `docs/` 内置）。
    - 如果其他用户想改用自己的 Google Cloud 项目，也可以直接打开电脑扩展设置或手机版登录页 / 设置里的 **「高级：自定义 Google OAuth Client ID」** 填入自己的 Web Client ID，无需改代码或重新构建。
 3. **填入默认 Client ID**（仓库维护者）：写进 `source/src/pwa/config.ts` 的 `GOOGLE_CLIENT_ID`，然后 `npm run build`（会同时生成 `dist/` 和 `docs/`），提交推送。Client ID 不是密钥，只能从上面登记的网址使用，可以放进仓库。
 4. **发布手机版网页**：默认通过 GitHub Pages 发布（仓库 Settings → Pages → Source 选「Deploy from a branch」，分支 `main`、目录 `/docs`，访问 `https://zjianwu261.github.io/chrome-mark-read/`）。也可以把本仓库直接导入 **Cloudflare Pages** 或 **腾讯云 EdgeOne Pages**（输出目录填 `docs`），换了域名后只需把新地址加到 Google Cloud 的重定向 URI，无需改代码。

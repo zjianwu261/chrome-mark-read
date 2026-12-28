@@ -544,6 +544,10 @@
     left: 50%;
   }
 
+  .isolate {
+    isolation: isolate;
+  }
+
   .z-0 {
     z-index: 0;
   }
@@ -2317,6 +2321,11 @@
       background-color: #0000;
     }
   }
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
 }
 
 @property --tw-translate-x {

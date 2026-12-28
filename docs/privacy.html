@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MarkRead 隐私政策 / Privacy Policy</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.75; color: #1f2328; background: #fff; max-width: 720px; margin: 0 auto; padding: 40px 20px 80px; }
+    h1 { font-size: 1.6em; margin-bottom: .3em; }
+    h2 { font-size: 1.15em; margin-top: 1.8em; }
+    .muted { color: #6b7280; font-size: .9em; }
+    code { background: #f3f4f6; padding: 2px 6px; border-radius: 4px; font-size: .9em; }
+    hr { border: 0; border-top: 1px solid #e5e7eb; margin: 2em 0; }
+  </style>
+</head>
+<body>
+  <h1>MarkRead 隐私政策</h1>
+  <p class="muted">最后更新：2026-12-28</p>
+
+  <h2>1. 我们收集哪些数据</h2>
+  <p>MarkRead 不设有开发者后台服务器，不收集、不存储也不向开发者上传任何个人数据。你保存的网页正文、笔记、PDF、电子书、高亮批注、阅读进度与查询记录均只存储在你自己的设备和你自己授权的云盘（Google Drive 或 WebDAV）中。</p>
+
+  <h2>2. Google Drive 权限说明</h2>
+  <p>当你选择连接 Google Drive 同步时，MarkRead 仅申请非敏感权限 <code>https://www.googleapis.com/auth/drive.file</code>，该权限只允许访问由 MarkRead 自身创建的 <code>MarkRead/</code> 文件夹内的文件，无法读取或修改你 Google Drive 中的任何其他文件。同时会读取当前登录账户的邮箱地址，仅用于在界面显示当前账号及在切换账户时清理旧本地缓存。</p>
+
+  <h2>3. 第三方服务</h2>
+  <ul>
+    <li><strong>AI 模型服务</strong>：仅在你主动点击解释、查词或开启自动打标签时，才会将选中文字或文章摘要发送给你自行配置的模型服务商（DeepSeek / OpenAI / 本地 Ollama）；API Key 只保存在你的浏览器本地。</li>
+    <li><strong>词典发音</strong>：解释单个英文单词时，仅将该单词发送到公开词典接口（有道词典 / dictionaryapi.dev）获取音标与发音。</li>
+  </ul>
+
+  <h2>4. 数据控制与删除</h2>
+  <p>你可以随时在设置页断开 Google Drive 授权、在 Google 账户安全设置中撤销授权，或直接删除你 Google Drive 中的 <code>MarkRead</code> 文件夹。</p>
+
+  <hr>
+
+  <h1>MarkRead Privacy Policy</h1>
+  <p class="muted">Last updated: 2026-12-28</p>
+
+  <h2>1. Data Collection</h2>
+  <p>MarkRead operates entirely on the client side with no developer-hosted database. We do not collect, sell, share, or transmit your personal data to the developer. All saved articles, notes, PDFs, e-books, highlights, reading progress, and lookup history remain on your device and in your own cloud storage (Google Drive or WebDAV).</p>
+
+  <h2>2. Google Drive Access &amp; Limited Use</h2>
+  <p>When you sign in with Google, MarkRead requests only the non-sensitive <code>https://www.googleapis.com/auth/drive.file</code> scope. This restricts access strictly to files created by MarkRead inside your own <code>MarkRead/</code> folder and cannot view or modify any other files in your Google Drive. Your email address is read via Drive's <code>about</code> endpoint solely to display the signed-in account and isolate local cache when switching accounts.</p>
+  <p>MarkRead's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+  <h2>3. Contact</h2>
+  <p>Project repository: <a href="https://github.com/zjianwu261/chrome-mark-read" target="_blank" rel="noreferrer noopener">github.com/zjianwu261/chrome-mark-read</a></p>
+</body>
+</html>

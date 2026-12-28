@@ -111,7 +111,8 @@ async function webAuth(interactive: boolean, opts: { loginHint?: string; selectA
   if (p.get('state') !== state) throw new Error('登录返回的数据不匹配，请重试')
   const err = p.get('error')
   if (err) {
-    if (/access_denied|cancel|interaction_required|login_required|consent_required/i.test(err)) throw new NeedAuth('没有完成授权')
+    if (err === 'access_denied') throw new NeedAuth('Google 拒绝了授权：如果是「此应用未通过验证 / 正在测试」，需开发者在 Google Cloud 发布应用或把你的邮箱加入测试用户；也可在设置「高级」填入自己的 Google Client ID，或改用坚果云同步。')
+    if (/cancel|interaction_required|login_required|consent_required/i.test(err)) throw new NeedAuth('没有完成授权')
     throw new Error(`Google 授权失败：${err}`)
   }
   const access = p.get('access_token')
@@ -706,7 +707,11 @@ export async function connect(opts?: { mode?: 'chrome' | 'web' }): Promise<Drive
     await handleAccountChange(accountKey)
     await setState({ connected: true, provider: 'google', status: '已连接', authMode: used, email, lastError: undefined })
   } catch (e) {
-    await setState({ connected: false, status: '未连接', lastError: e instanceof NeedAuth || (e instanceof Error && /cancel|did not approve|not signed|user closed/i.test(e.message)) ? '没有完成授权。' : `连接失败：${e instanceof Error ? e.message : String(e)}` })
+    const msg = e instanceof Error ? e.message : String(e)
+    const hint = e instanceof NeedAuth ? (msg.includes('Google 拒绝了授权') ? msg : '没有完成授权。')
+      : /cancel|did not approve|not signed|user closed/i.test(msg) ? '没有完成授权。'
+      : `连接失败：${msg}`
+    await setState({ connected: false, status: '未连接', lastError: hint })
     return getDriveState()
   }
   return syncNow()

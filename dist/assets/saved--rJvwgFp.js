@@ -1,7 +1,7 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-CfB4EliF.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { g as getArticle, r as reactExports, j as jsxRuntimeExports, a as articleIds, b as putArticle, c as clientExports } from "./idb-ufl7348O.js";
-import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e as createDeepSeekProvider, p as providerLabel, f as fileExcerpt, i as importFiles } from "./drive-C0La9Mkt.js";
+import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e as createDeepSeekProvider, p as providerLabel, f as fileExcerpt, i as importFiles } from "./drive-DjtFgRa7.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { l as listPages, a as isDocEntry, b as fileBadge, i as isFileEntry, m as migratePages, e as editPages } from "./pages-Bb27ehRx.js";
 import { g as getSettings, p as putHistory } from "./history-7GHG0gtK.js";
