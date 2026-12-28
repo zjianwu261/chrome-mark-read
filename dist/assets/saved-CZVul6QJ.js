@@ -109,27 +109,31 @@ async function tagPages(ids, { onProgress, add, readFile } = {}) {
   return out;
 }
 const SORTS = { read: "最近阅读", added: "最近添加", title: "标题" };
+const SORT_SHORT = { read: "阅读", added: "添加", title: "标题" };
 const DEFAULT_SORT = "read";
-function SortMenu({ sort, onSort, large }) {
+function SortMenu({ sort, onSort, large, compact = false }) {
   const [open, setOpen] = reactExports.useState(false);
   const box = reactExports.useRef(null);
   useDismiss(open, box, () => setOpen(false));
-  const icon = large ? 20 : 14;
+  const icon = large ? 18 : 14;
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { ref: box, className: "relative flex-none", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsx(
+    /* @__PURE__ */ jsxRuntimeExports.jsxs(
       "button",
       {
         "data-sort": true,
         "aria-haspopup": "menu",
         "aria-expanded": open,
-        "aria-label": "排序",
+        "aria-label": `排序：${SORTS[sort]}`,
         title: `排序：${SORTS[sort]}`,
         onClick: () => setOpen(!open),
-        className: `flex items-center justify-center rounded-md hover:bg-gray-200/70 ${large ? "h-10 w-9" : "h-[24px] w-5"} ${sort === DEFAULT_SORT ? "text-gray-500 hover:text-gray-800" : "text-[#2563EB]"}`,
-        children: /* @__PURE__ */ jsxRuntimeExports.jsx("svg", { width: icon, height: icon, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, children: /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" }) })
+        className: `flex items-center justify-center rounded-md hover:bg-gray-200/70 ${large ? "h-10 gap-1 px-2 text-[13px]" : "h-[24px] gap-0.5 px-1.5 text-[11.5px]"} ${sort === DEFAULT_SORT ? "text-gray-500 hover:text-gray-800" : "text-[#2563EB]"}`,
+        children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("svg", { width: icon, height: icon, className: "flex-none", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, children: /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" }) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "whitespace-nowrap", children: compact ? SORT_SHORT[sort] : SORTS[sort] })
+        ]
       }
     ),
-    open && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { role: "menu", "aria-label": "排序", className: `absolute right-0 z-40 flex flex-col rounded-lg border border-gray-200 bg-white p-1 text-gray-700 shadow-lg ${large ? "top-11 w-36 text-[15px]" : "top-8 w-28 text-[12px]"}`, children: Object.keys(SORTS).map((k) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+    open && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { role: "menu", "aria-label": "排序", className: `absolute z-40 flex flex-col rounded-lg border border-gray-200 bg-white p-1 text-gray-700 shadow-lg ${large ? "right-0 top-11 w-36 text-[15px]" : "left-0 top-8 w-28 text-[12px]"}`, children: Object.keys(SORTS).map((k) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
       "button",
       {
         role: "menuitemradio",
@@ -224,7 +228,7 @@ function Nav({ roomy, tagged, syncing, onRefresh, view, counts, tags, tag, onVie
       ),
       tag && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { "aria-label": "取消标签筛选", title: "取消标签筛选", className: "h-full flex-none pl-0.5 pr-2 text-[11px]", onClick: () => onTag(void 0), children: "✕" })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx(SortMenu, { sort, onSort }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(SortMenu, { sort, onSort, compact: !roomy }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1" }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { "data-refresh": true, onClick: onRefresh, disabled: syncing, "aria-label": "刷新", title: "刷新（按 R）：马上和 Google Drive 同步", className: "flex h-7 flex-none items-center gap-1 rounded-md px-1.5 text-[12px] hover:bg-gray-200/70 hover:text-gray-800", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round", className: syncing ? "animate-spin" : "", "aria-hidden": true, children: /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" }) }),
