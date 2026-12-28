@@ -5,12 +5,13 @@ import { t as tagsOf, o as onPlainKey, p as posKey, R as READ_DONE, a as REFETCH
 import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-BNgM8NTI.js";
-import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-D7Btcwv7.js";
+import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-BDKjp3Gc.js";
 import { N as NOTE_SITE_NAME, c as createNote, i as isNoteEntry } from "./notes-D8FNrtaC.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
 import { t as tagNew } from "./tagQueue-CFNfnxoa.js";
 import "./InlineExplanation-Dl8cDr5_.js";
 import "./history-DhTeAvVJ.js";
+import "./webdav-CPRNxBpX.js";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const textLength = (html) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, "").length;
 const MIN_TEXT = 300;

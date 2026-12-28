@@ -26,7 +26,7 @@ export function BookPane({ page, prefs, eink, margin, turnRef, onCached, onNeedS
       try {
         let blob = await getKv<Blob>('book:' + page.id).catch(() => undefined)
         if (!blob) {
-          if (!page.driveFileId) throw new Error('这本书还没上传到 Google Drive：在电脑上打开稍后阅读同步一下。')
+          if (!page.driveFileId) throw new Error('这本书还没上传到云端：在电脑上打开稍后阅读同步一下。')
           blob = await fetchBlob(page.driveFileId)
           await setKv('book:' + page.id, blob).catch(() => {})
           onCached(page.id)
@@ -69,7 +69,7 @@ export function BookPane({ page, prefs, eink, margin, turnRef, onCached, onNeedS
   const barBtn = (label: string, fn: () => void) => <button onPointerDown={(e) => e.preventDefault()} onClick={fn}>{label}</button>
 
   if (err) return <p className="py-16 text-center text-sm text-red-600">{err}</p>
-  if (!file || !box) return <p className="muted py-16 text-center text-sm">正在从 Google Drive 下载…</p>
+  if (!file || !box) return <p className="muted py-16 text-center text-sm">正在从云端下载…</p>
   return (
     <div className="fixed inset-x-0 z-0" style={{ top: box.top, bottom: box.bottom, paddingLeft: margin, paddingRight: margin, background: colors.bg }}>
       <BookView ref={view} file={file} format={page.format ?? 'epub'} start={getPos(page.id)} startCfi={sharedCfi} colors={colors} fontSize={prefs.size} font={prefs.font} eink={eink} maxWidth={WIDTHS[prefs.width]?.max ?? 800}

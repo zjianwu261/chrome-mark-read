@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SavedPageEntry } from '../shared/messages'
 import { editPages, listPages, migratePages } from '../shared/pages'
 import { putHistory, type HistoryRecord } from '../shared/history'
-import type { DriveState } from '../background/drive'
+import { providerLabel, type DriveState } from '../background/drive'
 import { articleIds, getArticle, putArticle } from '../shared/idb'
 import { loadPrefs, onPrefsChanged, type Theme } from '../shared/readerPrefs'
 import { READ_POS_PREFIX, isDone, type ReadPos } from '../shared/readPos'
@@ -449,7 +449,7 @@ export function SavedPages() {
             </>}
             {/* The dot is the Drive sync state. */}
             <button onClick={() => setSettingsOpen(true)} aria-label="设置" className={`${iconBtn} relative`} data-drive-status
-              title={['设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）', '', `Google Drive：${drive.status}${drive.email ? `（${drive.email}）` : ''}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ''}`, drive.lastError ?? '', `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join('\n')}>
+              title={['设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）', '', `${drive.connected ? providerLabel(drive.provider) : '云同步'}：${drive.status}${drive.email ? `（${drive.email}）` : ''}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ''}`, drive.lastError ?? '', `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join('\n')}>
               ⚙<span className={`absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full ${drive.lastError || !drive.connected ? 'bg-red-500' : drive.syncing ? 'animate-pulse bg-[#2563EB]' : 'bg-emerald-400'}`} aria-hidden />
             </button>
             <button onClick={() => saveLayout({ leftHidden: true })} title="隐藏左栏" aria-label="隐藏左栏" className={iconBtn}>«</button>
@@ -466,15 +466,21 @@ export function SavedPages() {
           {!drive.connected && (
             <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-800" data-drive-banner>
               <p>
-                Google Drive {drive.status === '需要重新连接' ? '授权已失效' : '还没连接'}
+                云同步{drive.status === '需要重新连接' ? '授权已失效' : '还没连接'}
                 {pendingCount ? `，${pendingCount} 篇只存在这台电脑上（标着「待上传」）` : ''}。
-                连接一次后，以后保存的正文都会自动上传。
+                支持 Google Drive 或坚果云（WebDAV），连接后自动同步。
               </p>
               {drive.lastError && <p className="mt-0.5 text-red-600">{drive.lastError}</p>}
-              <button onClick={() => void connectDrive()} disabled={connecting}
-                className="mt-1.5 rounded-md bg-[#2563EB] px-2.5 py-1 text-[12px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-60">
-                {connecting ? '连接中…（请在弹出的窗口里授权）' : '连接 Google Drive'}
-              </button>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <button onClick={() => void connectDrive()} disabled={connecting}
+                  className="rounded-md bg-[#2563EB] px-2.5 py-1 text-[12px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-60">
+                  {connecting ? '连接中…' : '连接 Google Drive'}
+                </button>
+                <button onClick={() => setSettingsOpen(true)}
+                  className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[12px] font-medium text-amber-900 hover:bg-amber-100/60">
+                  连接坚果云
+                </button>
+              </div>
             </div>
           )}
 

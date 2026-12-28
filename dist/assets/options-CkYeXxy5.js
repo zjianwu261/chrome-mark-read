@@ -1,9 +1,10 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { I as IMPORT_ACCEPT, i as importFiles, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL } from "./importFiles-p4PWFufH.js";
+import { I as IMPORT_ACCEPT, i as importFiles, C as CUSTOM_CLIENT_ID_KEY, W as WEBDAV_CONFIG_KEY, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL, p as providerLabel } from "./drive-BM1EnQJ4.js";
 import { s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, g as getSettings, d as defaultActions, a as saveSettings } from "./history-DhTeAvVJ.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
 import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
+import { J as JIANGUOYUN_URL } from "./webdav-CPRNxBpX.js";
 import "./pages-BNgM8NTI.js";
 import "./preload-helper-DChMlIcJ.js";
 import "./tagQueue-CFNfnxoa.js";
@@ -398,7 +399,6 @@ function ImportSection() {
     /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ。导入后在稍后阅读的 Inbox 里，自动带「PDF·书」标签；会同步到 Google Drive。" })
   ] });
 }
-const CUSTOM_CLIENT_ID_KEY = "driveClientId";
 const PROVIDERS = [
   { id: "deepseek", name: "DeepSeek", desc: "高性价比云端模型", models: DEEPSEEK_MODELS, defaultModel: "deepseek-v4-flash" },
   { id: "openai", name: "OpenAI", desc: "GPT 系列云端模型", models: OPENAI_MODELS, defaultModel: "gpt-4.1" },
@@ -413,15 +413,27 @@ function Settings() {
   const [expanded, setExpanded] = reactExports.useState(null);
   const [drive, setDrive] = reactExports.useState({ connected: false, status: "未连接" });
   const [driveBusy, setDriveBusy] = reactExports.useState(false);
+  const [cloudTab, setCloudTab] = reactExports.useState("google");
+  const [davUrl, setDavUrl] = reactExports.useState(JIANGUOYUN_URL);
+  const [davUser, setDavUser] = reactExports.useState("");
+  const [davPass, setDavPass] = reactExports.useState("");
   const [customClientId, setCustomClientId] = reactExports.useState("");
   const [clientSaved, setClientSaved] = reactExports.useState(false);
   const [copiedRedirect, setCopiedRedirect] = reactExports.useState(false);
   const redirectUri = chrome.identity?.getRedirectURL?.() ?? "";
   reactExports.useEffect(() => {
-    const show = (s) => s && setDrive(s);
-    void chrome.storage.local.get(["driveState", CUSTOM_CLIENT_ID_KEY]).then((d) => {
+    const show = (s) => {
+      if (!s) return;
+      setDrive(s);
+      if (s.connected && s.provider) setCloudTab(s.provider);
+    };
+    void chrome.storage.local.get(["driveState", CUSTOM_CLIENT_ID_KEY, WEBDAV_CONFIG_KEY]).then((d) => {
       show(d.driveState);
       setCustomClientId(String(d[CUSTOM_CLIENT_ID_KEY] ?? ""));
+      const dav = d[WEBDAV_CONFIG_KEY];
+      if (dav?.url) setDavUrl(dav.url);
+      if (dav?.username) setDavUser(dav.username);
+      if (dav?.password) setDavPass(dav.password);
     });
     const listener = (c, area) => {
       if (area === "local" && c.driveState) show(c.driveState.newValue);
@@ -634,7 +646,7 @@ function Settings() {
       ] })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-6 rounded-2xl border border-gray-200 bg-white p-5", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-3 text-sm font-semibold", children: "查询记录与 Google Drive 同步" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-3 text-sm font-semibold", children: "查询记录与云同步（Google Drive / 坚果云）" }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "mb-4 flex items-center gap-2 text-sm", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx(
           "input",
@@ -648,16 +660,38 @@ function Settings() {
         "自动保存查询记录（词典结果和 AI 解释，不会高亮网页）"
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(HistorySection, {}),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2 text-sm", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "rounded-lg bg-gray-100 px-3 py-1.5", children: [
-          "Google Drive：",
-          drive.status,
-          drive.connected && drive.email ? `（${drive.email}）` : ""
-        ] }),
-        drive.connected ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-3 flex flex-wrap items-center gap-2 text-sm", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded-lg bg-gray-100 px-3 py-1.5", children: drive.connected ? `${providerLabel(drive.provider)}：${drive.status}${drive.email ? `（${drive.email}）` : ""}` : `云同步：${drive.status}` }),
+        drive.connected && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { disabled: driveBusy, onClick: () => driveCall("DRIVE_SYNC_NOW"), className: "rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50", children: "立即同步" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { disabled: driveBusy, onClick: () => driveCall("DRIVE_DISCONNECT"), className: "rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50", children: "断开" })
-        ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        ] }),
+        drive.lastSync && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-xs text-gray-500", children: [
+          "上次同步：",
+          new Date(drive.lastSync).toLocaleString("zh-CN")
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mb-3 grid grid-cols-2 gap-2.5", children: [
+        ["google", "Google Drive", "免费 15 GB，手机版直连同步"],
+        ["webdav", "坚果云 / WebDAV", "国内直连速度快，支持 NAS / Alist"]
+      ].map(([id, name, desc]) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          type: "button",
+          onClick: () => setCloudTab(id),
+          className: `rounded-xl border-2 p-2.5 text-left transition ${cloudTab === id ? "border-[#2563EB] bg-[#EFF4FE]" : "border-gray-200 hover:border-gray-300"}`,
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5 text-sm font-semibold", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: name }),
+              drive.connected && (drive.provider ?? "google") === id && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700", children: "使用中" })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-0.5 text-xs text-gray-500", children: desc })
+          ]
+        },
+        id
+      )) }),
+      cloudTab === "google" ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        !drive.connected ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2 text-sm", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { disabled: driveBusy, onClick: () => driveCall("DRIVE_CONNECT"), className: "rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50", children: "连接 Google Drive" }),
           !customClientId.trim() && /* @__PURE__ */ jsxRuntimeExports.jsx(
             "button",
@@ -669,60 +703,114 @@ function Settings() {
               children: "选择其他 Google 账户"
             }
           )
-        ] }),
-        drive.lastSync && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-xs text-gray-500", children: [
-          "上次同步：",
-          new Date(drive.lastSync).toLocaleString("zh-CN")
+        ] }) : (drive.provider ?? "google") !== "google" && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-amber-700", children: "当前正在使用坚果云同步；如需切换到 Google Drive，请先点上面的「断开」。" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { className: "mt-3 rounded-xl border border-gray-200 bg-gray-50/70 px-3 py-2 text-xs text-gray-600", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("summary", { className: "cursor-pointer select-none font-medium text-gray-700", children: [
+            "高级：自定义 Google OAuth Client ID",
+            customClientId.trim() ? "（已启用）" : "（可选）"
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-2 leading-relaxed text-gray-500", children: "留空时使用内置配置，支持任意已授权的 Google 账户登录。如果你想使用自己的 Google Cloud 项目，在控制台创建一个「Web 应用」类型的 OAuth 客户端 ID，并把下方重定向 URI 加入「已获授权的重定向 URI」，然后把 Client ID 填在这里：" }),
+          redirectUri && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-2 flex items-center gap-2", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "min-w-0 flex-1 truncate rounded border border-gray-200 bg-white px-2 py-1 text-[11px] text-gray-700", title: redirectUri, children: redirectUri }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => {
+                  void navigator.clipboard.writeText(redirectUri);
+                  setCopiedRedirect(true);
+                  setTimeout(() => setCopiedRedirect(false), 2e3);
+                },
+                className: "flex-none rounded border border-gray-300 bg-white px-2 py-1 text-[11px] hover:bg-gray-50",
+                children: copiedRedirect ? "已复制 ✓" : "复制 URI"
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-2 flex items-center gap-2", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "input",
+              {
+                type: "text",
+                value: customClientId,
+                onChange: (e) => {
+                  setCustomClientId(e.target.value);
+                  setClientSaved(false);
+                },
+                placeholder: "xxx.apps.googleusercontent.com（留空使用默认）",
+                className: "min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#2563EB]"
+              }
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => void saveClientId(), className: "flex-none rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs text-white hover:bg-[#1D4ED8]", children: "保存" }),
+            clientSaved && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none text-emerald-600", children: "已保存 ✓" })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-1.5 text-[11px] text-gray-400", children: "切换 Client ID 后，请先点「断开」再重新连接 Google Drive；手机版（PWA）也需填入同一个项目下的 Web Client ID。" })
         ] })
-      ] }),
-      drive.lastError && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-2 text-xs text-red-600", children: drive.lastError }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { className: "mt-3 rounded-xl border border-gray-200 bg-gray-50/70 px-3 py-2 text-xs text-gray-600", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("summary", { className: "cursor-pointer select-none font-medium text-gray-700", children: [
-          "高级：自定义 Google OAuth Client ID",
-          customClientId.trim() ? "（已启用）" : "（可选）"
+      ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2.5 text-sm", children: [
+        drive.connected && (drive.provider ?? "google") !== "webdav" && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-amber-700", children: "当前正在使用 Google Drive 同步；如需切换到坚果云，请先点上面的「断开」。" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "mb-1 block text-xs text-gray-500", children: "WebDAV 服务器地址" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              type: "url",
+              value: davUrl,
+              onChange: (e) => setDavUrl(e.target.value),
+              placeholder: JIANGUOYUN_URL,
+              className: "w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]"
+            }
+          )
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-2 leading-relaxed text-gray-500", children: "留空时使用内置配置，支持任意已授权的 Google 账户登录。如果你想使用自己的 Google Cloud 项目，在控制台创建一个「Web 应用」类型的 OAuth 客户端 ID，并把下方重定向 URI 加入「已获授权的重定向 URI」，然后把 Client ID 填在这里：" }),
-        redirectUri && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-2 flex items-center gap-2", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "min-w-0 flex-1 truncate rounded bg-white px-2 py-1 text-[11px] text-gray-700 border border-gray-200", title: redirectUri, children: redirectUri }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-2.5", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "mb-1 block text-xs text-gray-500", children: "坚果云账号（邮箱）" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "input",
+              {
+                type: "text",
+                value: davUser,
+                onChange: (e) => setDavUser(e.target.value),
+                placeholder: "name@example.com",
+                autoComplete: "username",
+                className: "w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]"
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "mb-1 block text-xs text-gray-500", children: "应用密码（非登录密码）" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "input",
+              {
+                type: "password",
+                value: davPass,
+                onChange: (e) => setDavPass(e.target.value),
+                placeholder: "16 位应用密码",
+                autoComplete: "current-password",
+                className: "w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]"
+              }
+            )
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx(
             "button",
             {
               type: "button",
-              onClick: () => {
-                void navigator.clipboard.writeText(redirectUri);
-                setCopiedRedirect(true);
-                setTimeout(() => setCopiedRedirect(false), 2e3);
-              },
-              className: "flex-none rounded border border-gray-300 bg-white px-2 py-1 text-[11px] hover:bg-gray-50",
-              children: copiedRedirect ? "已复制 ✓" : "复制 URI"
-            }
-          )
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-2 flex items-center gap-2", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "input",
-            {
-              type: "text",
-              value: customClientId,
-              onChange: (e) => {
-                setCustomClientId(e.target.value);
-                setClientSaved(false);
-              },
-              placeholder: "xxx.apps.googleusercontent.com（留空使用默认）",
-              className: "min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#2563EB]"
+              disabled: driveBusy || drive.connected && (drive.provider ?? "google") !== "webdav",
+              onClick: () => driveCall("WEBDAV_CONNECT", { config: { url: davUrl, username: davUser, password: davPass } }),
+              className: "rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50",
+              children: drive.connected && drive.provider === "webdav" ? "更新并重新连接" : "连接坚果云"
             }
           ),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => void saveClientId(), className: "flex-none rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs text-white hover:bg-[#1D4ED8]", children: "保存" }),
-          clientSaved && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none text-emerald-600", children: "已保存 ✓" })
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-1.5 text-[11px] text-gray-400", children: "切换 Client ID 后，请先点「断开」再重新连接 Google Drive；手机版（PWA）也需填入同一个项目下的 Web Client ID。" })
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-xs text-gray-400", children: "在坚果云网页版「账户信息 → 安全选项 → 第三方应用管理」添加应用获取密码" })
+        ] })
       ] }),
+      drive.lastError && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-2 text-xs text-red-600", children: drive.lastError }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mt-3 text-xs text-gray-400", children: [
-        "保存的正文（",
+        "保存的正文和笔记（",
         /* @__PURE__ */ jsxRuntimeExports.jsx("code", { children: "MarkRead/pages" }),
-        "）、查询记录和带笔记/解释的高亮都存放在你自己 Google Drive 的 ",
+        "）、查询记录和带笔记/解释的高亮都存放在你所选网盘的 ",
         /* @__PURE__ */ jsxRuntimeExports.jsx("code", { children: "MarkRead" }),
-        " 文件夹（只能访问本扩展创建的文件，占用你的免费 15 GB）。 每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，连接后自动上传。"
+        " 文件夹中。 每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，连接后自动上传。"
       ] })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-6 rounded-2xl border border-gray-200 bg-white p-5", "data-auto-tag": true, children: [

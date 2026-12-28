@@ -3,13 +3,14 @@ import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_
 import { O as Overlayer } from "./view-BDW4FABV.js";
 import { B as BOOK_MIME } from "./pages-BNgM8NTI.js";
 import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-SvxcnEcX.js";
-import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-D7Btcwv7.js";
+import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-BDKjp3Gc.js";
 import { p as posKey } from "./useDismiss-CRp1BlUv.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
 import "./preload-helper-DChMlIcJ.js";
 import "./InlineExplanation-Dl8cDr5_.js";
 import "./Markdown-CW9qZT3w.js";
 import "./history-DhTeAvVJ.js";
+import "./webdav-CPRNxBpX.js";
 function fixedEnd(range, x, y) {
   const rects = Array.from(range.getClientRects()).filter((r2) => r2.width > 0.5);
   const a = rects[0], b = rects[rects.length - 1];

@@ -9,6 +9,7 @@ import { SHELVES_KEY, SHELF_MAX, addShelf, matchShelf, setShelf, shelfNames, she
 import { StarButton, isStarred } from './Star'
 import { DOCS_TAG, countTags, setTags, tagsOf } from './tags'
 import { useDismiss } from './useDismiss'
+import { isGoogleDriveFile } from './webdav'
 
 /** Shown on the right of the 稍后阅读 page (not in a tab of its own). */
 export const inListPage = () => window.parent !== window
@@ -108,7 +109,8 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
   const saveTags = act(() => void setTags({ [p.id]: split(draft) }))
 
   const convertible = inListPage() && (p.kind === 'pdf' || (p.kind === 'ebook' && p.format !== 'cbz'))
-  const other = !!original || !!refetch || convertible || !!p.driveFileId
+  const hasGoogleFile = isGoogleDriveFile(p.driveFileId)
+  const other = !!original || !!refetch || convertible || hasGoogleFile
   const foldable = isStarred(p) || !!p.archived
   const shelves = shelfNames(pages, [...(empty.star ?? []), ...(empty.archive ?? [])])
   const newShelf = () => {
@@ -149,13 +151,13 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
       {(foldable || shelf || other) && (
         <span ref={more} className="pa-box">
           <button type="button" data-more aria-expanded={open === 'more'} aria-label="更多操作" className={className} onClick={toggle('more')}
-            title={[original && '打开原网页', refetch && '重新抓取', convertible && '转成网页', p.driveFileId && '在 Google Drive 中打开', (foldable || shelf) && '放进文件夹'].filter(Boolean).join('、')}>⋯</button>
+            title={[original && '打开原网页', refetch && '重新抓取', convertible && '转成网页', hasGoogleFile && '在 Google Drive 中打开', (foldable || shelf) && '放进文件夹'].filter(Boolean).join('、')}>⋯</button>
           {open === 'more' && (
             <div className="pa-pop" data-more-menu style={pop}>
               {original && <button type="button" data-original onClick={act(() => void chrome.tabs.create({ url: original }))}>打开原网页 ↗</button>}
               {refetch && <button type="button" data-refetch disabled={refetch.busy} title="重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）" onClick={act(refetch.run)}>重新抓取</button>}
               {convertible && <button type="button" data-convert onClick={act(() => window.parent.postMessage({ source: 'markread-reader', type: 'convert', id: p.id }, location.origin))}>转成网页</button>}
-              {p.driveFileId && <button type="button" data-drive onClick={act(() => void window.open(`https://drive.google.com/file/d/${p.driveFileId}/view`, '_blank', 'noreferrer'))}>在 Google Drive 中打开 ↗</button>}
+              {hasGoogleFile && <button type="button" data-drive onClick={act(() => void window.open(`https://drive.google.com/file/d/${p.driveFileId}/view`, '_blank', 'noreferrer'))}>在 Google Drive 中打开 ↗</button>}
               {(foldable || shelf) && <>
                 {other && <hr />}
                 <div className="pa-head">{shelf ? `在文件夹「${shelf}」里，换到：` : '放进文件夹：'}</div>

@@ -1,7 +1,7 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-CfB4EliF.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { g as getArticle, r as reactExports, j as jsxRuntimeExports, b as articleIds, a as putArticle, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e as createDeepSeekProvider, f as fileExcerpt, i as importFiles } from "./importFiles-p4PWFufH.js";
+import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e as createDeepSeekProvider, p as providerLabel, f as fileExcerpt, i as importFiles } from "./drive-BM1EnQJ4.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { l as listPages, i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, e as editPages } from "./pages-BNgM8NTI.js";
 import { g as getSettings, p as putHistory } from "./history-DhTeAvVJ.js";
@@ -9,6 +9,7 @@ import { l as loadPrefs, o as onPrefsChanged, R as ResizeHandle } from "./Resize
 import { t as tagsOf, h as countTags, D as DOCS_TAG, w as addTags, x as cleanTag, u as useDismiss, T as TAG_MAX, y as removeTag, z as toInbox, f as setDone, g as setStarred, j as setArchived, A as renameTag, c as isDone, R as READ_DONE, d as isStarred, B as StarIcon, l as SHELF_MAX, o as onPlainKey, b as onAltKey, C as allTagsOf, E as groupByShelf, e as shelfNames, s as shelfOf, F as hasShelves, r as setShelf, G as READ_POS_PREFIX, m as SHELVES_KEY, v as setTags, H as removeShelf, n as matchShelf, I as renameShelf, q as addShelf } from "./useDismiss-CRp1BlUv.js";
 import { c as clearTagQueue, T as TAG_QUEUE_KEY, t as tagNew } from "./tagQueue-CFNfnxoa.js";
 import { i as isNoteEntry, N as NOTE_SITE_NAME } from "./notes-D8FNrtaC.js";
+import { a as isDavFile } from "./webdav-CPRNxBpX.js";
 import { m as moveToFront } from "./openSaved-3uJ6kg7k.js";
 function getProvider(settings) {
   switch (settings.provider) {
@@ -386,16 +387,16 @@ function PageCard({ page: p, active, onTag, progress, readAt, local, connected, 
             "+",
             tags.length - 2
           ] }),
-          p.pending && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-amber-50 px-1 text-amber-700", title: connected ? p.uploadError ? `上传失败，会自动重试：${p.uploadError}` : "等待下次同步上传" : "还没连接 Google Drive，正文只存在这台电脑上；连接后自动上传", children: "待上传" }),
+          p.pending && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-amber-50 px-1 text-amber-700", title: connected ? p.uploadError ? `上传失败，会自动重试：${p.uploadError}` : "等待下次同步上传" : "还没连接云同步，正文只存在这台电脑上；连接后自动上传", children: "待上传" }),
           isStarred(p) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-none", title: "已加星", children: /* @__PURE__ */ jsxRuntimeExports.jsx(StarIcon, { on: true, size: 12 }) }),
           done ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-emerald-600", children: "已读完" }) : progress > 0.01 ? /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-[#2563EB]", children: [
             Math.round(progress * 100),
             "%"
           ] }) : null,
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { title: `保存于 ${full(p.savedAt)}${p.size ? `，${formatSize(p.size)}` : ""}${p.driveFileId ? "，已上传到 Google Drive" : ""}`, children: readAt ? `读于 ${day(new Date(readAt).toISOString())}` : day(p.savedAt) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { title: `保存于 ${full(p.savedAt)}${p.size ? `，${formatSize(p.size)}` : ""}${p.driveFileId ? `，已上传到${isDavFile(p.driveFileId) ? "坚果云" : " Google Drive"}` : ""}`, children: readAt ? `读于 ${day(new Date(readAt).toISOString())}` : day(p.savedAt) }),
           p.siteName && !(isNoteEntry(p) && p.siteName === NOTE_SITE_NAME) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "min-w-0 truncate", children: p.siteName }),
-          !local && p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", title: "正文在 Google Drive 上，打开时下载到这台电脑", children: "未下载" }),
-          !p.driveFileId && !p.pending && !isFileEntry(p) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", title: "Drive 上没有这篇的文件，打开时会重新读取原网页", children: "仅原网页" })
+          !local && p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", title: "正文在云端，打开时下载到这台电脑", children: "未下载" }),
+          !p.driveFileId && !p.pending && !isFileEntry(p) && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded bg-gray-100 px-1", title: "云端没有这篇的文件，打开时会重新读取原网页", children: "仅原网页" })
         ] }),
         task && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: `mt-0.5 text-[11px] ${busy ? "text-[#2563EB]" : "text-red-600"}`, children: task })
       ]
@@ -1003,7 +1004,7 @@ function SavedPages() {
               "aria-label": "设置",
               className: `${iconBtn} relative`,
               "data-drive-status": true,
-              title: ["设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）", "", `Google Drive：${drive.status}${drive.email ? `（${drive.email}）` : ""}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ""}`, drive.lastError ?? "", `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join("\n"),
+              title: ["设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）", "", `${drive.connected ? providerLabel(drive.provider) : "云同步"}：${drive.status}${drive.email ? `（${drive.email}）` : ""}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ""}`, drive.lastError ?? "", `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join("\n"),
               children: [
                 "⚙",
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full ${drive.lastError || !drive.connected ? "bg-red-500" : drive.syncing ? "animate-pulse bg-[#2563EB]" : "bg-emerald-400"}`, "aria-hidden": true })
@@ -1032,21 +1033,31 @@ function SavedPages() {
         ] }),
         !drive.connected && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-800", "data-drive-banner": true, children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
-            "Google Drive ",
+            "云同步",
             drive.status === "需要重新连接" ? "授权已失效" : "还没连接",
             pendingCount ? `，${pendingCount} 篇只存在这台电脑上（标着「待上传」）` : "",
-            "。 连接一次后，以后保存的正文都会自动上传。"
+            "。 支持 Google Drive 或坚果云（WebDAV），连接后自动同步。"
           ] }),
           drive.lastError && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-0.5 text-red-600", children: drive.lastError }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "button",
-            {
-              onClick: () => void connectDrive(),
-              disabled: connecting,
-              className: "mt-1.5 rounded-md bg-[#2563EB] px-2.5 py-1 text-[12px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-60",
-              children: connecting ? "连接中…（请在弹出的窗口里授权）" : "连接 Google Drive"
-            }
-          )
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-1.5 flex flex-wrap gap-1.5", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                onClick: () => void connectDrive(),
+                disabled: connecting,
+                className: "rounded-md bg-[#2563EB] px-2.5 py-1 text-[12px] font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-60",
+                children: connecting ? "连接中…" : "连接 Google Drive"
+              }
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                onClick: () => setSettingsOpen(true),
+                className: "rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[12px] font-medium text-amber-900 hover:bg-amber-100/60",
+                children: "连接坚果云"
+              }
+            )
+          ] })
         ] }),
         notice && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-2 flex items-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex-1", children: notice.text }),

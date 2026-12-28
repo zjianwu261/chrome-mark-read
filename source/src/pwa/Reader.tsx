@@ -7,6 +7,7 @@ import { SIZE, THEMES, WIDTHS, type Prefs, type Theme, type Width } from '../sha
 import { EditBar } from '../reader/EditBar'
 import { editedHtml, isEmptyHtml, startEditing } from '../reader/editText'
 import { isNoteEntry } from '../shared/notes'
+import { isGoogleDriveFile } from '../shared/webdav'
 import { isDone } from '../shared/readPos'
 import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
 import { StarButton, isStarred } from '../shared/Star'
@@ -339,7 +340,7 @@ export function Reader({ id, page, pages, prefs, setPrefs, eink, setEink, onBack
         ) : error ? (
           <p className="py-16 text-center text-sm text-red-600">{error}</p>
         ) : !article ? (
-          <p className="muted py-16 text-center text-sm">正在从 Google Drive 下载…</p>
+          <p className="muted py-16 text-center text-sm">正在从云端下载…</p>
         ) : (
           <article className="reader-article mx-auto" data-font={prefs.font} style={{ fontSize: prefs.size, maxWidth: WIDTHS[prefs.width]?.max ?? 800 }}>
             {draft && !editing && onSaveText && (
@@ -409,7 +410,7 @@ function PdfNotice({ page }: { page: SavedPageEntry }) {
       <h1 className="mb-2 text-lg font-semibold">{page.title}</h1>
       <p className="muted mb-6 text-sm">PDF 用系统自带的阅读器打开。</p>
       <button onClick={() => void openPdf()} disabled={busy} className="w-full rounded-xl bg-[#2563EB] px-4 py-3 text-white disabled:opacity-60">{busy ? '下载中…' : '打开 PDF'}</button>
-      <a className="mt-3 block text-sm" href={`https://drive.google.com/file/d/${page.driveFileId}/view`} target="_blank" rel="noreferrer noopener">在 Google Drive 中打开</a>
+      {isGoogleDriveFile(page.driveFileId) && <a className="mt-3 block text-sm" href={`https://drive.google.com/file/d/${page.driveFileId}/view`} target="_blank" rel="noreferrer noopener">在 Google Drive 中打开</a>}
       {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
     </div>
   )

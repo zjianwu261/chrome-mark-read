@@ -3,6 +3,7 @@ import { c as BOOK_ACCEPT, d as bookFormat, l as listPages, b as isFileEntry, B 
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { a as putArticle } from "./idb-CnXp8Jd6.js";
 import { t as tagNew } from "./tagQueue-CFNfnxoa.js";
+import "./history-DhTeAvVJ.js";
 async function fileExcerpt(art, format = "epub") {
   const read = async () => {
     if (art.pdf) return (await __vitePreload(async () => {
@@ -280,16 +281,22 @@ async function importFiles(files, tags, onProgress) {
   ].filter(Boolean).join("");
   return { message, failed: errors.length > 0, lastId };
 }
+const CUSTOM_CLIENT_ID_KEY = "driveClientId";
+const WEBDAV_CONFIG_KEY = "webdavConfig";
+const providerLabel = (p) => p === "webdav" ? "坚果云" : "Google Drive";
 export {
   AIError as A,
+  CUSTOM_CLIENT_ID_KEY as C,
   DEEPSEEK_MODELS as D,
   IMPORT_ACCEPT as I,
   OPENAI_MODELS as O,
+  WEBDAV_CONFIG_KEY as W,
   OLLAMA_MODELS as a,
   OLLAMA_BASE_URL as b,
   createOllamaProvider as c,
   createOpenAIProvider as d,
   createDeepSeekProvider as e,
   fileExcerpt as f,
-  importFiles as i
+  importFiles as i,
+  providerLabel as p
 };

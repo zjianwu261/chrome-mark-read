@@ -9,7 +9,7 @@ import { SHELF_MAX, groupByShelf, hasShelves, matchShelf, shelfNames, shelfOf } 
 import { StarIcon, isStarred } from '../shared/Star'
 import { allTagsOf, countTags, tagsOf } from '../shared/tags'
 import { FullscreenButton } from './FullscreenButton'
-import { signIn } from './google'
+import { activeProvider, signIn } from './google'
 import { clipboardLink } from './Inbox'
 import { PlaceMenu } from './PlaceMenu'
 import { getPos, getReadAt, loadSort, saveSort } from './prefs'
@@ -144,7 +144,9 @@ export function List({ onArchive, onDelete, onShelf, onSettings, onAdd, inbox, p
         </div>
       </header>
 
-      {needLogin && <button onClick={() => signIn(false)} className="m-4 block w-[calc(100%-2rem)] rounded-xl bg-[#2563EB] px-4 py-3 text-white">用 Google 登录，同步最新列表</button>}
+      {needLogin && <button onClick={() => activeProvider() === 'webdav' ? onSettings() : signIn(false)} className="m-4 block w-[calc(100%-2rem)] rounded-xl bg-[#2563EB] px-4 py-3 text-white">
+        {activeProvider() === 'webdav' ? '重新登录坚果云，同步最新列表' : '用 Google 登录，同步最新列表'}
+      </button>}
       {status && <p className="mx-4 mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{status}</p>}
       {inbox}
       {loading && <p className="p-8 text-center text-sm text-gray-400">正在载入…</p>}

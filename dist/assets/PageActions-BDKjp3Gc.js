@@ -1,6 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports, S as SAVED_PAGES_KEY } from "./idb-CnXp8Jd6.js";
 import { u as useDismiss, o as onPlainKey, b as onAltKey, c as isDone, t as tagsOf, s as shelfOf, d as isStarred, e as shelfNames, f as setDone, S as StarButton, g as setStarred, h as countTags, D as DOCS_TAG, j as setArchived, l as SHELF_MAX, m as SHELVES_KEY, n as matchShelf, q as addShelf, r as setShelf, v as setTags } from "./useDismiss-CRp1BlUv.js";
 import { l as listPages } from "./pages-BNgM8NTI.js";
+import { i as isGoogleDriveFile } from "./webdav-CPRNxBpX.js";
 async function askAndDelete(p) {
   if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return false;
   const res = await chrome.runtime.sendMessage({ type: "PAGE_DELETE", id: p.id }).catch((e) => ({ ok: false, error: String(e) }));
@@ -88,7 +89,8 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
   };
   const saveTags = act(() => void setTags({ [p.id]: split(draft) }));
   const convertible = inListPage() && (p.kind === "pdf" || p.kind === "ebook" && p.format !== "cbz");
-  const other = !!original || !!refetch || convertible || !!p.driveFileId;
+  const hasGoogleFile = isGoogleDriveFile(p.driveFileId);
+  const other = !!original || !!refetch || convertible || hasGoogleFile;
   const foldable = isStarred(p) || !!p.archived;
   const shelves = shelfNames(pages, [...empty.star ?? [], ...empty.archive ?? []]);
   const newShelf = () => {
@@ -173,7 +175,7 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
           "aria-label": "更多操作",
           className,
           onClick: toggle("more"),
-          title: [original && "打开原网页", refetch && "重新抓取", convertible && "转成网页", p.driveFileId && "在 Google Drive 中打开", (foldable || shelf) && "放进文件夹"].filter(Boolean).join("、"),
+          title: [original && "打开原网页", refetch && "重新抓取", convertible && "转成网页", hasGoogleFile && "在 Google Drive 中打开", (foldable || shelf) && "放进文件夹"].filter(Boolean).join("、"),
           children: "⋯"
         }
       ),
@@ -181,7 +183,7 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
         original && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-original": true, onClick: act(() => void chrome.tabs.create({ url: original })), children: "打开原网页 ↗" }),
         refetch && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-refetch": true, disabled: refetch.busy, title: "重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）", onClick: act(refetch.run), children: "重新抓取" }),
         convertible && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-convert": true, onClick: act(() => window.parent.postMessage({ source: "markread-reader", type: "convert", id: p.id }, location.origin)), children: "转成网页" }),
-        p.driveFileId && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-drive": true, onClick: act(() => void window.open(`https://drive.google.com/file/d/${p.driveFileId}/view`, "_blank", "noreferrer")), children: "在 Google Drive 中打开 ↗" }),
+        hasGoogleFile && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-drive": true, onClick: act(() => void window.open(`https://drive.google.com/file/d/${p.driveFileId}/view`, "_blank", "noreferrer")), children: "在 Google Drive 中打开 ↗" }),
         (foldable || shelf) && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
           other && /* @__PURE__ */ jsxRuntimeExports.jsx("hr", {}),
           /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "pa-head", children: shelf ? `在文件夹「${shelf}」里，换到：` : "放进文件夹：" }),

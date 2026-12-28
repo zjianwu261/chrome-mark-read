@@ -2,7 +2,7 @@ import type { ExtractArticleRequest, ExtractArticleResponse, SavePageRequest, Sa
 import { putArticle } from '../shared/idb'
 import { tagNew } from '../shared/tagQueue'
 import { editPages, findSamePage, listPages } from '../shared/pages'
-import { getDriveState, syncNow } from './drive'
+import { getDriveState, providerLabel, syncNow } from './drive'
 import { buildCleanHtml, inlineImages } from './pageHtml'
 
 /**
@@ -58,14 +58,16 @@ export async function savePage(tab: chrome.tabs.Tab | undefined, given?: SavePag
       : '已保存到稍后阅读'
     const existed = same ? { savedAt: same.savedAt, wasArchived: !!same.archived } : undefined
 
-    if (!(await getDriveState()).connected) {
-      return { ok: true, status: 'offline', existed, message: `${head}。还没连接 Google Drive，连接后自动上传` }
+    const st = await getDriveState()
+    if (!st.connected) {
+      return { ok: true, status: 'offline', existed, message: `${head}。还没连接云同步（Google Drive / 坚果云），连接后自动上传` }
     }
+    const label = providerLabel(st.provider)
     const find = async () => (await listPages()).find((p) => p.id === id) as SavedPageEntry
     let state = await syncNow()
     let rec = await find()
     if (rec.pending && !state.lastError) { state = await syncNow(); rec = await find() } // a sync was already running
-    if (!rec.pending && rec.driveFileId) return { ok: true, status: 'uploaded', existed, message: `${head}，已上传到 Google Drive` }
+    if (!rec.pending && rec.driveFileId) return { ok: true, status: 'uploaded', existed, message: `${head}，已上传到${label}` }
     return { ok: true, status: 'error', existed, message: `${head}。上传失败，会自动重试：${rec.uploadError || state.lastError || '未知原因'}` }
   } catch (e) {
     return { ok: false, error: `保存失败：${e instanceof Error ? e.message : String(e)}` }
