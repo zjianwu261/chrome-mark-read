@@ -1,4 +1,4 @@
-import { f as allRecords, h as putRecords, H as HISTORY } from "./idb-CnXp8Jd6.js";
+import { f as allRecords, h as putRecords, H as HISTORY } from "./idb-ufl7348O.js";
 const PLACEHOLDER_TEXT = "{{text}}";
 const PLACEHOLDER_CONTEXT = "{{context}}";
 function renderPrompt(template, text, context) {
@@ -140,6 +140,15 @@ async function softDeleteHistory(id) {
   const rec = (await listHistory()).find((r) => r.id === id);
   if (rec) await putHistory([{ ...rec, deleted: true, updatedAt: Date.now() }]);
 }
+function mergeRecords(a, b) {
+  const out = /* @__PURE__ */ new Map();
+  for (const r of [...a, ...b]) {
+    const cur = out.get(r.id);
+    if (!cur || r.updatedAt > cur.updatedAt || r.updatedAt === cur.updatedAt && r.deleted && !cur.deleted) out.set(r.id, r);
+  }
+  return [...out.values()];
+}
+const mergeHistory = (a, b) => mergeRecords(a, b);
 export {
   DEFAULT_ACTIONS as D,
   HISTORY_REV_KEY as H,
@@ -150,6 +159,7 @@ export {
   defaultActions as d,
   getSettings as g,
   listHistory as l,
+  mergeHistory as m,
   onSettingsChanged as o,
   putHistory as p,
   recordHistory as r,

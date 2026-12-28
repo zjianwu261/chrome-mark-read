@@ -1,4 +1,4 @@
-import { S as SAVED_PAGES_KEY, i as getSyncedLinks, g as getArticle, u as urlKey, k as deleteArticle } from "./idb-CnXp8Jd6.js";
+import { S as SAVED_PAGES_KEY, i as getSyncedLinks, g as getArticle, u as urlKey, k as deleteArticle } from "./idb-ufl7348O.js";
 const BOOK_MIME = {
   epub: "application/epub+zip",
   mobi: "application/x-mobipocket-ebook",
@@ -124,14 +124,15 @@ function normalizeUrl(raw) {
 }
 export {
   BOOK_MIME as B,
-  fileBadge as a,
-  isFileEntry as b,
+  isDocEntry as a,
+  fileBadge as b,
   BOOK_ACCEPT as c,
   bookFormat as d,
   editPages as e,
   findSamePage as f,
-  isDocEntry as i,
+  normalizeUrl as g,
+  isFileEntry as i,
   listPages as l,
   migratePages as m,
-  normalizeUrl as n
+  normalizePage as n
 };

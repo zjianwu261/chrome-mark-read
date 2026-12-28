@@ -1,8 +1,8 @@
-import { c as clientExports, j as jsxRuntimeExports, r as reactExports } from "../assets/idb-CnXp8Jd6.js";
-import { u as useSavedPage, P as PageActions, i as inListPage, N as NewNoteButton } from "../assets/PageActions-BDKjp3Gc.js";
-import "../assets/useDismiss-CRp1BlUv.js";
-import "../assets/pages-BNgM8NTI.js";
-import "../assets/webdav-CPRNxBpX.js";
+import { c as clientExports, j as jsxRuntimeExports, r as reactExports } from "../assets/idb-ufl7348O.js";
+import { u as useSavedPage, P as PageActions, i as inListPage, N as NewNoteButton } from "../assets/PageActions-Bh041yWY.js";
+import "../assets/useDismiss-DQ8N-FhR.js";
+import "../assets/pages-Bb27ehRx.js";
+import "../assets/webdav-LizOKVou.js";
 function PdfActions({ id: id2 }) {
   const { page, pages } = useSavedPage(id2);
   const [w, setW] = reactExports.useState(innerWidth);

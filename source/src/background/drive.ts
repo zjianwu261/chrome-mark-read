@@ -13,17 +13,19 @@
 import { GOOGLE_CLIENT_ID } from '../pwa/config'
 import { BOOK_MIME } from '../shared/books'
 import { listHistory, mergeHistory, mergeRecords, putHistory, sameHistoryRecord, type HistoryRecord } from '../shared/history'
-import { articleIds, getArticle, deleteArticle, putArticle } from '../shared/idb'
-import type { SavedPageEntry } from '../shared/messages'
-import { editPages, listPages, migratePages, normalizeUrl, savedUrlSet } from '../shared/pages'
+import { ARTICLES, HISTORY, clearStore, getArticle, deleteArticle, putArticle } from '../shared/idb'
+import { SAVED_PAGES_KEY, type SavedPageEntry } from '../shared/messages'
+import { PAGES_REV_KEY, editPages, listPages, migratePages, normalizeUrl, savedUrlSet } from '../shared/pages'
 import { INBOX_FILE, mergeInbox, type InboxFile, type InboxItem } from '../shared/inbox'
 import { RL_IMPORT_KEY, type ImportJob } from '../shared/importJobs'
 import { enqueueImport, enqueueRefetch } from './linkQueue'
 import { buildCleanHtml, parsePageHtml, sanitizeFilename } from './pageHtml'
-import { LOCAL_HL_PREFIX, TOMBSTONES_KEY, withMarksLock, type HighlightRecord, type Tombstones } from '../shared/sync'
+import { LOCAL_HL_PREFIX, TOMBSTONES_KEY, withHighlightSyncPaused, withMarksLock, type HighlightRecord, type Tombstones } from '../shared/sync'
 import { mergeHighlights, stable, type HighlightsFile } from '../shared/highlightsMerge'
 import { MIN_READ, READING_FILE, mergeReading, sameReading, type ReadingEntry, type ReadingFile } from '../shared/readingSync'
 import { READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
+import { SHELVES_KEY } from '../shared/shelves'
+import { TAG_QUEUE_KEY } from '../shared/tagQueue'
 import { WebDavAuthError, WebDavClient, davIdOf, davPathOf, isDavFile, isGoogleDriveFile, normalizeDavBase, type WebDavConfig } from '../shared/webdav'
 export { mergeHighlights, mergeMark, type HighlightsFile } from '../shared/highlightsMerge'
 
@@ -33,6 +35,7 @@ const TEST_KEY = '__driveTest'
 const WEB_TOKEN_KEY = 'driveWebToken'
 export const CUSTOM_CLIENT_ID_KEY = 'driveClientId'
 export const WEBDAV_CONFIG_KEY = 'webdavConfig'
+export const LAST_ACCOUNT_KEY = 'lastCloudAccount'
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 
@@ -645,13 +648,37 @@ export async function clearInterruptedSync() {
   if (s.syncing && !running) await setState({ syncing: false, status: s.connected ? '已连接' : '未连接' })
 }
 
-/** When switching cloud provider, re-queue locally cached pages whose remote file belongs to the other provider. */
-async function markForProvider(target: CloudProvider) {
-  const local = await articleIds().catch(() => new Set<string>())
-  const isWrong = (id?: string) => target === 'webdav' ? !isDavFile(id) : isDavFile(id)
-  await editPages((list) => list.map((p) => !p.deleted && local.has(p.id) && isWrong(p.driveFileId)
-    ? { ...p, driveFileId: undefined, pending: true, uploadError: undefined, updatedAt: Date.now() } : p))
-  await chrome.storage.local.remove([HISTORY_SEEN_KEY, 'inboxSeen'])
+/**
+ * Wipe local account-bound reading data (pages, articles, highlights, reading positions, history, shelves)
+ * while keeping browser/device settings (AI keys, toolbar actions, reader preferences, OAuth config).
+ * Used when switching to a different cloud account or cloud provider so data never leaks across accounts.
+ */
+export async function clearLocalAccountData(): Promise<void> {
+  await withHighlightSyncPaused(async () => {
+    const all = await chrome.storage.local.get(null)
+    const drop = [
+      SAVED_PAGES_KEY, PAGES_REV_KEY, TOMBSTONES_KEY, HISTORY_SEEN_KEY, 'inboxSeen',
+      SHELVES_KEY, TAG_QUEUE_KEY, RL_IMPORT_KEY,
+      ...Object.keys(all).filter((k) => k.startsWith(LOCAL_HL_PREFIX) || k.startsWith(READ_POS_PREFIX + 'saved:')),
+    ]
+    await chrome.storage.local.remove(drop)
+    await clearStore(ARTICLES).catch(() => {})
+    await clearStore(HISTORY).catch(() => {})
+  })
+}
+
+/**
+ * Check whether we switched to a different cloud account/provider than the last one connected on this browser:
+ *  - First-ever connection (!prev): keep local offline data so it uploads cleanly.
+ *  - Reconnecting the same account (prev === next): keep local cache.
+ *  - Switching to a different account or provider: wipe local cache so the new account starts clean from its own cloud.
+ */
+async function handleAccountChange(nextKey: string): Promise<boolean> {
+  const prev = String((await chrome.storage.local.get(LAST_ACCOUNT_KEY))[LAST_ACCOUNT_KEY] ?? '')
+  const switched = !!prev && prev !== nextKey
+  if (switched) await clearLocalAccountData()
+  await chrome.storage.local.set({ [LAST_ACCOUNT_KEY]: nextKey })
+  return switched
 }
 
 /** User action (settings page): connect Google Drive. `mode: 'web'` lets any Google account (or Edge/Brave/custom Client ID) sign in via launchWebAuthFlow. */
@@ -672,10 +699,12 @@ export async function connect(opts?: { mode?: 'chrome' | 'web' }): Promise<Drive
     } else {
       await token(true, 'web')
     }
-    await markForProvider('google')
-    await setState({ connected: true, provider: 'google', status: '已连接', authMode: used, email: undefined, lastError: undefined })
+    // Temporarily record authMode so fetchAccountEmail() uses the token we just obtained.
+    await setState({ authMode: used, provider: 'google', lastError: undefined })
     const email = await fetchAccountEmail()
-    if (email) await setState({ email })
+    const accountKey = email ? `google:${email.toLowerCase()}` : 'google'
+    await handleAccountChange(accountKey)
+    await setState({ connected: true, provider: 'google', status: '已连接', authMode: used, email, lastError: undefined })
   } catch (e) {
     await setState({ connected: false, status: '未连接', lastError: e instanceof NeedAuth || (e instanceof Error && /cancel|did not approve|not signed|user closed/i.test(e.message)) ? '没有完成授权。' : `连接失败：${e instanceof Error ? e.message : String(e)}` })
     return getDriveState()
@@ -700,7 +729,8 @@ export async function connectWebDav(input: WebDavConfig): Promise<DriveState> {
     const root = await client.ensureDir(client.folder)
     await client.ensureDir(`${root}/pages`)
     await chrome.storage.local.set({ [WEBDAV_CONFIG_KEY]: cfg })
-    await markForProvider('webdav')
+    const accountKey = `webdav:${cfg.url.toLowerCase()}|${cfg.username.toLowerCase()}`
+    await handleAccountChange(accountKey)
     await setState({ connected: true, provider: 'webdav', status: '已连接', email: cfg.username, authMode: undefined, lastError: undefined })
   } catch (e) {
     await setState({ connected: false, status: '未连接', lastError: `连接失败：${e instanceof Error ? e.message : String(e)}` })

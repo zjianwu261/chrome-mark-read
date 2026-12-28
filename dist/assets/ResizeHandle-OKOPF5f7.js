@@ -1,4 +1,4 @@
-import { j as jsxRuntimeExports } from "./idb-CnXp8Jd6.js";
+import { j as jsxRuntimeExports } from "./idb-ufl7348O.js";
 const WIDTHS = {
   narrow: { label: "窄", max: 640 },
   medium: { label: "中", max: 800 },

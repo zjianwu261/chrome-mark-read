@@ -3,8 +3,8 @@
 // so parts loaded on demand (e-books, Markdown) work offline too. The version before is kept for tabs still running it.
 // Pages: network first (new versions show up right away), the stored copy when offline or the network is too slow.
 // Google APIs are never touched.
-const VERSION = '1a807124d6'
-const ASSETS = ["./assets/BookPane-C2WnQsUW.js","./assets/Markdown-aQaFcD7b.js","./assets/comic-book-BuTPumct.js","./assets/epub-Bfj1bFDJ.js","./assets/fb2-DfIWitms.js","./assets/fflate-B2dMBbpR.js","./assets/fixed-layout-CaqmISAT.js","./assets/index-CtY5WU3I.css","./assets/index-D7zW3jdI.js","./assets/mobi-Bnq4cXxZ.js","./assets/paginator-Cq2OvcYs.js","./assets/search-CCEHVA4b.js","./assets/tts-BQ15gvGs.js","./assets/zip-C8lAiWvu.js","./manifest.webmanifest","./icons/icon180.png","./icons/icon192.png","./icons/icon512.png"]
+const VERSION = 'e9015d730c'
+const ASSETS = ["./assets/BookPane-iiq5bKZn.js","./assets/Markdown-BbseEJiL.js","./assets/comic-book-BuTPumct.js","./assets/epub-vBR1sx2f.js","./assets/fb2-DfIWitms.js","./assets/fflate-B2dMBbpR.js","./assets/fixed-layout-CaqmISAT.js","./assets/index-BtHNtXUA.js","./assets/index-CtY5WU3I.css","./assets/mobi-Bnq4cXxZ.js","./assets/paginator-Cq2OvcYs.js","./assets/search-CCEHVA4b.js","./assets/tts-BQ15gvGs.js","./assets/zip-C8lAiWvu.js","./manifest.webmanifest","./icons/icon180.png","./icons/icon192.png","./icons/icon512.png"]
 const PREFIX = 'markread-shell-'
 const CACHE = PREFIX + VERSION
 const SLOW_MS = 4000

@@ -1,7 +1,7 @@
-import { r as reactExports, j as jsxRuntimeExports, S as SAVED_PAGES_KEY } from "./idb-CnXp8Jd6.js";
-import { u as useDismiss, o as onPlainKey, b as onAltKey, c as isDone, t as tagsOf, s as shelfOf, d as isStarred, e as shelfNames, f as setDone, S as StarButton, g as setStarred, h as countTags, D as DOCS_TAG, j as setArchived, l as SHELF_MAX, m as SHELVES_KEY, n as matchShelf, q as addShelf, r as setShelf, v as setTags } from "./useDismiss-CRp1BlUv.js";
-import { l as listPages } from "./pages-BNgM8NTI.js";
-import { i as isGoogleDriveFile } from "./webdav-CPRNxBpX.js";
+import { r as reactExports, j as jsxRuntimeExports, S as SAVED_PAGES_KEY } from "./idb-ufl7348O.js";
+import { u as useDismiss, o as onPlainKey, a as onAltKey, t as tagsOf, b as isStarred, s as setDone, S as StarButton, c as setStarred, d as countTags, D as DOCS_TAG, e as setArchived, f as setTags } from "./useDismiss-DQ8N-FhR.js";
+import { l as listPages } from "./pages-Bb27ehRx.js";
+import { i as isDone, s as shelfOf, b as isGoogleDriveFile, c as shelfNames, d as SHELF_MAX, S as SHELVES_KEY, m as matchShelf, e as addShelf, f as setShelf } from "./webdav-LizOKVou.js";
 async function askAndDelete(p) {
   if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return false;
   const res = await chrome.runtime.sendMessage({ type: "PAGE_DELETE", id: p.id }).catch((e) => ({ ok: false, error: String(e) }));

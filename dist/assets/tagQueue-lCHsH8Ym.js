@@ -1,5 +1,5 @@
-import "./pages-BNgM8NTI.js";
-import { g as getSettings } from "./history-DhTeAvVJ.js";
+import "./pages-Bb27ehRx.js";
+import { g as getSettings } from "./history-7GHG0gtK.js";
 const TAG_QUEUE_KEY = "tagQueue";
 const MAX = 500;
 async function readTagQueue() {

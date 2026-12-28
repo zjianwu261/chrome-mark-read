@@ -205,9 +205,17 @@ export async function getSyncedLinks(): Promise<SyncedLink[]> {
     .map(([, v]) => v as SyncedLink)
 }
 
+let syncPaused = false
+/** Temporarily pause mirroring local highlight deletions to chrome.storage.sync (used when wiping local cache on account switch). */
+export async function withHighlightSyncPaused<T>(fn: () => Promise<T>): Promise<T> {
+  syncPaused = true
+  try { return await fn() } finally { syncPaused = false }
+}
+
 /** Background only: keep local and sync in step, in both directions. */
 export function startHighlightSync() {
   chrome.storage.onChanged.addListener((changes, area) => {
+    if (syncPaused) return
     for (const [key, change] of Object.entries(changes)) {
       if (area === 'local' && key.startsWith(LOCAL_HL_PREFIX)) {
         void pushHighlights(key.slice(LOCAL_HL_PREFIX.length), change.newValue)

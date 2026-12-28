@@ -1,9 +1,9 @@
-import { r as reactExports, j as jsxRuntimeExports, N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-Dl8cDr5_.js";
-import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./history-DhTeAvVJ.js";
-import { i as isField, k as keyOf, u as useDismiss } from "./useDismiss-CRp1BlUv.js";
-import { a as Markdown } from "./Markdown-CW9qZT3w.js";
-import { S as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-BTPV9rje.js";
+import { r as reactExports, j as jsxRuntimeExports, N as NOTE_MAX, e as editHighlights, d as dropExplain, p as pushExplain, c as clientExports } from "./idb-ufl7348O.js";
+import { I as InlineExplanation, S as SHADOW_CSS } from "./InlineExplanation-Cb4KkrMJ.js";
+import { d as defaultActions, D as DEFAULT_ACTIONS, g as getSettings, o as onSettingsChanged } from "./history-7GHG0gtK.js";
+import { i as isField, k as keyOf, u as useDismiss } from "./useDismiss-DQ8N-FhR.js";
+import { a as Markdown } from "./Markdown-BhKcp7lp.js";
+import { S as SIZE, W as WIDTHS, T as THEMES } from "./ResizeHandle-OKOPF5f7.js";
 function Toolbar(props) {
   const others = props.actions.filter((a) => a.enabled && a.id !== "explain" && a.kind !== "dictionary");
   let n = 0;

@@ -1,5 +1,5 @@
-import { e as editPages, n as normalizeUrl, i as isDocEntry } from "./pages-BNgM8NTI.js";
-import { j as jsxRuntimeExports, r as reactExports } from "./idb-CnXp8Jd6.js";
+import { e as editPages, a as isDocEntry } from "./pages-Bb27ehRx.js";
+import { j as jsxRuntimeExports, r as reactExports } from "./idb-ufl7348O.js";
 const isField = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 const keyOf = (e) => e.key.length === 1 ? e.key.toUpperCase() : /^(?:Key|Digit)(.)$/.exec(e.code)?.[1];
 function onPlainKey(key, act, atOnce = false) {
@@ -84,41 +84,6 @@ async function toInbox(id) {
 async function setStarred(id, on) {
   await editPages((list) => list.map((p) => p.id === id && isStarred(p) !== on ? { ...p, rating: on ? STARRED : void 0, updatedAt: Date.now() } : p));
 }
-const READ_POS_PREFIX = "readPos:";
-const posKey = (savedId, url) => savedId ? `${READ_POS_PREFIX}saved:${savedId}` : url ? `${READ_POS_PREFIX}url:${normalizeUrl(url)}` : "";
-const READ_DONE = 0.98;
-const isDone = (p, ratio = 0) => p.done ?? ratio >= READ_DONE;
-const SHELF_MAX = 24;
-const hasShelves = (view) => view === "star" || view === "archive";
-const SHELVES_KEY = "emptyShelves";
-const cleanShelf = (name) => name.replace(/\s+/g, " ").trim().slice(0, SHELF_MAX).trim();
-const shelfOf = (p) => typeof p.shelf === "string" && cleanShelf(p.shelf) || void 0;
-const byName = (a, b) => a.localeCompare(b, "zh", { numeric: true });
-const shelfNames = (pages, extra = []) => [.../* @__PURE__ */ new Set([...pages.flatMap((p) => shelfOf(p) ?? []), ...extra])].sort(byName);
-function groupByShelf(pages, extra = []) {
-  return { shelves: shelfNames(pages, extra).map((s) => [s, pages.filter((p) => shelfOf(p) === s)]), loose: pages.filter((p) => !shelfOf(p)) };
-}
-const matchShelf = (typed, names) => {
-  const name = cleanShelf(typed);
-  return names.find((n) => n.toLowerCase() === name.toLowerCase()) ?? (name || void 0);
-};
-const change = (match, shelf) => editPages((l) => l.map((p) => match(p) && !p.deleted && shelfOf(p) !== shelf ? { ...p, shelf, updatedAt: Date.now() } : p));
-const editEmpty = async (edit, only) => {
-  const cur = (await chrome.storage.local.get(SHELVES_KEY))[SHELVES_KEY] ?? {};
-  const next = { ...cur };
-  for (const v of only ? [only] : ["star", "archive"]) next[v] = [...new Set(edit(cur[v] ?? []))];
-  await chrome.storage.local.set({ [SHELVES_KEY]: next });
-};
-const setShelf = (id, shelf) => change((p) => p.id === id, shelf);
-const addShelf = (view, name) => editEmpty((l) => [...l, name], view);
-async function renameShelf(from, to) {
-  await editEmpty((l) => l.map((n) => n === from ? to : n));
-  await change((p) => shelfOf(p) === from, to);
-}
-async function removeShelf(name) {
-  await editEmpty((l) => l.filter((n) => n !== name));
-  await change((p) => shelfOf(p) === name, void 0);
-}
 const TAG_MAX = 16;
 const DOCS_TAG = "PDF·书";
 const cleanTag = (name) => name.replace(/[#＃,，、;；"'\s]+/g, " ").trim().slice(0, TAG_MAX);
@@ -179,42 +144,27 @@ function useDismiss(open, box, onClose, { scroll: onScroll = true } = {}) {
   }, [open]);
 }
 export {
-  renameTag as A,
-  StarIcon as B,
-  allTagsOf as C,
   DOCS_TAG as D,
-  groupByShelf as E,
-  hasShelves as F,
-  READ_POS_PREFIX as G,
-  removeShelf as H,
-  renameShelf as I,
-  READ_DONE as R,
+  REFETCH_EDITED as R,
   StarButton as S,
   TAG_MAX as T,
-  REFETCH_EDITED as a,
-  onAltKey as b,
-  isDone as c,
-  isStarred as d,
-  shelfNames as e,
-  setDone as f,
-  setStarred as g,
-  countTags as h,
+  onAltKey as a,
+  isStarred as b,
+  setStarred as c,
+  countTags as d,
+  setArchived as e,
+  setTags as f,
+  addTags as g,
+  cleanTag as h,
   isField as i,
-  setArchived as j,
+  toInbox as j,
   keyOf as k,
-  SHELF_MAX as l,
-  SHELVES_KEY as m,
-  matchShelf as n,
+  renameTag as l,
+  StarIcon as m,
+  allTagsOf as n,
   onPlainKey as o,
-  posKey as p,
-  addShelf as q,
-  setShelf as r,
-  shelfOf as s,
+  removeTag as r,
+  setDone as s,
   tagsOf as t,
-  useDismiss as u,
-  setTags as v,
-  addTags as w,
-  cleanTag as x,
-  removeTag as y,
-  toInbox as z
+  useDismiss as u
 };

@@ -1,16 +1,16 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
-import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-CnXp8Jd6.js";
+import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-ufl7348O.js";
 import { O as Overlayer } from "./view-BDW4FABV.js";
-import { B as BOOK_MIME } from "./pages-BNgM8NTI.js";
-import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-SvxcnEcX.js";
-import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-BDKjp3Gc.js";
-import { p as posKey } from "./useDismiss-CRp1BlUv.js";
-import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, s as savePrefs } from "./ResizeHandle-BTPV9rje.js";
+import { B as BOOK_MIME } from "./pages-Bb27ehRx.js";
+import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-gG_FftIQ.js";
+import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-Bh041yWY.js";
+import { p as posKey } from "./webdav-LizOKVou.js";
+import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, s as savePrefs } from "./ResizeHandle-OKOPF5f7.js";
 import "./preload-helper-DChMlIcJ.js";
-import "./InlineExplanation-Dl8cDr5_.js";
-import "./Markdown-CW9qZT3w.js";
-import "./history-DhTeAvVJ.js";
-import "./webdav-CPRNxBpX.js";
+import "./InlineExplanation-Cb4KkrMJ.js";
+import "./Markdown-BhKcp7lp.js";
+import "./history-7GHG0gtK.js";
+import "./useDismiss-DQ8N-FhR.js";
 function fixedEnd(range, x, y) {
   const rects = Array.from(range.getClientRects()).filter((r2) => r2.width > 0.5);
   const a = rects[0], b = rects[rects.length - 1];

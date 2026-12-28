@@ -3,6 +3,7 @@ import { getSettings, saveSettings } from '../shared/storage'
 import type { ProviderId, PromptAction, Settings as SettingsType } from '../shared/types'
 import { defaultActions } from '../prompts'
 import { AnkiSettings } from './AnkiSettings'
+import { BackupSection } from './BackupSection'
 import { HistorySection } from './HistorySection'
 import { ImportSection } from './ImportSection'
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODELS } from '../ai/deepseek'
@@ -390,9 +391,11 @@ export function Settings() {
           {drive.lastError && <p className="mt-2 text-xs text-red-600">{drive.lastError}</p>}
           <p className="mt-3 text-xs text-gray-400">
             保存的正文和笔记（<code>MarkRead/pages</code>）、查询记录和带笔记/解释的高亮都存放在你所选网盘的 <code>MarkRead</code> 文件夹中。
-            每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，连接后自动上传。
+            每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，首次连接后自动上传。切换到其他账号或网盘时，会自动清空本机旧账号缓存并拉取新账号数据（不影响旧账号云端文件）。
           </p>
         </section>
+
+        <BackupSection connected={drive.connected} />
 
         <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-5" data-auto-tag>
           <h2 className="mb-3 text-sm font-semibold">AI 标签</h2>

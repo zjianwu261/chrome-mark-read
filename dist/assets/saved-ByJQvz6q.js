@@ -1,15 +1,15 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-CfB4EliF.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
 import "./modulepreload-polyfill-DaKOjhqt.js";
-import { g as getArticle, r as reactExports, j as jsxRuntimeExports, b as articleIds, a as putArticle, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e as createDeepSeekProvider, p as providerLabel, f as fileExcerpt, i as importFiles } from "./drive-BM1EnQJ4.js";
+import { g as getArticle, r as reactExports, j as jsxRuntimeExports, a as articleIds, b as putArticle, c as clientExports } from "./idb-ufl7348O.js";
+import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e as createDeepSeekProvider, p as providerLabel, f as fileExcerpt, i as importFiles } from "./drive-C0La9Mkt.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
-import { l as listPages, i as isDocEntry, a as fileBadge, b as isFileEntry, m as migratePages, e as editPages } from "./pages-BNgM8NTI.js";
-import { g as getSettings, p as putHistory } from "./history-DhTeAvVJ.js";
-import { l as loadPrefs, o as onPrefsChanged, R as ResizeHandle } from "./ResizeHandle-BTPV9rje.js";
-import { t as tagsOf, h as countTags, D as DOCS_TAG, w as addTags, x as cleanTag, u as useDismiss, T as TAG_MAX, y as removeTag, z as toInbox, f as setDone, g as setStarred, j as setArchived, A as renameTag, c as isDone, R as READ_DONE, d as isStarred, B as StarIcon, l as SHELF_MAX, o as onPlainKey, b as onAltKey, C as allTagsOf, E as groupByShelf, e as shelfNames, s as shelfOf, F as hasShelves, r as setShelf, G as READ_POS_PREFIX, m as SHELVES_KEY, v as setTags, H as removeShelf, n as matchShelf, I as renameShelf, q as addShelf } from "./useDismiss-CRp1BlUv.js";
-import { c as clearTagQueue, T as TAG_QUEUE_KEY, t as tagNew } from "./tagQueue-CFNfnxoa.js";
-import { i as isNoteEntry, N as NOTE_SITE_NAME } from "./notes-D8FNrtaC.js";
-import { a as isDavFile } from "./webdav-CPRNxBpX.js";
+import { l as listPages, a as isDocEntry, b as fileBadge, i as isFileEntry, m as migratePages, e as editPages } from "./pages-Bb27ehRx.js";
+import { g as getSettings, p as putHistory } from "./history-7GHG0gtK.js";
+import { l as loadPrefs, o as onPrefsChanged, R as ResizeHandle } from "./ResizeHandle-OKOPF5f7.js";
+import { i as isDone, a as READ_DONE, g as isDavFile, d as SHELF_MAX, h as groupByShelf, c as shelfNames, s as shelfOf, j as hasShelves, f as setShelf, R as READ_POS_PREFIX, S as SHELVES_KEY, r as removeShelf, m as matchShelf, k as renameShelf, e as addShelf } from "./webdav-LizOKVou.js";
+import { t as tagsOf, d as countTags, D as DOCS_TAG, g as addTags, h as cleanTag, u as useDismiss, T as TAG_MAX, r as removeTag, j as toInbox, s as setDone, c as setStarred, e as setArchived, l as renameTag, b as isStarred, m as StarIcon, o as onPlainKey, a as onAltKey, n as allTagsOf, f as setTags } from "./useDismiss-DQ8N-FhR.js";
+import { c as clearTagQueue, T as TAG_QUEUE_KEY, t as tagNew } from "./tagQueue-lCHsH8Ym.js";
+import { i as isNoteEntry, N as NOTE_SITE_NAME } from "./notes-DPJVsHj4.js";
 import { m as moveToFront } from "./openSaved-3uJ6kg7k.js";
 function getProvider(settings) {
   switch (settings.provider) {

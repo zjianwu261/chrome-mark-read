@@ -1,13 +1,47 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
-import { r as reactExports, j as jsxRuntimeExports, c as clientExports } from "./idb-CnXp8Jd6.js";
-import { I as IMPORT_ACCEPT, i as importFiles, C as CUSTOM_CLIENT_ID_KEY, W as WEBDAV_CONFIG_KEY, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL, p as providerLabel } from "./drive-BM1EnQJ4.js";
-import { s as softDeleteHistory, l as listHistory, H as HISTORY_REV_KEY, g as getSettings, d as defaultActions, a as saveSettings } from "./history-DhTeAvVJ.js";
-import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-CW9qZT3w.js";
+import { r as reactExports, j as jsxRuntimeExports, a as articleIds, g as getArticle, L as LOCAL_HL_PREFIX, T as TOMBSTONES_KEY, b as putArticle, c as clientExports } from "./idb-ufl7348O.js";
+import { I as IMPORT_ACCEPT, i as importFiles, C as CUSTOM_CLIENT_ID_KEY, W as WEBDAV_CONFIG_KEY, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL, p as providerLabel } from "./drive-C0La9Mkt.js";
+import { l as listHistory, m as mergeHistory, p as putHistory, s as softDeleteHistory, H as HISTORY_REV_KEY, g as getSettings, d as defaultActions, a as saveSettings } from "./history-7GHG0gtK.js";
+import { l as listPages, n as normalizePage, B as BOOK_MIME, e as editPages, i as isFileEntry, f as findSamePage } from "./pages-Bb27ehRx.js";
+import { S as SHELVES_KEY, R as READ_POS_PREFIX, J as JIANGUOYUN_URL } from "./webdav-LizOKVou.js";
+import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-BhKcp7lp.js";
 import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
-import { J as JIANGUOYUN_URL } from "./webdav-CPRNxBpX.js";
-import "./pages-BNgM8NTI.js";
 import "./preload-helper-DChMlIcJ.js";
-import "./tagQueue-CFNfnxoa.js";
+import "./tagQueue-lCHsH8Ym.js";
+function mergeMark(a, b) {
+  const ta = a.updatedAt ?? 0;
+  const tb = b.updatedAt ?? 0;
+  let win = ta > tb ? a : tb > ta ? b : a.trunc && !b.trunc ? b : a;
+  const lose = win === a ? b : a;
+  if (win.trunc && !lose.trunc && lose.explain) {
+    const { trunc: _t, ...rest } = win;
+    win = { ...rest, explain: lose.explain };
+  }
+  return win;
+}
+function mergeHighlights(local, remote) {
+  const marks = {};
+  const tombstones = {};
+  const urls = /* @__PURE__ */ new Set([...Object.keys(local.marks), ...Object.keys(remote.marks), ...Object.keys(local.tombstones), ...Object.keys(remote.tombstones)]);
+  for (const url of urls) {
+    const ids = /* @__PURE__ */ new Set([...Object.keys(local.marks[url] ?? {}), ...Object.keys(remote.marks[url] ?? {})]);
+    const tomb = {};
+    for (const id of /* @__PURE__ */ new Set([...Object.keys(local.tombstones[url] ?? {}), ...Object.keys(remote.tombstones[url] ?? {})])) {
+      tomb[id] = Math.max(local.tombstones[url]?.[id] ?? 0, remote.tombstones[url]?.[id] ?? 0);
+    }
+    const out = {};
+    for (const id of ids) {
+      const l = local.marks[url]?.[id];
+      const r = remote.marks[url]?.[id];
+      const m = l && r ? mergeMark(l, r) : l ?? r;
+      if ((tomb[id] ?? 0) > (m.updatedAt ?? 0)) continue;
+      out[id] = m;
+    }
+    if (Object.keys(out).length) marks[url] = out;
+    if (Object.keys(tomb).length) tombstones[url] = tomb;
+  }
+  return { version: 1, marks, tombstones };
+}
 const DEFAULT_DECK = "A1 每时每刻";
 const DEFAULT_TAGS = "MarkRead";
 const DEFAULT_FRONT = "{{Content}}";
@@ -198,6 +232,536 @@ function AnkiSettings({ settings, update }) {
       ] })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-2 text-xs text-gray-400", children: "同一牌组里已经有相同正面的卡片时不会重复添加。改完记得点页面底部的「保存设置」。" })
+  ] });
+}
+const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function buildCleanHtml(a) {
+  const savedAt = new Date(a.savedAt);
+  const metaJson = JSON.stringify({ id: a.id, title: a.title, url: a.url, siteName: a.siteName, byline: a.byline, savedAt: a.savedAt }).replace(/</g, "\\u003c");
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(a.title)}</title>
+<meta name="source-url" content="${escapeHtml(a.url)}">
+<meta name="saved-at" content="${savedAt.toISOString()}">
+<meta name="generator" content="MarkRead">
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.8;color:#1f2328;background:#fcfcfa;margin:0 auto;padding:48px 22px 96px;max-width:740px;font-size:17px}
+h1{font-size:1.7em;line-height:1.3;margin:0 0 12px}
+.meta{font-size:.82em;color:#6b7280;margin-bottom:32px;padding-bottom:16px;border-bottom:1px solid #e5e7eb;line-height:1.7}
+.meta a{color:inherit;word-break:break-all}
+article p{margin:.9em 0}
+article h2{font-size:1.35em;margin:1.7em 0 .6em}
+article h3{font-size:1.15em;margin:1.4em 0 .5em}
+article img,article video{max-width:100%;height:auto;border-radius:6px}
+article a{color:#2563eb}
+article blockquote{margin:1em 0;padding:.4em 1em;border-left:3px solid #d1d5db;color:#4b5563;background:#f6f7f8}
+article pre{background:#f3f4f6;padding:12px 16px;border-radius:8px;overflow-x:auto;font-size:.88em;line-height:1.55}
+article code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
+article :not(pre)>code{background:#f3f4f6;padding:1px 5px;border-radius:4px}
+article table{border-collapse:collapse;display:block;overflow-x:auto;margin:1em 0}
+article th,article td{border:1px solid #d1d5db;padding:6px 10px}
+article figure{margin:1.2em 0}
+article figcaption{font-size:.85em;color:#6b7280;text-align:center}
+@media (prefers-color-scheme:dark){
+body{background:#18181b;color:#e4e4e7}
+.meta{color:#a1a1aa;border-color:#3f3f46}
+article a{color:#60a5fa}
+article blockquote{background:#232326;color:#c4c4c8;border-color:#52525b}
+article pre,article :not(pre)>code{background:#27272a}
+article th,article td{border-color:#3f3f46}
+}
+@media print{body{padding:0;max-width:none}}
+</style>
+</head>
+<body>
+<h1>${escapeHtml(a.title)}</h1>
+<div class="meta">
+${[a.byline, a.siteName].filter(Boolean).map(escapeHtml).join(" · ")}${a.byline || a.siteName ? "<br>" : ""}
+${/^(https?|file):/i.test(a.url) ? `原文：<a href="${escapeHtml(a.url)}">${escapeHtml(a.url)}</a><br>` : ""}
+保存于 ${savedAt.toLocaleString("zh-CN")}
+</div>
+<article id="instaexplain-content">
+${a.content}
+</article>
+<script type="application/json" id="instaexplain-article">${metaJson}<\/script>
+</body>
+</html>
+`;
+}
+function parsePageHtml(html) {
+  const meta = /<script type="application\/json" id="instaexplain-article">([\s\S]*?)<\/script>/.exec(html)?.[1];
+  const open = '<article id="instaexplain-content">';
+  const start = html.indexOf(open);
+  const end = html.lastIndexOf("</article>");
+  if (!meta || start < 0 || end < start) return;
+  try {
+    return { ...JSON.parse(meta), content: html.slice(start + open.length, end).trim() };
+  } catch {
+    return;
+  }
+}
+const MIN_READ = 0.01;
+function mergeReading(a, b) {
+  const out = { ...a };
+  for (const [id, e] of Object.entries(b)) {
+    if (!e || !(Number(e.at) > 0)) continue;
+    const cur = out[id];
+    if (!cur || e.at > cur.at) out[id] = { ratio: Number(e.ratio) || 0, at: Number(e.at) };
+  }
+  return out;
+}
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(data) {
+  let c = 4294967295;
+  for (let i = 0; i < data.length; i++) c = CRC_TABLE[(c ^ data[i]) & 255] ^ c >>> 8;
+  return (c ^ 4294967295) >>> 0;
+}
+const enc = new TextEncoder();
+const dec$1 = new TextDecoder();
+function buildZip(entries) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const e of entries) {
+    const nameBytes = enc.encode(e.name.replace(/^\/+/, ""));
+    const data = typeof e.data === "string" ? enc.encode(e.data) : e.data;
+    const crc = crc32(data);
+    const size = data.length;
+    const local = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 67324752, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 2048, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    local.set(nameBytes, 30);
+    locals.push(local, data);
+    const central = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 33639248, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 2048, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, size, true);
+    cv.setUint32(24, size, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    central.set(nameBytes, 46);
+    centrals.push(central);
+    offset += local.length + data.length;
+  }
+  const cdStart = offset;
+  let cdSize = 0;
+  for (const c of centrals) cdSize += c.length;
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 101010256, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, cdStart, true);
+  ev.setUint16(20, 0, true);
+  const total = cdStart + cdSize + eocd.length;
+  const out = new Uint8Array(total);
+  let pos = 0;
+  for (const part of [...locals, ...centrals, eocd]) {
+    out.set(part, pos);
+    pos += part.length;
+  }
+  return out;
+}
+async function inflateRaw(compressed) {
+  const ds = new DecompressionStream("deflate-raw");
+  const writer = ds.writable.getWriter();
+  void writer.write(new Uint8Array(compressed)).then(() => writer.close());
+  const res = new Response(ds.readable);
+  return new Uint8Array(await res.arrayBuffer());
+}
+async function readZip(input2) {
+  const buf = input2 instanceof Uint8Array ? input2 : new Uint8Array(input2);
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let eocdPos = -1;
+  const minPos = Math.max(0, buf.length - 65557);
+  for (let i = buf.length - 22; i >= minPos; i--) {
+    if (view.getUint32(i, true) === 101010256) {
+      eocdPos = i;
+      break;
+    }
+  }
+  if (eocdPos < 0) throw new Error("文件不是有效的 ZIP 压缩包");
+  const totalEntries = view.getUint16(eocdPos + 10, true);
+  const cdOffset = view.getUint32(eocdPos + 16, true);
+  const out = /* @__PURE__ */ new Map();
+  let pos = cdOffset;
+  for (let i = 0; i < totalEntries; i++) {
+    if (pos + 46 > buf.length || view.getUint32(pos, true) !== 33639248) throw new Error("ZIP 目录损坏");
+    const method = view.getUint16(pos + 10, true);
+    const compSize = view.getUint32(pos + 20, true);
+    const nameLen = view.getUint16(pos + 28, true);
+    const extraLen = view.getUint16(pos + 30, true);
+    const commentLen = view.getUint16(pos + 32, true);
+    const localOffset = view.getUint32(pos + 42, true);
+    const name = dec$1.decode(buf.subarray(pos + 46, pos + 46 + nameLen));
+    pos += 46 + nameLen + extraLen + commentLen;
+    if (name.endsWith("/")) continue;
+    if (localOffset + 30 > buf.length || view.getUint32(localOffset, true) !== 67324752) throw new Error("ZIP 文件头损坏");
+    const lNameLen = view.getUint16(localOffset + 26, true);
+    const lExtraLen = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+    const slice = buf.subarray(dataStart, dataStart + compSize);
+    if (method === 0) out.set(name, slice.slice());
+    else if (method === 8) out.set(name, await inflateRaw(slice));
+    else throw new Error(`不支持的 ZIP 压缩方式（${method}）`);
+  }
+  return out;
+}
+const dec = new TextDecoder();
+const stripLocalFlags = (p) => {
+  const { pending: _p, uploadError: _e, fileTrashed: _f, driveFileId: _d, ...rest } = p;
+  return rest;
+};
+const pageExt = (p) => p.kind === "pdf" ? "pdf" : p.kind === "ebook" ? p.format || "epub" : "html";
+async function exportBackup(opts = {}) {
+  opts.onProgress?.("正在读取文章列表…");
+  const pages = (await listPages()).filter((p) => !p.deleted);
+  let local = await articleIds().catch(() => /* @__PURE__ */ new Set());
+  if (opts.includeRemote) {
+    const missing = pages.filter((p) => p.driveFileId && !local.has(p.id));
+    const dl = opts.downloadRemote ?? ((id) => chrome.runtime.sendMessage({ type: "PAGE_DOWNLOAD", id }).catch(() => ({ ok: false })));
+    for (let i = 0; i < missing.length; i++) {
+      opts.onProgress?.(`正在从云端下载未缓存内容 ${i + 1}/${missing.length}…`);
+      await dl(missing[i].id).catch(() => {
+      });
+    }
+    if (missing.length) local = await articleIds().catch(() => /* @__PURE__ */ new Set());
+  }
+  const entries = [];
+  let files = 0;
+  let missingFiles = 0;
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i];
+    if (i % 10 === 0) opts.onProgress?.(`正在打包文章与文件 ${i + 1}/${pages.length}…`);
+    const art = await getArticle(p.id).catch(() => void 0);
+    if (!art) {
+      missingFiles++;
+      continue;
+    }
+    const ext = pageExt(p);
+    const path = `pages/${p.id}.${ext}`;
+    if (art.pdf) {
+      entries.push({ name: path, data: new Uint8Array(await art.pdf.arrayBuffer()) });
+      files++;
+    } else if (art.book) {
+      entries.push({ name: path, data: new Uint8Array(await art.book.arrayBuffer()) });
+      files++;
+    } else {
+      entries.push({ name: path, data: buildCleanHtml(art) });
+      files++;
+    }
+  }
+  opts.onProgress?.("正在打包高亮、阅读进度与查询记录…");
+  const all = await chrome.storage.local.get(null);
+  const marks = {};
+  let highlightCount = 0;
+  for (const [k, v] of Object.entries(all)) {
+    if (!k.startsWith(LOCAL_HL_PREFIX)) continue;
+    const rec = v;
+    marks[k.slice(LOCAL_HL_PREFIX.length)] = rec;
+    highlightCount += Object.keys(rec).length;
+  }
+  const tombstones = all[TOMBSTONES_KEY] ?? {};
+  const hlFile = { version: 1, marks, tombstones };
+  const pos = {};
+  const posPrefix = READ_POS_PREFIX + "saved:";
+  for (const [k, v] of Object.entries(all)) {
+    if (!k.startsWith(posPrefix)) continue;
+    const r = v;
+    if (r && Number(r.ratio) > MIN_READ && Number(r.at) > 0) pos[k.slice(posPrefix.length)] = { ratio: Number(r.ratio), at: Number(r.at) };
+  }
+  const readingFile = { version: 1, pos };
+  const history = (await listHistory().catch(() => [])).filter((h) => !h.deleted);
+  const shelves = all[SHELVES_KEY] ?? {};
+  const exportedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const stats = { pages: pages.length, files, missingFiles, highlights: highlightCount, history: history.length };
+  entries.unshift(
+    { name: "manifest.json", data: JSON.stringify({ version: 1, exportedAt, stats }, null, 2) },
+    { name: "pages.json", data: JSON.stringify({ version: 1, records: pages.map(stripLocalFlags) }) },
+    { name: "highlights.json", data: JSON.stringify(hlFile) },
+    { name: "reading.json", data: JSON.stringify(readingFile) },
+    { name: "history.json", data: JSON.stringify({ version: 1, records: history }) },
+    { name: "shelves.json", data: JSON.stringify(shelves) }
+  );
+  opts.onProgress?.("正在生成压缩包…");
+  const zipBytes = buildZip(entries);
+  const blob = new Blob([zipBytes], { type: "application/zip" });
+  const day = exportedAt.slice(0, 10);
+  return { blob, filename: `MarkRead-backup-${day}.zip`, stats };
+}
+function readJson(files, name) {
+  const bytes = files.get(name);
+  if (!bytes) return void 0;
+  try {
+    return JSON.parse(dec.decode(bytes));
+  } catch {
+    return void 0;
+  }
+}
+async function importBackup(input2, opts = {}) {
+  opts.onProgress?.("正在解析备份文件…");
+  const files = await readZip(input2);
+  const pagesData = readJson(files, "pages.json");
+  const hlData = readJson(files, "highlights.json");
+  const readingData = readJson(files, "reading.json");
+  const historyData = readJson(files, "history.json");
+  const shelvesData = readJson(files, "shelves.json");
+  if (!pagesData && !hlData && !historyData && !readingData) {
+    throw new Error("这不是有效的 MarkRead 备份文件（缺少 pages.json 等数据）");
+  }
+  let pagesAdded = 0;
+  let pagesUpdated = 0;
+  let filesRestored = 0;
+  const now = Date.now();
+  const incomingPages = (pagesData?.records ?? []).map(normalizePage).filter((p) => !!p && !p.deleted);
+  const restoredIds = /* @__PURE__ */ new Set();
+  for (let i = 0; i < incomingPages.length; i++) {
+    const p = incomingPages[i];
+    if (i % 10 === 0) opts.onProgress?.(`正在导入文章与文件 ${i + 1}/${incomingPages.length}…`);
+    const ext = pageExt(p);
+    const raw = files.get(`pages/${p.id}.${ext}`);
+    if (!raw) continue;
+    if (p.kind === "pdf") {
+      await putArticle({ id: p.id, title: p.title, url: p.url, siteName: p.siteName, byline: p.byline ?? "", content: "", savedAt: p.savedAt, pdf: new Blob([raw], { type: "application/pdf" }) });
+      restoredIds.add(p.id);
+      filesRestored++;
+    } else if (p.kind === "ebook") {
+      const fmt = p.format || "epub";
+      await putArticle({ id: p.id, title: p.title, url: p.url, siteName: p.siteName, byline: p.byline ?? "", content: "", savedAt: p.savedAt, book: new Blob([raw], { type: BOOK_MIME[fmt] ?? "application/octet-stream" }) });
+      restoredIds.add(p.id);
+      filesRestored++;
+    } else {
+      const htmlText = dec.decode(raw);
+      const parsed = parsePageHtml(htmlText);
+      await putArticle({
+        id: p.id,
+        title: parsed?.title || p.title,
+        url: parsed?.url || p.url,
+        siteName: parsed?.siteName ?? p.siteName,
+        byline: parsed?.byline ?? p.byline ?? "",
+        content: parsed ? parsed.content : htmlText,
+        savedAt: parsed?.savedAt || p.savedAt
+      });
+      restoredIds.add(p.id);
+      filesRestored++;
+    }
+  }
+  if (incomingPages.length) {
+    await editPages((current) => {
+      const byId = new Map(current.map((p) => [p.id, p]));
+      for (const inc of incomingPages) {
+        const clean = stripLocalFlags(inc);
+        const existing = byId.get(inc.id) ?? (!isFileEntry(inc) && inc.url ? findSamePage([...byId.values()], inc.url) : void 0);
+        const hasFile = restoredIds.has(inc.id);
+        if (!existing || existing.deleted) {
+          byId.set(inc.id, { ...clean, ...hasFile ? { pending: true } : {}, updatedAt: Math.max(now, inc.updatedAt || 0) });
+          pagesAdded++;
+        } else if ((inc.updatedAt || 0) > (existing.updatedAt || 0) || hasFile && !existing.driveFileId) {
+          const merged = {
+            ...existing,
+            ...clean,
+            id: existing.id,
+            driveFileId: existing.driveFileId,
+            ...hasFile && existing.id === inc.id ? { pending: true } : {},
+            updatedAt: Math.max(now, inc.updatedAt || 0, existing.updatedAt || 0)
+          };
+          byId.set(existing.id, merged);
+          pagesUpdated++;
+        }
+      }
+      return [...byId.values()].sort((a, b) => (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
+    });
+  }
+  let highlightsMerged = 0;
+  if (hlData?.marks || hlData?.tombstones) {
+    opts.onProgress?.("正在合并高亮与笔记…");
+    const all = await chrome.storage.local.get(null);
+    const localMarks = {};
+    for (const [k, v] of Object.entries(all)) if (k.startsWith(LOCAL_HL_PREFIX)) localMarks[k.slice(LOCAL_HL_PREFIX.length)] = v;
+    const localFull = { marks: localMarks, tombstones: all[TOMBSTONES_KEY] ?? {} };
+    const remoteFull = { marks: hlData.marks ?? {}, tombstones: hlData.tombstones ?? {} };
+    const merged = mergeHighlights(localFull, remoteFull);
+    const writes = { [TOMBSTONES_KEY]: merged.tombstones };
+    for (const [url, rec] of Object.entries(merged.marks)) {
+      writes[LOCAL_HL_PREFIX + url] = rec;
+      highlightsMerged += Object.keys(rec).length;
+    }
+    await chrome.storage.local.set(writes);
+  }
+  if (readingData?.pos) {
+    const posPrefix = READ_POS_PREFIX + "saved:";
+    const all = await chrome.storage.local.get(null);
+    const localPos = {};
+    for (const [k, v] of Object.entries(all)) {
+      if (!k.startsWith(posPrefix)) continue;
+      const r = v;
+      if (r && Number(r.ratio) > MIN_READ && Number(r.at) > 0) localPos[k.slice(posPrefix.length)] = { ratio: Number(r.ratio), at: Number(r.at) };
+    }
+    const mergedPos = mergeReading(localPos, readingData.pos);
+    const writes = {};
+    for (const [id, e] of Object.entries(mergedPos)) {
+      if (e.ratio > MIN_READ) writes[posPrefix + id] = { ratio: e.ratio, at: e.at };
+    }
+    if (Object.keys(writes).length) await chrome.storage.local.set(writes);
+  }
+  let historyMerged = 0;
+  if (historyData?.records?.length) {
+    opts.onProgress?.("正在合并查询记录…");
+    const merged = mergeHistory(await listHistory().catch(() => []), historyData.records);
+    await putHistory(merged);
+    historyMerged = historyData.records.length;
+  }
+  if (shelvesData && (shelvesData.star?.length || shelvesData.archive?.length)) {
+    const cur = (await chrome.storage.local.get(SHELVES_KEY))[SHELVES_KEY] ?? {};
+    const next = {
+      star: [.../* @__PURE__ */ new Set([...cur.star ?? [], ...shelvesData.star ?? []])],
+      archive: [.../* @__PURE__ */ new Set([...cur.archive ?? [], ...shelvesData.archive ?? []])]
+    };
+    await chrome.storage.local.set({ [SHELVES_KEY]: next });
+  }
+  void chrome.runtime?.sendMessage?.({ type: "DRIVE_SYNC_NOW" })?.catch?.(() => {
+  });
+  return { pagesAdded, pagesUpdated, filesRestored, highlightsMerged, historyMerged };
+}
+function BackupSection({ connected }) {
+  const [includeRemote, setIncludeRemote] = reactExports.useState(true);
+  const [busy, setBusy] = reactExports.useState(false);
+  const [status, setStatus] = reactExports.useState();
+  const fileRef = reactExports.useRef(null);
+  const onExport = async () => {
+    setBusy(true);
+    setStatus({ text: "准备导出…" });
+    try {
+      const { blob, filename, stats } = await exportBackup({
+        includeRemote: connected && includeRemote,
+        onProgress: (text) => setStatus({ text })
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1e4);
+      const mb = (blob.size / (1024 * 1024)).toFixed(2);
+      setStatus({
+        text: `已导出 ${filename}（${mb} MB）：${stats.pages} 篇文章/笔记（含 ${stats.files} 份正文文件${stats.missingFiles ? `，${stats.missingFiles} 篇未下载` : ""}）、${stats.highlights} 条高亮、${stats.history} 条查询记录。`
+      });
+    } catch (e) {
+      setStatus({ text: `导出失败：${e instanceof Error ? e.message : String(e)}`, error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const onImport = async (file) => {
+    setBusy(true);
+    setStatus({ text: `正在导入 ${file.name}…` });
+    try {
+      const stats = await importBackup(await file.arrayBuffer(), {
+        onProgress: (text) => setStatus({ text })
+      });
+      setStatus({
+        text: `导入完成：新增 ${stats.pagesAdded} 篇、更新 ${stats.pagesUpdated} 篇（恢复 ${stats.filesRestored} 份正文/文件）、合并 ${stats.highlightsMerged} 条高亮、${stats.historyMerged} 条查询记录${connected ? "，正在同步到当前云盘。" : "（连接云盘后自动上传）。"}`
+      });
+    } catch (e) {
+      setStatus({ text: `导入失败：${e instanceof Error ? e.message : String(e)}`, error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-6 rounded-2xl border border-gray-200 bg-white p-5", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-2 text-sm font-semibold", children: "备份与迁移（导出 / 导入）" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "mb-3 text-xs leading-relaxed text-gray-500", children: [
+      "打包导出全部文章、贴图笔记、PDF、电子书、高亮、阅读进度和查询记录（标准 ",
+      /* @__PURE__ */ jsxRuntimeExports.jsx("code", { children: ".zip" }),
+      "）。切换不同账号或不同网盘时本机旧缓存会自动清空；如需把旧账号数据搬家到新网盘（如 Google Drive ↔ 坚果云），先在旧账号点「导出备份」，切到新账号后再「导入备份」即可完整迁移。"
+    ] }),
+    connected && /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "mb-3 flex items-center gap-2 text-xs text-gray-600", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "input",
+        {
+          type: "checkbox",
+          className: "h-3.5 w-3.5 accent-[#2563EB]",
+          checked: includeRemote,
+          disabled: busy,
+          onChange: (e) => setIncludeRemote(e.target.checked)
+        }
+      ),
+      "导出前自动从云端下载本机未缓存的文章 / 文件（完整迁移推荐）"
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2 text-sm", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          type: "button",
+          disabled: busy,
+          onClick: () => void onExport(),
+          className: "rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50",
+          children: "导出备份（.zip）"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          type: "button",
+          disabled: busy,
+          onClick: () => fileRef.current?.click(),
+          className: "rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50 disabled:opacity-50",
+          children: "导入备份（.zip）"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "input",
+        {
+          ref: fileRef,
+          type: "file",
+          accept: ".zip,application/zip",
+          className: "hidden",
+          onChange: (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void onImport(f);
+          }
+        }
+      )
+    ] }),
+    status && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: `mt-2.5 text-xs leading-relaxed ${status.error ? "text-red-600" : "text-gray-600"}`, role: "status", children: status.text })
   ] });
 }
 const FILTERS = [["all", "全部"], ["dict", "单词"], ["ai", "解释"]];
@@ -810,9 +1374,10 @@ function Settings() {
         /* @__PURE__ */ jsxRuntimeExports.jsx("code", { children: "MarkRead/pages" }),
         "）、查询记录和带笔记/解释的高亮都存放在你所选网盘的 ",
         /* @__PURE__ */ jsxRuntimeExports.jsx("code", { children: "MarkRead" }),
-        " 文件夹中。 每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，连接后自动上传。"
+        " 文件夹中。 每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，首次连接后自动上传。切换到其他账号或网盘时，会自动清空本机旧账号缓存并拉取新账号数据（不影响旧账号云端文件）。"
       ] })
     ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(BackupSection, { connected: drive.connected }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-6 rounded-2xl border border-gray-200 bg-white p-5", "data-auto-tag": true, children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-3 text-sm font-semibold", children: "AI 标签" }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2 text-sm", children: [

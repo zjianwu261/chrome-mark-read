@@ -56,6 +56,7 @@ export const getArticle = (id: string) => run<StoredArticle | undefined>(ARTICLE
 /** Ids of the articles kept on this computer (without loading them). */
 export const articleIds = async () => new Set(await run<IDBValidKey[]>(ARTICLES, 'readonly', (s) => s.getAllKeys()) as string[])
 export const deleteArticle = (id: string) => run(ARTICLES, 'readwrite', (s) => s.delete(id)).then(() => undefined)
+export const clearStore = (store: string) => run(store, 'readwrite', (s) => s.clear()).then(() => undefined)
 
 export async function allRecords<T>(store: string): Promise<T[]> {
   return run<T[]>(store, 'readonly', (s) => s.getAll() as IDBRequest<T[]>)

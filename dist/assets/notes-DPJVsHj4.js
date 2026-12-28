@@ -1,7 +1,7 @@
-import { a as putArticle } from "./idb-CnXp8Jd6.js";
-import { e as editPages } from "./pages-BNgM8NTI.js";
-import { t as tagNew } from "./tagQueue-CFNfnxoa.js";
-import { t as tagsOf, D as DOCS_TAG } from "./useDismiss-CRp1BlUv.js";
+import { b as putArticle } from "./idb-ufl7348O.js";
+import { e as editPages } from "./pages-Bb27ehRx.js";
+import { t as tagNew } from "./tagQueue-lCHsH8Ym.js";
+import { t as tagsOf, D as DOCS_TAG } from "./useDismiss-DQ8N-FhR.js";
 const NOTE_URL_PREFIX = "markread://note/";
 const NOTE_SITE_NAME = "笔记";
 const isNoteEntry = (p) => !!p.url?.startsWith(NOTE_URL_PREFIX);

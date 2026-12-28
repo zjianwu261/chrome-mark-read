@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { beforeEach, test } from 'node:test'
-import { WEBDAV_CONFIG_KEY, connectWebDav, disconnect, downloadPage, syncNow } from '../src/background/drive'
+import { LAST_ACCOUNT_KEY, WEBDAV_CONFIG_KEY, connectWebDav, disconnect, downloadPage, syncNow } from '../src/background/drive'
 import type { SavedPageEntry } from '../src/shared/messages'
 import { WebDavClient, isDavFile, parsePropfind } from '../src/shared/webdav'
 import { fakeChrome } from './fakes'
@@ -107,7 +107,7 @@ test('connectWebDav syncs articles, notes, highlights, reading progress, downloa
   globalThis.fetch = dav.fetch as typeof fetch
   const existing: SavedPageEntry = {
     id: 'p1', title: '测试文章', url: 'https://ex.com/1', siteName: 'ex',
-    savedAt: '2026-12-28T00:00:00Z', size: 10, driveFileId: 'old-google-id', updatedAt: 100,
+    savedAt: '2026-12-28T00:00:00Z', size: 10, pending: true, updatedAt: 100,
   }
   const c = fakeChrome({
     svMigrated: true,
@@ -117,7 +117,7 @@ test('connectWebDav syncs articles, notes, highlights, reading progress, downloa
   })
   await putArticle({ id: 'p1', title: '测试文章', url: 'https://ex.com/1', siteName: 'ex', byline: '', content: '<p>正文内容</p>', savedAt: '2026-12-28T00:00:00Z' })
 
-  // Connecting Jianguoyun re-queues local pages previously linked to Google Drive and uploads them to WebDAV
+  // First-ever connection keeps offline local pages and uploads them to Jianguoyun
   const st = await connectWebDav({ url: dav.base, username: 'alice@163.com', password: 'app-password' })
   assert.equal(st.connected, true)
   assert.equal(st.provider, 'webdav')
@@ -149,4 +149,42 @@ test('connectWebDav syncs articles, notes, highlights, reading progress, downloa
   const savedCfg = c.storage.local.data[WEBDAV_CONFIG_KEY] as { url: string; username: string; password: string }
   assert.equal(savedCfg.username, 'alice@163.com')
   assert.equal(savedCfg.password, '')
+})
+
+test('switching to a different account wipes previous local account cache while keeping device prefs', async () => {
+  const dav = new FakeWebDav()
+  dav.dirs.add('MarkRead')
+  dav.dirs.add('MarkRead/pages')
+  const remoteBob: SavedPageEntry = {
+    id: 'bob-1', title: 'Bob 的文章', url: 'https://bob.ex/1', siteName: 'bob',
+    savedAt: '2026-12-28T01:00:00Z', size: 20, driveFileId: 'dav:MarkRead/pages/bob.html', updatedAt: 200,
+  }
+  dav.files.set('MarkRead/pages.json', { body: JSON.stringify({ version: 1, records: [remoteBob] }), etag: 'e1' })
+  globalThis.fetch = dav.fetch as typeof fetch
+
+  const alicePage: SavedPageEntry = {
+    id: 'alice-1', title: 'Alice 私密文章', url: 'https://alice.ex/1', siteName: 'alice',
+    savedAt: '2026-12-27T00:00:00Z', size: 10, driveFileId: 'google-file-1', updatedAt: 100,
+  }
+  const c = fakeChrome({
+    svMigrated: true,
+    [LAST_ACCOUNT_KEY]: 'google:alice@gmail.com',
+    readerPrefs: { theme: 'dark', size: 18 },
+    savedPages: [alicePage],
+    'web-highlights:https://alice.ex/1': { m1: { start: { path: [-1], offset: 0 }, end: { path: [-1], offset: 2 }, text: '私密', updatedAt: 100 } },
+    'readPos:saved:alice-1': { ratio: 0.7, at: 300 },
+  })
+  await putArticle({ id: 'alice-1', title: 'Alice 私密文章', url: 'https://alice.ex/1', siteName: 'alice', byline: '', content: '<p>secret</p>', savedAt: '2026-12-27T00:00:00Z' })
+
+  const st = await connectWebDav({ url: dav.base, username: 'bob@163.com', password: 'bob-password' })
+  assert.equal(st.connected, true)
+  // Alice's local article, highlight, and reading position are wiped and NEVER uploaded into Bob's cloud
+  assert.equal(await getArticle('alice-1'), undefined)
+  assert.equal(c.storage.local.data['web-highlights:https://alice.ex/1'], undefined)
+  assert.equal(c.storage.local.data['readPos:saved:alice-1'], undefined)
+  const pagesNow = c.storage.local.data.savedPages as SavedPageEntry[]
+  assert.deepEqual(pagesNow.map((p) => p.id), ['bob-1'])
+  assert.equal(dav.files.has('MarkRead/highlights.json'), false, 'Alice highlights did not leak to Bob')
+  // Device preferences stay intact
+  assert.deepEqual(c.storage.local.data.readerPrefs, { theme: 'dark', size: 18 })
 })
