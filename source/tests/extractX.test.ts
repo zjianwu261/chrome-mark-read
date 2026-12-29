@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { extractX, isXUrl } from '../src/content/extractX'
+import { fetchRemoteArticle } from '../src/reader/remote'
+import { fakeChrome } from './fakes'
+import { resetIdb } from './fakeIdb'
 
 /** Minimal DOM implementation (Element + Text + CSS selector matching) for testing extractX in Node. */
 class FakeText {
@@ -239,4 +242,45 @@ test('extractX reports loading / login wall cleanly on X status URLs instead of 
 
   // Non-X site is untouched
   assert.deepEqual(extractX(wallDoc, 'https://example.com/article'), { handled: false })
+})
+
+test('fetchRemoteArticle opens an unfocused visible popup window for X URLs, injects content.js if needed, and closes cleanly', async () => {
+  resetIdb()
+  const c = fakeChrome() as unknown as Record<string, unknown>
+  const openedWindows: object[] = []
+  const closedWindows: number[] = []
+  const injectedTabs: number[] = []
+  let calls = 0
+  c.windows = {
+    async create(opts: { url: string }) {
+      openedWindows.push(opts)
+      return { id: 99, tabs: [{ id: 77, url: opts.url, status: 'complete' }] }
+    },
+    async remove(id: number) { closedWindows.push(id) },
+  }
+  c.tabs = {
+    onUpdated: { addListener() {}, removeListener() {} },
+    async get(id: number) { return { id, url: 'https://x.com/alice/status/123', status: 'complete' } },
+    async create() { throw new Error('should use visible window for X, not hidden tab') },
+    async remove() {},
+    async sendMessage(_tabId: number, msg: { type: string; expand?: boolean }) {
+      assert.equal(msg.type, 'EXTRACT_ARTICLE')
+      assert.equal(msg.expand, true)
+      calls++
+      if (calls === 1) throw new Error('Could not establish connection. Receiving end does not exist.')
+      return { ok: true, title: 'Alice：长文测试', content: '<p>正文内容</p>', byline: 'Alice (@alice)', siteName: 'X', url: 'https://x.com/alice/status/123' }
+    },
+  }
+  c.scripting = {
+    async executeScript({ target }: { target: { tabId: number } }) { injectedTabs.push(target.tabId) },
+  }
+
+  const art = await fetchRemoteArticle('https://x.com/alice/status/123', '', { fresh: true })
+  assert.equal(openedWindows.length, 1)
+  assert.equal((openedWindows[0] as { focused: boolean; type: string }).focused, false)
+  assert.equal((openedWindows[0] as { focused: boolean; type: string }).type, 'popup')
+  assert.deepEqual(injectedTabs, [77])
+  assert.deepEqual(closedWindows, [99])
+  assert.equal(art.title, 'Alice：长文测试')
+  assert.equal(art.content, '<p>正文内容</p>')
 })

@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Readability } from '@mozilla/readability'
 import type { ExtractPageRequest, ExtractPageResponse, ExtractArticleRequest, ExtractArticleResponse } from '../shared/messages'
-import { extractX } from './extractX'
+import { extractX, isXUrl } from './extractX'
 import { SHADOW_CSS } from './styles'
 import { Root } from './ui/Root'
 import { hasExtensionContext, isContextInvalidated } from './extensionContext'
@@ -56,6 +56,11 @@ try {
     (msg: ExtractPageRequest | ExtractArticleRequest, _sender, sendResponse: (res: ExtractPageResponse | ExtractArticleResponse) => void) => {
       if (msg?.type === 'EXTRACT_ARTICLE') {
         try {
+          if (msg.expand && isXUrl(location.href)) {
+            for (const btn of [...document.querySelectorAll<HTMLElement>('[data-testid="primaryColumn"] [data-testid="tweet-text-show-more-link"]')]) {
+              btn.click()
+            }
+          }
           const clone = document.cloneNode(true) as Document
           const live = document.images
           const copies = clone.images

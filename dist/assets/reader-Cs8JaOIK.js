@@ -24,6 +24,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const textLength = (html) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, "").length;
 const hasImage = (html) => /<img\b/i.test(html);
 const MIN_TEXT = 300;
+const needsVisibleWindow = (url) => isXUrl(url) || /^https?:\/\/t\.co\//i.test(url);
 const remoteKey = (url) => `url:${url}`;
 function waitComplete(tabId, timeout) {
   return new Promise((resolve) => {
@@ -42,29 +43,54 @@ function waitComplete(tabId, timeout) {
     }, done);
   });
 }
-async function fetchRemoteArticle(url, titleHint, opts = {}) {
-  const cached = opts.fresh ? void 0 : await getArticle(remoteKey(url)).catch(() => void 0);
-  if (cached) return cached;
+async function openHelper(url, visible) {
+  if (visible && typeof chrome.windows?.create === "function") {
+    const win = await chrome.windows.create({ url, type: "popup", focused: false, width: 1e3, height: 800 });
+    const tabId = win?.tabs?.[0]?.id;
+    const winId = win?.id;
+    if (tabId != null) {
+      return {
+        tabId,
+        close: async () => {
+          if (winId != null) await chrome.windows.remove(winId).catch(() => {
+          });
+          else await chrome.tabs.remove(tabId).catch(() => {
+          });
+        }
+      };
+    }
+    if (winId != null) await chrome.windows.remove(winId).catch(() => {
+    });
+  }
   const tab = await chrome.tabs.create({ url, active: false });
+  if (tab.id == null) throw new Error("无法打开原网页。");
+  return { tabId: tab.id, close: async () => {
+    await chrome.tabs.remove(tab.id).catch(() => {
+    });
+  } };
+}
+async function extractFromHelper(url, visible) {
+  const helper = await openHelper(url, visible);
   try {
-    if (tab.id == null) throw new Error("无法打开原网页。");
-    await waitComplete(tab.id, 3e4);
+    await waitComplete(helper.tabId, 3e4);
     await sleep(1500);
-    const isX = isXUrl(url);
+    const finalUrl = (await chrome.tabs.get(helper.tabId).catch(() => void 0))?.url || url;
+    const isX = isXUrl(finalUrl) || isXUrl(url);
     const maxWait = isX ? 18e3 : 8e3;
     const started = Date.now();
     let best;
     let lastError = "";
     let prevSize = -1;
     let settled = 0;
+    let injected = false;
     for (; ; ) {
       try {
-        const res = await chrome.tabs.sendMessage(tab.id, { type: "EXTRACT_ARTICLE" }, { frameId: 0 });
+        const res = await chrome.tabs.sendMessage(helper.tabId, { type: "EXTRACT_ARTICLE", expand: true }, { frameId: 0 });
         if (res?.ok && res.content) {
           const len = textLength(res.content);
           const size = res.content.length;
           if (!best || len > textLength(best.content ?? "") || len === textLength(best.content ?? "") && size > (best.content?.length ?? 0)) best = res;
-          if (len >= MIN_TEXT) break;
+          if (!isX && len >= MIN_TEXT) break;
           if (size > 0 && size === prevSize) {
             if (++settled >= 1) break;
           } else {
@@ -74,31 +100,47 @@ async function fetchRemoteArticle(url, titleHint, opts = {}) {
         } else lastError = res?.error ?? "";
       } catch (e) {
         lastError = e instanceof Error ? e.message : String(e);
+        if (!injected && /Receiving end|Could not establish/i.test(lastError) && typeof chrome.scripting?.executeScript === "function") {
+          injected = true;
+          await chrome.scripting.executeScript({ target: { tabId: helper.tabId }, files: ["content.js"] }).catch(() => {
+          });
+          await sleep(500);
+          continue;
+        }
       }
       if (Date.now() - started > maxWait) break;
       await sleep(1500);
     }
-    const ok = !!best?.content && (textLength(best.content) >= 20 || hasImage(best.content) || isX && textLength(best.content) > 0);
-    if (!ok || !best?.content) {
-      const unreachable = !lastError || /Receiving end|Could not establish|Cannot access|connection/i.test(lastError);
-      throw new Error(unreachable ? "无法读取原网页（页面没有加载成功，或浏览器不允许扩展访问它）。" : lastError);
-    }
-    const article = {
-      id: remoteKey(url),
-      title: best.title || titleHint || url,
-      url,
-      siteName: best.siteName || new URL(url).hostname,
-      byline: best.byline || "",
-      content: best.content,
-      savedAt: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    await putArticle(article).catch(() => {
-    });
-    return article;
+    return { best, lastError, finalUrl };
   } finally {
-    if (tab.id != null) void chrome.tabs.remove(tab.id).catch(() => {
-    });
+    await helper.close();
   }
+}
+async function fetchRemoteArticle(url, titleHint, opts = {}) {
+  const cached = opts.fresh ? void 0 : await getArticle(remoteKey(url)).catch(() => void 0);
+  if (cached) return cached;
+  const startVisible = needsVisibleWindow(url);
+  let { best, lastError, finalUrl } = await extractFromHelper(url, startVisible);
+  const isOk = (b, u = finalUrl) => !!b?.content && (textLength(b.content) >= 20 || hasImage(b.content) || isXUrl(u) && textLength(b.content) > 0);
+  if (!isOk(best) && !startVisible && typeof chrome.windows?.create === "function") {
+    ({ best, lastError, finalUrl } = await extractFromHelper(url, true));
+  }
+  if (!isOk(best) || !best?.content) {
+    const unreachable = !lastError || /Receiving end|Could not establish|Cannot access|connection/i.test(lastError);
+    throw new Error(unreachable ? "无法读取原网页（页面没有加载成功，或浏览器不允许扩展访问它）。" : lastError);
+  }
+  const article = {
+    id: remoteKey(url),
+    title: best.title || titleHint || url,
+    url,
+    siteName: best.siteName || new URL(finalUrl || url).hostname,
+    byline: best.byline || "",
+    content: best.content,
+    savedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  await putArticle(article).catch(() => {
+  });
+  return article;
 }
 const DROP = "script,style,link,meta,iframe,frame,object,embed,form,input,button,textarea,select,noscript,template,svg";
 function sanitize(html) {

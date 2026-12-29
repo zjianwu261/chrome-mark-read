@@ -92,6 +92,8 @@ export interface SaveToastMessage {
 /** background -> content script: extract clean article HTML via Readability. */
 export interface ExtractArticleRequest {
   type: 'EXTRACT_ARTICLE'
+  /** Helper window only: click "Show more" buttons before extracting (never set on user tabs). */
+  expand?: boolean
 }
 
 export interface ExtractArticleResponse {
