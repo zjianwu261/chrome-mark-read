@@ -12,8 +12,17 @@ import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R
 import { t as tagNew } from "./tagQueue-lCHsH8Ym.js";
 import "./InlineExplanation-Cb4KkrMJ.js";
 import "./history-7GHG0gtK.js";
+const X_HOST = /^(?:www\.|mobile\.|m\.)?(?:x|twitter)\.com$/i;
+function isXUrl(raw) {
+  try {
+    return X_HOST.test(new URL(raw).hostname);
+  } catch {
+    return false;
+  }
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const textLength = (html) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, "").length;
+const hasImage = (html) => /<img\b/i.test(html);
 const MIN_TEXT = 300;
 const remoteKey = (url) => `url:${url}`;
 function waitComplete(tabId, timeout) {
@@ -41,23 +50,36 @@ async function fetchRemoteArticle(url, titleHint, opts = {}) {
     if (tab.id == null) throw new Error("无法打开原网页。");
     await waitComplete(tab.id, 3e4);
     await sleep(1500);
+    const isX = isXUrl(url);
+    const maxWait = isX ? 18e3 : 8e3;
     const started = Date.now();
     let best;
     let lastError = "";
+    let prevSize = -1;
+    let settled = 0;
     for (; ; ) {
       try {
         const res = await chrome.tabs.sendMessage(tab.id, { type: "EXTRACT_ARTICLE" }, { frameId: 0 });
         if (res?.ok && res.content) {
-          if (!best || textLength(res.content) > textLength(best.content ?? "")) best = res;
-          if (textLength(res.content) >= MIN_TEXT) break;
+          const len = textLength(res.content);
+          const size = res.content.length;
+          if (!best || len > textLength(best.content ?? "") || len === textLength(best.content ?? "") && size > (best.content?.length ?? 0)) best = res;
+          if (len >= MIN_TEXT) break;
+          if (size > 0 && size === prevSize) {
+            if (++settled >= 1) break;
+          } else {
+            prevSize = size;
+            settled = 0;
+          }
         } else lastError = res?.error ?? "";
       } catch (e) {
         lastError = e instanceof Error ? e.message : String(e);
       }
-      if (Date.now() - started > 8e3) break;
+      if (Date.now() - started > maxWait) break;
       await sleep(1500);
     }
-    if (!best?.content || textLength(best.content) < 20) {
+    const ok = !!best?.content && (textLength(best.content) >= 20 || hasImage(best.content) || isX && textLength(best.content) > 0);
+    if (!ok || !best?.content) {
       const unreachable = !lastError || /Receiving end|Could not establish|Cannot access|connection/i.test(lastError);
       throw new Error(unreachable ? "无法读取原网页（页面没有加载成功，或浏览器不允许扩展访问它）。" : lastError);
     }

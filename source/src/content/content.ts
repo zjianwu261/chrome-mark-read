@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Readability } from '@mozilla/readability'
 import type { ExtractPageRequest, ExtractPageResponse, ExtractArticleRequest, ExtractArticleResponse } from '../shared/messages'
+import { extractX } from './extractX'
 import { SHADOW_CSS } from './styles'
 import { Root } from './ui/Root'
 import { hasExtensionContext, isContextInvalidated } from './extensionContext'
@@ -65,6 +66,12 @@ try {
               copies[i].removeAttribute('srcset')
             }
           }
+          const x = extractX(clone, location.href)
+          if (x.handled) {
+            if (x.ok) sendResponse({ ok: true, ...x.article } satisfies ExtractArticleResponse)
+            else sendResponse({ ok: false, error: x.error } satisfies ExtractArticleResponse)
+            return false
+          }
           const article = new Readability(clone).parse()
           if (!article?.content) {
             sendResponse({ ok: false, error: '未能从当前页面提取到正文内容。' } satisfies ExtractArticleResponse)
@@ -85,7 +92,14 @@ try {
       }
       if (msg?.type !== 'EXTRACT_PAGE') return false
       try {
-        const article = new Readability(document.cloneNode(true) as Document).parse()
+        const clone = document.cloneNode(true) as Document
+        const x = extractX(clone, location.href)
+        if (x.handled && x.ok) {
+          const text = x.article.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 15000)
+          sendResponse({ ok: true, title: x.article.title, text, url: location.href })
+          return false
+        }
+        const article = new Readability(clone).parse()
         const text = (article?.textContent ?? document.body?.innerText ?? '')
           .replace(/\n{3,}/g, '\n\n')
           .trim()
