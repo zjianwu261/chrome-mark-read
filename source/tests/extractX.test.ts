@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extractX, isXUrl } from '../src/content/extractX'
+import { extractX, extractXFallback, isXUrl } from '../src/content/extractX'
 import { fetchRemoteArticle } from '../src/reader/remote'
 import { fakeChrome } from './fakes'
 import { resetIdb } from './fakeIdb'
@@ -242,6 +242,24 @@ test('extractX reports loading / login wall cleanly on X status URLs instead of 
 
   // Non-X site is untouched
   assert.deepEqual(extractX(wallDoc, 'https://example.com/article'), { handled: false })
+
+  // X page with unfamiliar DOM/testid structure & real text must NOT block Readability, and extractXFallback handles it cleanly
+  const unknownXDoc = makeDoc(
+    h('body', {}, [
+      h('main', {}, [
+        h('div', { 'data-testid': 'primaryColumn' }, [
+          h('h1', {}, ['新版 X 文章标题']),
+          h('div', {}, ['这是一段没有传统 data-testid 的 X 长文正文内容，用来确保即使 X 改版了节点名称也不会被错误拦截，依然能完整提取出来。']),
+        ]),
+      ]),
+    ]),
+    '新版 X 文章标题 / X',
+  )
+  assert.deepEqual(extractX(unknownXDoc, 'https://x.com/alice/articles/987654'), { handled: false })
+  const fb = extractXFallback(unknownXDoc, 'https://x.com/alice/articles/987654')
+  assert.ok(fb)
+  assert.equal(fb.title, '新版 X 文章标题')
+  assert.match(fb.content, /没有传统 data-testid/)
 })
 
 test('fetchRemoteArticle opens an unfocused visible popup window for X URLs, injects content.js if needed, and closes cleanly', async () => {

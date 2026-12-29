@@ -19,7 +19,7 @@ export type XExtractResult =
   | { handled: true; ok: false; error: string }
 
 const X_HOST = /^(?:www\.|mobile\.|m\.)?(?:x|twitter)\.com$/i
-const X_POST_OR_ARTICLE = /^\/(?:[^/]+\/(?:status|article)\/\d+|i\/(?:article|status)\/\d+)/i
+const X_POST_OR_ARTICLE = /^\/(?:[^/]+\/(?:status|articles?)\/\d+|i\/(?:articles?|status)\/\d+)/i
 
 export function isXUrl(raw: string): boolean {
   try { return X_HOST.test(new URL(raw).hostname) } catch { return false }
@@ -64,12 +64,13 @@ function bgImageUrl(el: Element): string | undefined {
   return m?.[2] && isContentImageSrc(m[2]) ? m[2] : undefined
 }
 
-const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'NAV', 'HEADER', 'FOOTER', 'FORM', 'INPUT', 'TEXTAREA'])
-const SKIP_TESTIDS = new Set(['caret', 'reply', 'retweet', 'like', 'bookmark', 'share', 'app-text-transition-container', 'socialContext', 'placementTracking', 'inline_reply_offscreen'])
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'NAV', 'FOOTER', 'FORM', 'INPUT', 'TEXTAREA'])
+const SKIP_TESTIDS = new Set(['caret', 'reply', 'retweet', 'like', 'bookmark', 'share', 'app-text-transition-container', 'socialContext', 'placementTracking', 'inline_reply_offscreen', 'sidebarColumn', 'BottomBar', 'DMDrawer'])
 
 function shouldSkip(el: Element, exclude?: Set<Element>): boolean {
   if (exclude?.has(el)) return true
   if (SKIP_TAGS.has(el.tagName)) return true
+  if (el.tagName === 'HEADER' && el.getAttribute('role') === 'banner') return true
   const tid = el.getAttribute('data-testid') ?? ''
   if (SKIP_TESTIDS.has(tid)) return true
   if (el.tagName === 'BUTTON' && !el.querySelector('img')) return true
@@ -364,11 +365,27 @@ function renderTweetHtml(tweet: Element, seenImgs: Set<string>, isQuote = false)
   return parts.join('\n')
 }
 
+function findDraftRoot(doc: Document): Element | null {
+  const direct = doc.querySelector('[data-testid="longformRichTextComponent"]')
+    ?? doc.querySelector('[data-testid="twitterArticleRichTextView"]')
+    ?? doc.querySelector('.DraftEditor-root')
+    ?? doc.querySelector('.public-DraftEditor-content')
+    ?? doc.querySelector('[data-contents="true"]')
+  if (direct) return direct
+  const primary = doc.querySelector('[data-testid="primaryColumn"]') ?? doc.querySelector('main')
+  if (!primary) return null
+  const blocks = [...primary.querySelectorAll('[data-block="true"]')]
+  if (blocks.length >= 2) return blocks[0].parentElement ?? primary
+  return null
+}
+
 function extractLongformArticle(doc: Document, url: string): XExtractResult | undefined {
   const readView = doc.querySelector('[data-testid="twitterArticleReadView"]')
-  const richText = doc.querySelector('[data-testid="longformRichTextComponent"]')
-    ?? doc.querySelector('[data-testid="twitterArticleRichTextView"]')
+    ?? doc.querySelector('[data-testid*="ArticleReadView"]')
+    ?? doc.querySelector('[data-testid*="articleReadView"]')
+  const richText = findDraftRoot(doc)
   const titleEl = doc.querySelector('[data-testid="twitter-article-title"]')
+    ?? doc.querySelector('[data-testid*="article-title"]')
   if (!readView && !richText && !titleEl) return undefined
 
   const container = readView ?? richText?.closest('article') ?? titleEl?.closest('article') ?? doc.querySelector('[data-testid="primaryColumn"]') ?? richText ?? titleEl!
@@ -396,7 +413,11 @@ function extractLongformArticle(doc: Document, url: string): XExtractResult | un
 
   const content = parts.join('\n').trim()
   if (!content) {
-    return { handled: true, ok: false, error: 'X 文章正文还在加载中，请稍候重试。' }
+    // Only report loading when nothing else is rendered yet; otherwise let tweet/Readability fallback try.
+    if (doc.querySelector('[role="progressbar"]')) {
+      return { handled: true, ok: false, error: 'X 文章正文还在加载中，请稍候重试。' }
+    }
+    return undefined
   }
 
   const fallbackTitle = (doc.title || '').replace(/\s*\/\s*X\s*$/i, '').trim()
@@ -428,13 +449,15 @@ function extractStatusPost(doc: Document, url: string): XExtractResult {
     : []
 
   if (!allTweets.length) {
-    const bodyText = (doc.body?.textContent ?? '').trim()
-    if (doc.querySelector('[role="progressbar"]')) {
+    const bodyText = (primary?.textContent ?? doc.body?.textContent ?? '').replace(/\s+/g, ' ').trim()
+    if (doc.querySelector('[role="progressbar"]') && bodyText.length < 120) {
       return { handled: true, ok: false, error: 'X 页面正在加载中，请稍候再试。' }
     }
-    if (/log in|sign in|登录|something went wrong|出错了|doesn['’]t exist|unavailable|已删除|无法查看/i.test(bodyText)) {
+    if (bodyText.length < 300 && /log in|sign in|登录|something went wrong|出错了|doesn['’]t exist|unavailable|已删除|无法查看/i.test(bodyText)) {
       return { handled: true, ok: false, error: '无法读取这条 X 内容（请先在浏览器里登录 X，或确认该帖未被删除 / 未设为私密）。' }
     }
+    // Page has real rendered text under a different DOM structure: don't block Readability / fallback!
+    if (bodyText.length >= 60) return { handled: false }
     return { handled: true, ok: false, error: '未能从当前 X 页面提取到正文内容。' }
   }
 
@@ -493,4 +516,28 @@ export function extractX(doc: Document, url: string): XExtractResult {
 
   // 3. Other X pages (e.g. non-post pages): fall back to Readability
   return { handled: false }
+}
+
+/**
+ * Last-resort X extractor when neither known X selectors nor Readability returned content
+ * (e.g. X changed its data-testid names on an article page): serializes primaryColumn / main cleanly.
+ */
+export function extractXFallback(doc: Document, url: string): ExtractedArticle | undefined {
+  if (!isXUrl(url)) return undefined
+  const scope = doc.querySelector('[data-testid="primaryColumn"]') ?? doc.querySelector('main')
+  if (!scope) return undefined
+  const parts: string[] = []
+  const seenImgs = new Set<string>()
+  const exclude = new Set<Element>()
+  const h1 = scope.querySelector('h1')
+  if (h1) exclude.add(h1)
+  serializeArticleBody(scope, parts, seenImgs, exclude)
+  const content = parts.join('\n').trim()
+  const plain = content.replace(/<[^>]*>/g, '').replace(/\s+/g, '').trim()
+  if (plain.length < 30 && !/<img\b/i.test(content)) return undefined
+  const byline = formatByline(parseUserName(scope.querySelector('[data-testid="User-Name"]')))
+  const title = (h1?.textContent ?? '').replace(/\s+/g, ' ').trim()
+    || (doc.title || '').replace(/\s*\/\s*X\s*$/i, '').trim()
+    || plain.slice(0, 50)
+  return { title, content, byline, siteName: 'X', url }
 }

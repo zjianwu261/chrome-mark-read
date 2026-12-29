@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Readability } from '@mozilla/readability'
 import type { ExtractPageRequest, ExtractPageResponse, ExtractArticleRequest, ExtractArticleResponse } from '../shared/messages'
-import { extractX, isXUrl } from './extractX'
+import { extractX, extractXFallback, isXUrl } from './extractX'
 import { SHADOW_CSS } from './styles'
 import { Root } from './ui/Root'
 import { hasExtensionContext, isContextInvalidated } from './extensionContext'
@@ -79,7 +79,12 @@ try {
           }
           const article = new Readability(clone).parse()
           if (!article?.content) {
-            sendResponse({ ok: false, error: '未能从当前页面提取到正文内容。' } satisfies ExtractArticleResponse)
+            const xFallback = extractXFallback(clone, location.href)
+            if (xFallback) {
+              sendResponse({ ok: true, ...xFallback } satisfies ExtractArticleResponse)
+            } else {
+              sendResponse({ ok: false, error: '未能从当前页面提取到正文内容。' } satisfies ExtractArticleResponse)
+            }
           } else {
             sendResponse({
               ok: true,
