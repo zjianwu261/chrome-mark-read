@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { fileBadge, isDocEntry } from '../shared/books'
 import type { SavedPageEntry } from '../shared/messages'
 import { NOTE_SITE_NAME, isNoteEntry } from '../shared/notes'
@@ -15,6 +15,7 @@ import { PlaceMenu } from './PlaceMenu'
 import { getPos, getReadAt, loadSort, saveSort } from './prefs'
 import { SwipeRow } from './Swipe'
 import { slideUp, useScrolledAway } from './useScrolledAway'
+import { usePullRefresh } from './usePullRefresh'
 import { APP_VERSION, forceUpdate } from './version'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
@@ -37,6 +38,8 @@ export function List({ onArchive, onDelete, onShelf, onSettings, onAdd, inbox, p
   const [tagPick, setTagPick] = useState(() => sessionStorage.getItem('mr-tag') || undefined)
   const setTag = (t: string | undefined) => { setTagPick(t); if (t) sessionStorage.setItem('mr-tag', t); else sessionStorage.removeItem('mr-tag') }
   const away = useScrolledAway() && !searching
+  const rootRef = useRef<HTMLDivElement>(null)
+  const { pull, ready, refreshing } = usePullRefresh(rootRef, syncing, onSync)
   const finished = (p: SavedPageEntry) => isDone(p, getPos(p.id))
   const places = byPlace(pages, finished)
   const inView = places[view]
@@ -107,10 +110,10 @@ export function List({ onArchive, onDelete, onShelf, onSettings, onAdd, inbox, p
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-2xl bg-white pb-[env(safe-area-inset-bottom)]">
+    <div ref={rootRef} className="mx-auto min-h-screen max-w-2xl bg-white pb-[env(safe-area-inset-bottom)]">
       {/* Keeps the titles out from under the phone's clock while the header is away. */}
       <div className="fixed inset-x-0 top-0 z-[11] h-[env(safe-area-inset-top)] bg-white" />
-      <header style={slideUp(away)} className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+10px)] backdrop-blur">
+      <header style={slideUp(away && pull === 0)} className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+10px)] backdrop-blur">
         <div className="mb-2 flex items-center gap-1">
           <h1 className="mr-1 shrink-0 whitespace-nowrap text-base font-semibold">稍后阅读 <span onClick={(e) => { const now = Date.now(); const el = e.currentTarget; if (now - Number(el.dataset.t || 0) < 400) { el.textContent = '正在更新…'; void forceUpdate() } el.dataset.t = String(now) }} title="双击：强制更新到最新版" className="select-none align-middle text-xs font-normal text-gray-400">v{APP_VERSION}</span></h1>
           <PlaceMenu view={view} counts={countPlaces(places)}
@@ -143,6 +146,20 @@ export function List({ onArchive, onDelete, onShelf, onSettings, onAdd, inbox, p
           </div>
         </div>
       </header>
+
+      {(pull > 0 || refreshing) && (
+        <div aria-live="polite" style={{ height: refreshing ? 40 : pull, transition: pull === 0 ? 'height .18s ease' : undefined }}
+          className={`flex items-center justify-center gap-1.5 overflow-hidden text-xs ${ready || refreshing ? 'text-[#2563EB]' : 'text-gray-400'}`}>
+          {refreshing ? (
+            <>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="animate-spin" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg>
+              <span>正在刷新…</span>
+            </>
+          ) : (
+            <span>{ready ? '↑ 松开刷新' : '↓ 下拉刷新'}</span>
+          )}
+        </div>
+      )}
 
       {needLogin && <button onClick={() => activeProvider() === 'webdav' ? onSettings() : signIn(false)} className="m-4 block w-[calc(100%-2rem)] rounded-xl bg-[#2563EB] px-4 py-3 text-white">
         {activeProvider() === 'webdav' ? '重新登录坚果云，同步最新列表' : '用 Google 登录，同步最新列表'}

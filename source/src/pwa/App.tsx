@@ -17,6 +17,7 @@ import { STARRED, isStarred } from '../shared/Star'
 import { Toast } from './Swipe'
 
 const REOPEN_KEY = 'mr-reopen'
+const AUTO_AUTH_KEY = 'mr-auto-auth'
 const articleId = () => new URLSearchParams(location.hash.slice(1)).get('a') ?? undefined
 
 export function App() {
@@ -36,6 +37,8 @@ export function App() {
   const [syncedAt, setSyncedAt] = useState<string>()
   const [status, setStatus] = useState<string>()
   const [syncing, setSyncing] = useState(false)
+  const syncingRef = useRef(false)
+  const lastSyncMs = useRef(0)
   const [needLogin, setNeedLogin] = useState(false)
   const [offline, setOffline] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<string | undefined>(articleId)
@@ -136,12 +139,13 @@ export function App() {
   const onCached = useCallback((id: string) => setOffline((s) => new Set(s).add(id)), [])
 
   const sync = useCallback(async () => {
-    if (!configured()) return
+    if (!configured() || syncingRef.current) return
     if (!hasToken()) {
       if (everSignedIn() && activeProvider() === 'google') signIn(true) // renew quietly (a quick trip to Google and back)
       else setNeedLogin(true)
       return
     }
+    syncingRef.current = true
     setSyncing(true)
     setStatus(undefined)
     try {
@@ -161,6 +165,7 @@ export function App() {
       await syncMarks()
       setInbox(await fetchInbox())
       setSyncedAt(new Date().toISOString())
+      lastSyncMs.current = Date.now()
       setOffline(await cachedArticleIds())
       setNeedLogin(false)
     } catch (e) {
@@ -170,9 +175,22 @@ export function App() {
       }
       else setStatus(navigator.onLine ? (e instanceof Error ? e.message : String(e)) : '没有网络，显示的是上次同步的列表。')
     } finally {
+      syncingRef.current = false
       setSyncing(false)
     }
   }, [])
+
+  /** Auto-refresh on first open (and when returning to the app): renews expired Google token silently once when online. */
+  const autoRefresh = useCallback((canRedirect: boolean) => {
+    if (!configured() || !navigator.onLine || syncingRef.current) return
+    if (hasToken()) { void sync(); return }
+    if (!everSignedIn()) { setNeedLogin(true); return }
+    if (!canRedirect || signError || activeProvider() !== 'google') return
+    const lastTry = Number(sessionStorage.getItem(AUTO_AUTH_KEY) || 0)
+    if (Date.now() - lastTry < 30_000) return
+    sessionStorage.setItem(AUTO_AUTH_KEY, String(Date.now()))
+    signIn(true)
+  }, [sync, signError])
 
   useEffect(() => {
     void (async () => {
@@ -180,11 +198,22 @@ export function App() {
       const cached = await getCachedPages().catch(() => undefined)
       if (cached) { setPages(cached.pages); setSyncedAt(cached.at); setOffline(await cachedArticleIds()) }
       if (!configured()) return
-      if (hasToken()) void sync()
-      else if (!everSignedIn()) setNeedLogin(true)
-      else if (!cached) signIn(true)
+      if (!everSignedIn() && !hasToken()) { setNeedLogin(true); return }
+      autoRefresh(!open && adding === null)
     })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sync])
+
+  // Coming back to the home-screen app from background: auto-refresh when away for > 30s on the list.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || open || adding !== null) return
+      if (Date.now() - lastSyncMs.current < 30_000) return
+      autoRefresh(true)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [autoRefresh, open, adding])
 
   if (!configured()) return <Setup />
 
