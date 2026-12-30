@@ -4,9 +4,9 @@ import { s as squash, T as TextIndex, r as rangeAtPoint, m as mountToolbar, R as
 import { t as tagsOf, u as useDismiss, o as onPlainKey, R as REFETCH_EDITED } from "./useDismiss-DQ8N-FhR.js";
 import { o as openSavedPages } from "./openSaved-3uJ6kg7k.js";
 import { M as MARKDOWN_CSS, a as Markdown } from "./Markdown-BhKcp7lp.js";
-import { p as posKey, a as READ_DONE } from "./webdav-LizOKVou.js";
+import { p as posKey, a as READ_DONE } from "./shelves-DWDCygS9.js";
 import { l as listPages, f as findSamePage, e as editPages } from "./pages-Bb27ehRx.js";
-import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-BeVYV-7f.js";
+import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-DjYF67A9.js";
 import { N as NOTE_SITE_NAME, c as createNote, i as isNoteEntry } from "./notes-DPJVsHj4.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, s as savePrefs } from "./ResizeHandle-OKOPF5f7.js";
 import { t as tagNew } from "./tagQueue-lCHsH8Ym.js";

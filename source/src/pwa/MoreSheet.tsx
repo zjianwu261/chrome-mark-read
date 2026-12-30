@@ -3,7 +3,6 @@ import type { SavedPageEntry } from '../shared/messages'
 import { SHELF_MAX, matchShelf, shelfNames, shelfOf } from '../shared/shelves'
 import { isStarred } from '../shared/Star'
 import { DOCS_TAG, countTags, tagsOf } from '../shared/tags'
-import { isGoogleDriveFile } from '../shared/webdav'
 
 const split = (s: string) => tagsOf({ tags: s.split(/[,，、\s#＃]+/) })
 
@@ -76,7 +75,7 @@ export function MoreSheet({ page: p, pages, shareUrl, title, onTags, onShelf, on
           )}
           {shareUrl && <button className={row} style={line} onClick={act(() => void share())}>分享</button>}
           {shareUrl && <a className={row} style={line} href={shareUrl} target="_blank" rel="noreferrer noopener" onClick={onClose}>打开原网页</a>}
-          {isGoogleDriveFile(p.driveFileId) && <a className={row} style={line} href={`https://drive.google.com/file/d/${p.driveFileId}/view`} target="_blank" rel="noreferrer noopener" onClick={onClose}>在 Google Drive 中打开</a>}
+          {p.driveFileId && !p.driveFileId.startsWith('dav:') && <a className={row} style={line} href={`https://drive.google.com/file/d/${p.driveFileId}/view`} target="_blank" rel="noreferrer noopener" onClick={onClose}>在 Google Drive 中打开</a>}
           {onRefetch && <button className={row} style={line} onClick={act(onRefetch)}>重新抓取<span className="muted flex-1 text-right text-sm">由电脑完成</span></button>}
           {onDelete && <button className={`${row} text-red-600`} style={line} onClick={act(onDelete)}>删除</button>}
           <button className="muted w-full py-3.5 text-center text-[15px]" onClick={onClose}>取消</button>

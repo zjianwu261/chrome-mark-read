@@ -34,25 +34,18 @@ async function removeShelf(name) {
   await editEmpty((l) => l.filter((n) => n !== name));
   await change((p) => shelfOf(p) === name, void 0);
 }
-const JIANGUOYUN_URL = "https://dav.jianguoyun.com/dav/";
-const DAV_FILE_PREFIX = "dav:";
-const isDavFile = (id) => !!id && id.startsWith(DAV_FILE_PREFIX);
-const isGoogleDriveFile = (id) => !!id && !id.startsWith(DAV_FILE_PREFIX);
 export {
-  JIANGUOYUN_URL as J,
   READ_POS_PREFIX as R,
   SHELVES_KEY as S,
   READ_DONE as a,
-  isGoogleDriveFile as b,
-  shelfNames as c,
-  SHELF_MAX as d,
-  addShelf as e,
-  setShelf as f,
-  isDavFile as g,
-  groupByShelf as h,
+  shelfNames as b,
+  SHELF_MAX as c,
+  addShelf as d,
+  setShelf as e,
+  renameShelf as f,
+  groupByShelf as g,
+  hasShelves as h,
   isDone as i,
-  hasShelves as j,
-  renameShelf as k,
   matchShelf as m,
   posKey as p,
   removeShelf as r,

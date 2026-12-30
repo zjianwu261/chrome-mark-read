@@ -168,3 +168,40 @@ test('web OAuth (other Google account / custom Client ID / Edge fallback) connec
   assert.equal(stCustom.authMode, 'web')
   assert.equal(new URL(seenAuthUrls[0]).searchParams.get('client_id'), 'my-custom.apps.googleusercontent.com')
 })
+
+test('switching to a different Google account wipes previous local cache while keeping device prefs', async () => {
+  const c = fakeChrome({
+    svMigrated: true,
+    lastCloudAccount: 'google:alice@gmail.com',
+    readerPrefs: { theme: 'dark', size: 19 },
+    savedPages: [{ id: 'alice-p1', title: 'Alice Page', url: 'https://alice.test/1', siteName: 'Alice', savedAt: '2026-12-28T00:00:00Z', size: 10, updatedAt: 100 }],
+    'web-highlights:https://alice.test/1': { h1: { start: { path: [-1], offset: 0 }, end: { path: [-1], offset: 5 }, text: 'Alice', updatedAt: 100 } },
+    'readPos:saved:alice-p1': { ratio: 0.5, at: 100 },
+  }) as unknown as Record<string, unknown>
+  c.identity = {
+    getRedirectURL: () => 'https://ext.chromiumapp.org/',
+    async getAuthToken() { return { token: 'bob-tok' } },
+    async removeCachedAuthToken() {},
+  }
+  await putArticle({ id: 'alice-p1', title: 'Alice Page', url: 'https://alice.test/1', siteName: 'Alice', byline: '', content: '<p>Alice secret</p>', savedAt: '2026-12-28T00:00:00Z' })
+
+  const bobDrive = new FakeDrive()
+  bobDrive.put('pages.json', { version: 1, records: [{ id: 'bob-p1', title: 'Bob Page', url: 'https://bob.test/1', siteName: 'Bob', savedAt: '2026-12-28T01:00:00Z', size: 20, driveFileId: 'bob-f1', updatedAt: 200 }] })
+  globalThis.fetch = (async (input: string, init: RequestInit = {}) => {
+    const u = new URL(input)
+    if (u.pathname === '/drive/v3/about') return Response.json({ user: { emailAddress: 'bob@gmail.com' } })
+    return bobDrive.fetch('https://drive.test' + u.pathname + u.search, init)
+  }) as typeof fetch
+
+  const st = await connect()
+  assert.equal(st.connected, true)
+  assert.equal(st.email, 'bob@gmail.com')
+
+  const data = (c.storage as { local: { data: Record<string, unknown> } }).local.data
+  assert.deepEqual(data.readerPrefs, { theme: 'dark', size: 19 })
+  assert.equal(data['web-highlights:https://alice.test/1'], undefined)
+  assert.equal(data['readPos:saved:alice-p1'], undefined)
+  assert.equal(await getArticle('alice-p1'), undefined)
+  const pages = data.savedPages as { id: string }[]
+  assert.deepEqual(pages.map((p) => p.id), ['bob-p1'])
+})

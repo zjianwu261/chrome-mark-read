@@ -1,7 +1,6 @@
 import { fileBadge, isDocEntry, isFileEntry } from '../shared/books'
 import type { SavedPageEntry } from '../shared/messages'
 import { NOTE_SITE_NAME, isNoteEntry } from '../shared/notes'
-import { isDavFile } from '../shared/webdav'
 import { READ_DONE, isDone } from '../shared/readPos'
 import { StarIcon, isStarred } from '../shared/Star'
 import { tagsOf } from '../shared/tags'
@@ -55,7 +54,7 @@ export function PageCard({ page: p, active, onTag, progress, readAt, local, conn
         {isStarred(p) && <span className="flex-none" title="已加星"><StarIcon on size={12} /></span>}
         {done ? <span className="text-emerald-600">已读完</span>
           : progress > 0.01 ? <span className="text-[#2563EB]">{Math.round(progress * 100)}%</span> : null}
-        <span title={`保存于 ${full(p.savedAt)}${p.size ? `，${formatSize(p.size)}` : ''}${p.driveFileId ? `，已上传到${isDavFile(p.driveFileId) ? '坚果云' : ' Google Drive'}` : ''}`}>{readAt ? `读于 ${day(new Date(readAt).toISOString())}` : day(p.savedAt)}</span>
+        <span title={`保存于 ${full(p.savedAt)}${p.size ? `，${formatSize(p.size)}` : ''}${p.driveFileId ? '，已上传到 Google Drive' : ''}`}>{readAt ? `读于 ${day(new Date(readAt).toISOString())}` : day(p.savedAt)}</span>
         {p.siteName && !(isNoteEntry(p) && p.siteName === NOTE_SITE_NAME) && <span className="min-w-0 truncate">{p.siteName}</span>}
         {!local && p.driveFileId && <span className="rounded bg-gray-100 px-1" title="正文在云端，打开时下载到这台电脑">未下载</span>}
         {!p.driveFileId && !p.pending && !isFileEntry(p) && <span className="rounded bg-gray-100 px-1" title="云端没有这篇的文件，打开时会重新读取原网页">仅原网页</span>}

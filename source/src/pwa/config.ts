@@ -5,9 +5,3 @@
  * A client ID is not a secret; it only works from the URLs registered with it.
  */
 export const GOOGLE_CLIENT_ID = '447167454630-glvdr0k72s75ojb2b6unqrif3osklsha.apps.googleusercontent.com'
-
-/**
- * Optional default CORS proxy URL for 坚果云 / WebDAV in the mobile PWA (deploy proxy/cloudflare-worker.js
- * or proxy/edgeone-function.js and paste its HTTPS URL here; users can also set one on the login screen).
- */
-export const WEBDAV_PROXY_URL = ''

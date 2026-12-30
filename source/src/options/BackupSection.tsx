@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { exportBackup, importBackup } from '../shared/backup'
 
-/** Backup export / import (.zip) section in Settings: full local backup & lossless migration between Google Drive / 坚果云 / accounts. */
+/** Backup export / import (.zip) section in Settings: full local backup & lossless migration between Google accounts. */
 export function BackupSection({ connected }: { connected: boolean }) {
   const [includeRemote, setIncludeRemote] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -54,7 +54,7 @@ export function BackupSection({ connected }: { connected: boolean }) {
     <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-5">
       <h2 className="mb-2 text-sm font-semibold">备份与迁移（导出 / 导入）</h2>
       <p className="mb-3 text-xs leading-relaxed text-gray-500">
-        打包导出全部文章、贴图笔记、PDF、电子书、高亮、阅读进度和查询记录（标准 <code>.zip</code>）。切换不同账号或不同网盘时本机旧缓存会自动清空；如需把旧账号数据搬家到新网盘（如 Google Drive ↔ 坚果云），先在旧账号点「导出备份」，切到新账号后再「导入备份」即可完整迁移。
+        打包导出全部文章、贴图笔记、PDF、电子书、高亮、阅读进度和查询记录（标准 <code>.zip</code>）。切换不同 Google 账号时本机旧缓存会自动清空；如需把旧账号数据搬家到新账号，先在旧账号点「导出备份」，切到新账号后再「导入备份」即可完整迁移。
       </p>
       {connected && (
         <label className="mb-3 flex items-center gap-2 text-xs text-gray-600">

@@ -10,8 +10,7 @@ import { OcrSettings } from './OcrSettings'
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODELS } from '../ai/deepseek'
 import { OPENAI_BASE_URL, OPENAI_MODELS } from '../ai/openai'
 import { OLLAMA_BASE_URL, OLLAMA_MODELS } from '../ai/ollama'
-import { CUSTOM_CLIENT_ID_KEY, WEBDAV_CONFIG_KEY, providerLabel, type CloudProvider, type DriveState } from '../background/drive'
-import { JIANGUOYUN_URL, type WebDavConfig } from '../shared/webdav'
+import { CUSTOM_CLIENT_ID_KEY, type DriveState } from '../background/drive'
 
 const PROVIDERS: { id: ProviderId; name: string; desc: string; models: string[]; defaultModel: string }[] = [
   { id: 'deepseek', name: 'DeepSeek', desc: '高性价比云端模型', models: DEEPSEEK_MODELS, defaultModel: 'deepseek-v4-flash' },
@@ -31,37 +30,24 @@ export function Settings() {
   const [expanded, setExpanded] = useState<number | null>(null)
   const [drive, setDrive] = useState<DriveState>({ connected: false, status: '未连接' })
   const [driveBusy, setDriveBusy] = useState(false)
-  const [cloudTab, setCloudTab] = useState<CloudProvider>('google')
-  const [davUrl, setDavUrl] = useState(JIANGUOYUN_URL)
-  const [davUser, setDavUser] = useState('')
-  const [davPass, setDavPass] = useState('')
   const [customClientId, setCustomClientId] = useState('')
   const [clientSaved, setClientSaved] = useState(false)
   const [copiedRedirect, setCopiedRedirect] = useState(false)
   const redirectUri = chrome.identity?.getRedirectURL?.() ?? ''
 
   useEffect(() => {
-    const show = (s?: DriveState) => {
-      if (!s) return
-      setDrive(s)
-      if (s.connected && s.provider) setCloudTab(s.provider)
-    }
-    void chrome.storage.local.get(['driveState', CUSTOM_CLIENT_ID_KEY, WEBDAV_CONFIG_KEY]).then((d) => {
-      show(d.driveState)
+    void chrome.storage.local.get(['driveState', CUSTOM_CLIENT_ID_KEY]).then((d) => {
+      if (d.driveState) setDrive(d.driveState)
       setCustomClientId(String(d[CUSTOM_CLIENT_ID_KEY] ?? ''))
-      const dav = d[WEBDAV_CONFIG_KEY] as Partial<WebDavConfig> | undefined
-      if (dav?.url) setDavUrl(dav.url)
-      if (dav?.username) setDavUser(dav.username)
-      if (dav?.password) setDavPass(dav.password)
     })
     const listener = (c: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === 'local' && c.driveState) show(c.driveState.newValue)
+      if (area === 'local' && c.driveState) setDrive(c.driveState.newValue)
       if (area === 'local' && c[CUSTOM_CLIENT_ID_KEY]) setCustomClientId(String(c[CUSTOM_CLIENT_ID_KEY].newValue ?? ''))
     }
     chrome.storage.onChanged.addListener(listener)
     return () => chrome.storage.onChanged.removeListener(listener)
   }, [])
-  const driveCall = async (type: 'DRIVE_CONNECT' | 'WEBDAV_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW', extra?: object) => {
+  const driveCall = async (type: 'DRIVE_CONNECT' | 'DRIVE_DISCONNECT' | 'DRIVE_SYNC_NOW', extra?: object) => {
     setDriveBusy(true)
     try { setDrive(await chrome.runtime.sendMessage({ type, ...extra })) } finally { setDriveBusy(false) }
   }
@@ -279,9 +265,9 @@ export function Settings() {
           </div>
         </section>
 
-        {/* Lookup history + Cloud sync (Google Drive / 坚果云 WebDAV) */}
+        {/* Lookup history + Google Drive sync */}
         <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-5">
-          <h2 className="mb-3 text-sm font-semibold">查询记录与云同步（Google Drive / 坚果云）</h2>
+          <h2 className="mb-3 text-sm font-semibold">查询记录与 Google Drive 同步</h2>
           <label className="mb-4 flex items-center gap-2 text-sm">
             <input type="checkbox" className="h-4 w-4 accent-[#2563EB]" checked={settings.autoSaveHistory !== false}
               onChange={(e) => update({ autoSaveHistory: e.target.checked })} />
@@ -289,111 +275,55 @@ export function Settings() {
           </label>
           <HistorySection />
 
-          {/* Active connection status */}
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
             <span className="rounded-lg bg-gray-100 px-3 py-1.5">
-              {drive.connected ? `${providerLabel(drive.provider)}：${drive.status}${drive.email ? `（${drive.email}）` : ''}` : `云同步：${drive.status}`}
+              Google Drive：{drive.status}{drive.email ? `（${drive.email}）` : ''}
             </span>
-            {drive.connected && (
+            {drive.connected ? (
               <>
                 <button disabled={driveBusy} onClick={() => driveCall('DRIVE_SYNC_NOW')} className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50">立即同步</button>
                 <button disabled={driveBusy} onClick={() => driveCall('DRIVE_DISCONNECT')} className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50">断开</button>
+              </>
+            ) : (
+              <>
+                <button disabled={driveBusy} onClick={() => driveCall('DRIVE_CONNECT')} className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50">连接 Google Drive</button>
+                {!customClientId.trim() && (
+                  <button disabled={driveBusy} onClick={() => driveCall('DRIVE_CONNECT', { mode: 'web' })} className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50 disabled:opacity-50"
+                    title="弹出 Google 登录窗口，选择任意 Google 账户登录（Edge / Brave 或非当前 Chrome 账户适用）">选择其他 Google 账户</button>
+                )}
               </>
             )}
             {drive.lastSync && <span className="text-xs text-gray-500">上次同步：{new Date(drive.lastSync).toLocaleString('zh-CN')}</span>}
           </div>
 
-          {/* Two-provider picker */}
-          <div className="mb-3 grid grid-cols-2 gap-2.5">
-            {([
-              ['google', 'Google Drive', '免费 15 GB，手机版直连同步'],
-              ['webdav', '坚果云 / WebDAV', '国内直连速度快，支持 NAS / Alist'],
-            ] as const).map(([id, name, desc]) => (
-              <button key={id} type="button" onClick={() => setCloudTab(id)}
-                className={`rounded-xl border-2 p-2.5 text-left transition ${cloudTab === id ? 'border-[#2563EB] bg-[#EFF4FE]' : 'border-gray-200 hover:border-gray-300'}`}>
-                <div className="flex items-center gap-1.5 text-sm font-semibold">
-                  <span>{name}</span>
-                  {drive.connected && (drive.provider ?? 'google') === id && <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">使用中</span>}
-                </div>
-                <div className="mt-0.5 text-xs text-gray-500">{desc}</div>
-              </button>
-            ))}
-          </div>
-
-          {cloudTab === 'google' ? (
-            <div>
-              {!drive.connected ? (
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <button disabled={driveBusy} onClick={() => driveCall('DRIVE_CONNECT')} className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50">连接 Google Drive</button>
-                  {!customClientId.trim() && (
-                    <button disabled={driveBusy} onClick={() => driveCall('DRIVE_CONNECT', { mode: 'web' })} className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50 disabled:opacity-50"
-                      title="弹出 Google 登录窗口，选择任意 Google 账户登录（Edge / Brave 或非当前 Chrome 账户适用）">选择其他 Google 账户</button>
-                  )}
-                </div>
-              ) : (drive.provider ?? 'google') !== 'google' && (
-                <p className="text-xs text-amber-700">当前正在使用坚果云同步；如需切换到 Google Drive，请先点上面的「断开」。</p>
-              )}
-              <details className="mt-3 rounded-xl border border-gray-200 bg-gray-50/70 px-3 py-2 text-xs text-gray-600">
-                <summary className="cursor-pointer select-none font-medium text-gray-700">
-                  高级：自定义 Google OAuth Client ID{customClientId.trim() ? '（已启用）' : '（可选）'}
-                </summary>
-                <p className="mt-2 leading-relaxed text-gray-500">
-                  留空时使用内置配置，支持任意已授权的 Google 账户登录。如果你想使用自己的 Google Cloud 项目，在控制台创建一个「Web 应用」类型的 OAuth 客户端 ID，并把下方重定向 URI 加入「已获授权的重定向 URI」，然后把 Client ID 填在这里：
-                </p>
-                {redirectUri && (
-                  <div className="mt-2 flex items-center gap-2">
-                    <code className="min-w-0 flex-1 truncate rounded border border-gray-200 bg-white px-2 py-1 text-[11px] text-gray-700" title={redirectUri}>{redirectUri}</code>
-                    <button type="button" onClick={() => { void navigator.clipboard.writeText(redirectUri); setCopiedRedirect(true); setTimeout(() => setCopiedRedirect(false), 2000) }}
-                      className="flex-none rounded border border-gray-300 bg-white px-2 py-1 text-[11px] hover:bg-gray-50">{copiedRedirect ? '已复制 ✓' : '复制 URI'}</button>
-                  </div>
-                )}
-                <div className="mt-2 flex items-center gap-2">
-                  <input type="text" value={customClientId} onChange={(e) => { setCustomClientId(e.target.value); setClientSaved(false) }}
-                    placeholder="xxx.apps.googleusercontent.com（留空使用默认）"
-                    className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#2563EB]" />
-                  <button type="button" onClick={() => void saveClientId()} className="flex-none rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs text-white hover:bg-[#1D4ED8]">保存</button>
-                  {clientSaved && <span className="flex-none text-emerald-600">已保存 ✓</span>}
-                </div>
-                <p className="mt-1.5 text-[11px] text-gray-400">切换 Client ID 后，请先点「断开」再重新连接 Google Drive；手机版（PWA）也需填入同一个项目下的 Web Client ID。</p>
-              </details>
+          <details className="mt-3 rounded-xl border border-gray-200 bg-gray-50/70 px-3 py-2 text-xs text-gray-600">
+            <summary className="cursor-pointer select-none font-medium text-gray-700">
+              高级：自定义 Google OAuth Client ID{customClientId.trim() ? '（已启用）' : '（可选）'}
+            </summary>
+            <p className="mt-2 leading-relaxed text-gray-500">
+              留空时使用内置配置，支持任意已授权的 Google 账户登录。如果你想使用自己的 Google Cloud 项目，在控制台创建一个「Web 应用」类型的 OAuth 客户端 ID，并把下方重定向 URI 加入「已获授权的重定向 URI」，然后把 Client ID 填在这里：
+            </p>
+            {redirectUri && (
+              <div className="mt-2 flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded border border-gray-200 bg-white px-2 py-1 text-[11px] text-gray-700" title={redirectUri}>{redirectUri}</code>
+                <button type="button" onClick={() => { void navigator.clipboard.writeText(redirectUri); setCopiedRedirect(true); setTimeout(() => setCopiedRedirect(false), 2000) }}
+                  className="flex-none rounded border border-gray-300 bg-white px-2 py-1 text-[11px] hover:bg-gray-50">{copiedRedirect ? '已复制 ✓' : '复制 URI'}</button>
+              </div>
+            )}
+            <div className="mt-2 flex items-center gap-2">
+              <input type="text" value={customClientId} onChange={(e) => { setCustomClientId(e.target.value); setClientSaved(false) }}
+                placeholder="xxx.apps.googleusercontent.com（留空使用默认）"
+                className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#2563EB]" />
+              <button type="button" onClick={() => void saveClientId()} className="flex-none rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs text-white hover:bg-[#1D4ED8]">保存</button>
+              {clientSaved && <span className="flex-none text-emerald-600">已保存 ✓</span>}
             </div>
-          ) : (
-            <div className="space-y-2.5 text-sm">
-              {drive.connected && (drive.provider ?? 'google') !== 'webdav' && (
-                <p className="text-xs text-amber-700">当前正在使用 Google Drive 同步；如需切换到坚果云，请先点上面的「断开」。</p>
-              )}
-              <div>
-                <label className="mb-1 block text-xs text-gray-500">WebDAV 服务器地址</label>
-                <input type="url" value={davUrl} onChange={(e) => setDavUrl(e.target.value)} placeholder={JIANGUOYUN_URL}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]" />
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="mb-1 block text-xs text-gray-500">坚果云账号（邮箱）</label>
-                  <input type="text" value={davUser} onChange={(e) => setDavUser(e.target.value)} placeholder="name@example.com" autoComplete="username"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]" />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-gray-500">应用密码（非登录密码）</label>
-                  <input type="password" value={davPass} onChange={(e) => setDavPass(e.target.value)} placeholder="16 位应用密码" autoComplete="current-password"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-[#2563EB]" />
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" disabled={driveBusy || (drive.connected && (drive.provider ?? 'google') !== 'webdav')}
-                  onClick={() => driveCall('WEBDAV_CONNECT', { config: { url: davUrl, username: davUser, password: davPass } })}
-                  className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-white hover:bg-[#1D4ED8] disabled:opacity-50">
-                  {drive.connected && drive.provider === 'webdav' ? '更新并重新连接' : '连接坚果云'}
-                </button>
-                <span className="text-xs text-gray-400">在坚果云网页版「账户信息 → 安全选项 → 第三方应用管理」添加应用获取密码</span>
-              </div>
-            </div>
-          )}
+            <p className="mt-1.5 text-[11px] text-gray-400">切换 Client ID 后，请先点「断开」再重新连接 Google Drive；手机版（PWA）也需填入同一个项目下的 Web Client ID。</p>
+          </details>
 
           {drive.lastError && <p className="mt-2 text-xs text-red-600">{drive.lastError}</p>}
           <p className="mt-3 text-xs text-gray-400">
-            保存的正文和笔记（<code>MarkRead/pages</code>）、查询记录和带笔记/解释的高亮都存放在你所选网盘的 <code>MarkRead</code> 文件夹中。
-            每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，首次连接后自动上传。切换到其他账号或网盘时，会自动清空本机旧账号缓存并拉取新账号数据（不影响旧账号云端文件）。
+            保存的正文和笔记（<code>MarkRead/pages</code>）、查询记录和带笔记/解释的高亮都存放在你 Google Drive 的 <code>MarkRead</code> 文件夹中。
+            每 15 分钟、改动后约 20 秒、启动时以及点「立即同步」时同步；未连接时保存的正文会先暂存在本机，首次连接后自动上传。切换到其他 Google 账户时，会自动清空本机旧账号缓存并拉取新账号数据（不影响旧账号云端文件）。
           </p>
         </section>
 

@@ -151,7 +151,7 @@ export function parseImportedHtml(raw: string, filename: string): ParsedImported
 
 /**
  * Local PDFs, e-books and HTML files into 稍后阅读:
- * - PDFs & e-books are kept as Blobs in IndexedDB and uploaded as-is to Drive/WebDAV.
+ * - PDFs & e-books are kept as Blobs in IndexedDB and uploaded as-is to Google Drive.
  * - HTML files are imported directly as native web articles (with TOC, editing, highlights & vocab support).
  */
 export async function importFiles(

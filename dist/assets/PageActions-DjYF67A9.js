@@ -1,7 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports, S as SAVED_PAGES_KEY } from "./idb-ufl7348O.js";
 import { u as useDismiss, o as onPlainKey, a as onAltKey, t as tagsOf, b as isStarred, s as setDone, S as StarButton, c as setStarred, d as countTags, D as DOCS_TAG, e as setArchived, f as setTags } from "./useDismiss-DQ8N-FhR.js";
 import { l as listPages } from "./pages-Bb27ehRx.js";
-import { i as isDone, s as shelfOf, b as isGoogleDriveFile, c as shelfNames, d as SHELF_MAX, S as SHELVES_KEY, m as matchShelf, e as addShelf, f as setShelf } from "./webdav-LizOKVou.js";
+import { i as isDone, s as shelfOf, b as shelfNames, c as SHELF_MAX, S as SHELVES_KEY, m as matchShelf, d as addShelf, e as setShelf } from "./shelves-DWDCygS9.js";
 async function askAndDelete(p) {
   if (!confirm(`删除「${p.title}」？Google Drive 上的文件也会移到回收站，其他设备上同样消失。`)) return false;
   const res = await chrome.runtime.sendMessage({ type: "PAGE_DELETE", id: p.id }).catch((e) => ({ ok: false, error: String(e) }));
@@ -90,7 +90,7 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
   const saveTags = act(() => void setTags({ [p.id]: split(draft) }));
   const convertible = inListPage() && (p.kind === "pdf" || p.kind === "ebook" && p.format !== "cbz");
   const ocrConvertible = inListPage() && p.kind === "pdf";
-  const hasGoogleFile = isGoogleDriveFile(p.driveFileId);
+  const hasGoogleFile = !!p.driveFileId && !p.driveFileId.startsWith("dav:");
   const other = !!original || !!refetch || convertible || ocrConvertible || hasGoogleFile;
   const foldable = isStarred(p) || !!p.archived;
   const shelves = shelfNames(pages, [...empty.star ?? [], ...empty.archive ?? []]);

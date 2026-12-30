@@ -5,9 +5,7 @@ import { normalizeUrl } from '../shared/pages'
 import type { Prefs } from '../shared/readerPrefs'
 import { AiSettings } from './AiSettings'
 import { cachedArticleIds, clearAllCache, contentVersion, getCachedPages, getKv, pruneArticles, putCachedArticle, setCachedPages, setKv, type CachedArticle } from './cache'
-import { activeProvider, configured, connectWebDav, editInbox, everSignedIn, fetchAccountEmail, fetchInbox, fetchPages, getCustomClientId, hasToken, NeedAuth, redirectUri, saveArticle, setCustomClientId, signIn, signOut, takeRedirect, updatePage, type CloudProvider } from './google'
-import { WEBDAV_PROXY_URL } from './config'
-import { JIANGUOYUN_URL } from '../shared/webdav'
+import { configured, editInbox, everSignedIn, fetchAccountEmail, fetchInbox, fetchPages, getCustomClientId, hasToken, NeedAuth, redirectUri, saveArticle, setCustomClientId, signIn, signOut, takeRedirect, updatePage } from './google'
 import { AddLink, InboxSection, pendingAdd, takeAddParam } from './Inbox'
 import { List } from './List'
 import { resetMarks, syncMarks } from './marks'
@@ -141,7 +139,7 @@ export function App() {
   const sync = useCallback(async () => {
     if (!configured() || syncingRef.current) return
     if (!hasToken()) {
-      if (everSignedIn() && activeProvider() === 'google') signIn(true) // renew quietly (a quick trip to Google and back)
+      if (everSignedIn()) signIn(true) // renew quietly (a quick trip to Google and back)
       else setNeedLogin(true)
       return
     }
@@ -170,7 +168,7 @@ export function App() {
       setNeedLogin(false)
     } catch (e) {
       if (e instanceof NeedAuth) {
-        if (everSignedIn() && activeProvider() === 'google') signIn(true)
+        if (everSignedIn()) signIn(true)
         else { setNeedLogin(true); setStatus(e.message) }
       }
       else setStatus(navigator.onLine ? (e instanceof Error ? e.message : String(e)) : '没有网络，显示的是上次同步的列表。')
@@ -185,7 +183,7 @@ export function App() {
     if (!configured() || !navigator.onLine || syncingRef.current) return
     if (hasToken()) { void sync(); return }
     if (!everSignedIn()) { setNeedLogin(true); return }
-    if (!canRedirect || signError || activeProvider() !== 'google') return
+    if (!canRedirect || signError) return
     const lastTry = Number(sessionStorage.getItem(AUTO_AUTH_KEY) || 0)
     if (Date.now() - lastTry < 30_000) return
     sessionStorage.setItem(AUTO_AUTH_KEY, String(Date.now()))
@@ -237,19 +235,7 @@ export function App() {
   }
 
   if (needLogin && !pages) {
-    return (
-      <LoginScreen signError={signError ?? status} onWebDavLogin={async (switched) => {
-        if (switched) {
-          await clearAllCache()
-          resetMarks()
-          clearReading()
-          setInboxState([])
-          setOffline(new Set())
-        }
-        setNeedLogin(false)
-        void sync()
-      }} />
-    )
+    return <LoginScreen signError={signError ?? status} />
   }
 
   const savedUrls = new Set((pages ?? []).map((p) => normalizeUrl(p.url)))
@@ -262,95 +248,37 @@ export function App() {
     onShelf={(p, shelf) => void writePage(p.id, { shelf }, (ps) => ps.map((x) => x.id === p.id ? { ...x, shelf } : x))} />{toastView}</>
 }
 
-function LoginScreen({ signError, onWebDavLogin }: { signError?: string; onWebDavLogin: (switched: boolean) => Promise<void> }) {
-  const [tab, setTab] = useState<CloudProvider>('google')
+function LoginScreen({ signError }: { signError?: string }) {
   const [clientId, setClientId] = useState(getCustomClientId)
   const [saved, setSaved] = useState(false)
-  const [davUrl, setDavUrl] = useState(JIANGUOYUN_URL)
-  const [davUser, setDavUser] = useState('')
-  const [davPass, setDavPass] = useState('')
-  const [davProxy, setDavProxy] = useState(WEBDAV_PROXY_URL)
-  const [davBusy, setDavBusy] = useState(false)
-  const [davErr, setDavErr] = useState<string>()
-  const loginDav = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setDavBusy(true)
-    setDavErr(undefined)
-    try {
-      const { switched } = await connectWebDav({ url: davUrl, username: davUser, password: davPass, proxyUrl: davProxy })
-      await onWebDavLogin(switched)
-    } catch (err) {
-      setDavErr(err instanceof Error ? err.message : String(err))
-    } finally {
-      setDavBusy(false)
-    }
-  }
-  const field = 'w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-[15px] outline-none focus:border-[#2563EB] focus:bg-white'
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
       <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#2563EB] text-3xl font-bold text-white">I</div>
       <h1 className="text-xl font-semibold">MarkRead 手机版</h1>
-      <p className="text-sm text-gray-500">选择与电脑扩展相同的网盘登录，同步你自己的文章和笔记。</p>
+      <p className="text-sm text-gray-500">使用与电脑扩展相同的 Google 账户登录，同步你自己的文章和笔记。</p>
 
-      <div className="grid w-full grid-cols-2 gap-2">
-        {([['google', 'Google Drive'], ['webdav', '坚果云 / WebDAV']] as const).map(([id, label]) => (
-          <button key={id} type="button" onClick={() => setTab(id)}
-            className={`rounded-xl border-2 py-2.5 text-sm font-medium ${tab === id ? 'border-[#2563EB] bg-blue-50 text-[#2563EB]' : 'border-gray-200 text-gray-600'}`}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'google' ? (
-        <div className="w-full space-y-3">
-          {signError && <p className="text-sm text-red-600">{signError}</p>}
-          <button onClick={() => signIn(false)} className="w-full rounded-xl bg-[#2563EB] px-4 py-3 font-medium text-white">用 Google 登录</button>
-          <p className="text-xs text-gray-400">只请求访问 MarkRead 自己创建的文件，看不到你 Drive 里的其他内容。</p>
-          <details className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-left text-xs text-gray-600">
-            <summary className="cursor-pointer select-none font-medium text-gray-700">
-              高级：使用自己的 Google Client ID{clientId ? '（已启用）' : '（可选）'}
-            </summary>
-            <p className="mt-2 leading-relaxed text-gray-500">
-              留空使用默认配置。如需使用自己的 Google Cloud 项目，把下方地址加到「已获授权的重定向 URI」，再填入 Web Client ID：
-            </p>
-            <code className="mt-1.5 block break-all rounded border border-gray-200 bg-white px-2 py-1 text-[11px] text-gray-700">{redirectUri()}</code>
-            <div className="mt-2 flex gap-2">
-              <input type="text" value={clientId} onChange={(e) => { setClientId(e.target.value); setSaved(false) }}
-                placeholder="xxx.apps.googleusercontent.com（留空默认）"
-                className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#2563EB]" />
-              <button type="button" onClick={() => { setCustomClientId(clientId); setClientId(getCustomClientId()); setSaved(true); setTimeout(() => setSaved(false), 2000) }}
-                className="shrink-0 rounded-lg bg-[#2563EB] px-3 py-1.5 text-white">保存</button>
-            </div>
-            {saved && <p className="mt-1 text-emerald-600">已保存 ✓</p>}
-          </details>
-        </div>
-      ) : (
-        <form onSubmit={(e) => void loginDav(e)} className="w-full space-y-2.5 text-left">
-          <div>
-            <label className="mb-1 block text-xs text-gray-500">WebDAV 服务器地址</label>
-            <input className={field} type="url" value={davUrl} onChange={(e) => setDavUrl(e.target.value)} placeholder={JIANGUOYUN_URL} required />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-gray-500">坚果云账号（邮箱）</label>
-            <input className={field} type="text" autoComplete="username" value={davUser} onChange={(e) => setDavUser(e.target.value)} placeholder="name@example.com" required />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-gray-500">应用密码（非登录密码）</label>
-            <input className={field} type="password" autoComplete="current-password" value={davPass} onChange={(e) => setDavPass(e.target.value)} placeholder="在坚果云安全选项中生成" required />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-gray-500">跨域代理地址（连坚果云必填；自建支持 CORS 的 NAS 可留空）</label>
-            <input className={field} type="url" value={davProxy} onChange={(e) => setDavProxy(e.target.value)} placeholder="https://你的边缘代理地址" />
-          </div>
-          {davErr && <p className="text-sm text-red-600">{davErr}</p>}
-          <button type="submit" disabled={davBusy} className="w-full rounded-xl bg-[#2563EB] px-4 py-3 font-medium text-white disabled:opacity-60">
-            {davBusy ? '正在连接…' : '登录坚果云 / WebDAV'}
-          </button>
-          <p className="text-xs leading-relaxed text-gray-400">
-            应用密码只存在这台手机本地；手机网页受浏览器跨域限制，连接坚果云时可用仓库 <code>proxy/</code> 中的免费 EdgeOne / Cloudflare 脚本做无状态转发。
+      <div className="w-full space-y-3">
+        {signError && <p className="text-sm text-red-600">{signError}</p>}
+        <button onClick={() => signIn(false)} className="w-full rounded-xl bg-[#2563EB] px-4 py-3 font-medium text-white">用 Google 登录</button>
+        <p className="text-xs text-gray-400">只请求访问 MarkRead 自己创建的文件，看不到你 Drive 里的其他内容。</p>
+        <details className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-left text-xs text-gray-600">
+          <summary className="cursor-pointer select-none font-medium text-gray-700">
+            高级：使用自己的 Google Client ID{clientId ? '（已启用）' : '（可选）'}
+          </summary>
+          <p className="mt-2 leading-relaxed text-gray-500">
+            留空使用默认配置。如需使用自己的 Google Cloud 项目，把下方地址加到「已获授权的重定向 URI」，再填入 Web Client ID：
           </p>
-        </form>
-      )}
+          <code className="mt-1.5 block break-all rounded border border-gray-200 bg-white px-2 py-1 text-[11px] text-gray-700">{redirectUri()}</code>
+          <div className="mt-2 flex gap-2">
+            <input type="text" value={clientId} onChange={(e) => { setClientId(e.target.value); setSaved(false) }}
+              placeholder="xxx.apps.googleusercontent.com（留空默认）"
+              className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#2563EB]" />
+            <button type="button" onClick={() => { setCustomClientId(clientId); setClientId(getCustomClientId()); setSaved(true); setTimeout(() => setSaved(false), 2000) }}
+              className="shrink-0 rounded-lg bg-[#2563EB] px-3 py-1.5 text-white">保存</button>
+          </div>
+          {saved && <p className="mt-1 text-emerald-600">已保存 ✓</p>}
+        </details>
+      </div>
     </div>
   )
 }

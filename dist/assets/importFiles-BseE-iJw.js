@@ -3,7 +3,6 @@ import { c as BOOK_ACCEPT, d as bookFormat, l as listPages, i as isFileEntry, g 
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { b as putArticle } from "./idb-ufl7348O.js";
 import { t as tagNew } from "./tagQueue-lCHsH8Ym.js";
-import "./history-7GHG0gtK.js";
 const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function buildCleanHtml(a) {
   const savedAt = new Date(a.savedAt);
@@ -1499,17 +1498,12 @@ async function importFiles(files, tags, onProgress, opts) {
   ].filter(Boolean).join("");
   return { message, failed: errors.length > 0, lastId };
 }
-const CUSTOM_CLIENT_ID_KEY = "driveClientId";
-const WEBDAV_CONFIG_KEY = "webdavConfig";
-const providerLabel = (p) => p === "webdav" ? "坚果云" : "Google Drive";
 export {
   AIError as A,
-  CUSTOM_CLIENT_ID_KEY as C,
   DEEPSEEK_MODELS as D,
   IMPORT_ACCEPT as I,
   MINERU_MODELS as M,
   OCR_CONFIG_KEY as O,
-  WEBDAV_CONFIG_KEY as W,
   buildZip as a,
   buildCleanHtml as b,
   MISTRAL_OCR_MODEL as c,
@@ -1519,15 +1513,14 @@ export {
   OLLAMA_MODELS as g,
   OLLAMA_BASE_URL as h,
   importFiles as i,
-  providerLabel as j,
-  createOllamaProvider as k,
+  createOllamaProvider as j,
+  createOpenAIProvider as k,
   loadOcrConfig as l,
-  createOpenAIProvider as m,
-  createDeepSeekProvider as n,
+  createDeepSeekProvider as m,
+  fileExcerpt as n,
   ocrProviderLabel as o,
   parsePageHtml as p,
-  fileExcerpt as q,
+  ocr as q,
   readZip as r,
-  saveOcrConfig as s,
-  ocr as t
+  saveOcrConfig as s
 };

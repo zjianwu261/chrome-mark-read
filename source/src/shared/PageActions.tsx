@@ -9,7 +9,6 @@ import { SHELVES_KEY, SHELF_MAX, addShelf, matchShelf, setShelf, shelfNames, she
 import { StarButton, isStarred } from './Star'
 import { DOCS_TAG, countTags, setTags, tagsOf } from './tags'
 import { useDismiss } from './useDismiss'
-import { isGoogleDriveFile } from './webdav'
 
 /** Shown on the right of the 稍后阅读 page (not in a tab of its own). */
 export const inListPage = () => window.parent !== window
@@ -110,7 +109,7 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
 
   const convertible = inListPage() && (p.kind === 'pdf' || (p.kind === 'ebook' && p.format !== 'cbz'))
   const ocrConvertible = inListPage() && p.kind === 'pdf'
-  const hasGoogleFile = isGoogleDriveFile(p.driveFileId)
+  const hasGoogleFile = !!p.driveFileId && !p.driveFileId.startsWith('dav:')
   const other = !!original || !!refetch || convertible || ocrConvertible || hasGoogleFile
   const foldable = isStarred(p) || !!p.archived
   const shelves = shelfNames(pages, [...(empty.star ?? []), ...(empty.archive ?? [])])

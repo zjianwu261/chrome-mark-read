@@ -2,7 +2,7 @@
  * Full backup export / import (.zip) for MarkRead:
  * Packs pages.json, highlights.json, reading.json, history.json, shelves.json, and all saved
  * articles / notes / PDFs / e-books under `pages/<id>.<ext>`.
- * Useful for local backup and lossless migration between Google Drive, 坚果云 (WebDAV), or different accounts.
+ * Useful for local backup and lossless migration between different Google accounts.
  */
 import { buildCleanHtml, parsePageHtml } from '../background/pageHtml'
 import { BOOK_MIME, isFileEntry } from './books'

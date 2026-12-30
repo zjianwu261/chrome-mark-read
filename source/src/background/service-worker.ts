@@ -15,8 +15,7 @@ import { getProvider } from '../ai/provider'
 import { AIError } from '../ai/types'
 import { reconcileHighlights, startHighlightSync, LOCAL_HL_PREFIX, TOMBSTONES_KEY } from '../shared/sync'
 import { addHistory, HISTORY_REV_KEY, type HistoryInput } from '../shared/history'
-import { clearInterruptedSync, connect, connectWebDav, disconnect, downloadPage, getDriveState, pollInbox, scheduleSync, syncNow } from './drive'
-import type { WebDavConfig } from '../shared/webdav'
+import { clearInterruptedSync, connect, disconnect, downloadPage, getDriveState, pollInbox, scheduleSync, syncNow } from './drive'
 import { PAGES_REV_KEY, deletePage, migratePages } from '../shared/pages'
 import { openSavedPages } from '../shared/openSaved'
 import { TAG_QUEUE_KEY, hasNewJobs, runTagQueue } from '../shared/tagQueue'
@@ -140,7 +139,6 @@ interface Requests {
   PAGE_REFETCH: { id: string }
   PAGE_DELETE: { id: string }
   DRIVE_CONNECT: { mode?: 'chrome' | 'web' }
-  WEBDAV_CONNECT: { config: WebDavConfig }
   DRIVE_DISCONNECT: object
   DRIVE_SYNC_NOW: object
   DRIVE_STATE: object
@@ -164,7 +162,6 @@ const handlers: { [K in keyof Requests]: Handler<Requests[K]> } = {
   PAGE_REFETCH: (m) => refetchPage(m.id),
   PAGE_DELETE: async (m) => { await deletePage(m.id); void syncNow(); return { ok: true } },
   DRIVE_CONNECT: (m) => connect(m.mode ? { mode: m.mode } : undefined),
-  WEBDAV_CONNECT: (m) => connectWebDav(m.config),
   DRIVE_DISCONNECT: () => disconnect(),
   DRIVE_SYNC_NOW: () => syncNow(),
   DRIVE_STATE: () => getDriveState(),

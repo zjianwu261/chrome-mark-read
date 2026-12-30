@@ -26,7 +26,6 @@ import { MIN_READ, READING_FILE, mergeReading, sameReading, type ReadingEntry, t
 import { READ_POS_PREFIX, type ReadPos } from '../shared/readPos'
 import { SHELVES_KEY } from '../shared/shelves'
 import { TAG_QUEUE_KEY } from '../shared/tagQueue'
-import { WebDavAuthError, WebDavClient, davIdOf, davPathOf, isDavFile, isGoogleDriveFile, normalizeDavBase, type WebDavConfig } from '../shared/webdav'
 export { mergeHighlights, mergeMark, type HighlightsFile } from '../shared/highlightsMerge'
 
 const FOLDER = 'MarkRead'
@@ -34,33 +33,21 @@ const STATE_KEY = 'driveState'
 const TEST_KEY = '__driveTest'
 const WEB_TOKEN_KEY = 'driveWebToken'
 export const CUSTOM_CLIENT_ID_KEY = 'driveClientId'
-export const WEBDAV_CONFIG_KEY = 'webdavConfig'
 export const LAST_ACCOUNT_KEY = 'lastCloudAccount'
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 
-export type CloudProvider = 'google' | 'webdav'
-export const providerLabel = (p?: CloudProvider) => p === 'webdav' ? '坚果云' : 'Google Drive'
-
 export interface DriveState {
   connected: boolean
-  /** Connected cloud provider (defaults to 'google' for older stored state). */
-  provider?: CloudProvider
   /** Human-readable Chinese status line. */
   status: string
   syncing?: boolean
   lastSync?: string
   lastError?: string
-  /** Connected account (Google email or WebDAV username). */
+  /** Connected Google account email. */
   email?: string
   /** 'chrome' = chrome.identity.getAuthToken, 'web' = launchWebAuthFlow (Edge/Brave/other Google accounts/custom Client ID). */
   authMode?: 'chrome' | 'web'
-}
-
-export const getWebDavConfig = async (): Promise<WebDavConfig | undefined> => {
-  const raw = (await chrome.storage.local.get(WEBDAV_CONFIG_KEY))[WEBDAV_CONFIG_KEY] as Partial<WebDavConfig> | undefined
-  if (!raw?.url || !raw?.username) return undefined
-  return { url: normalizeDavBase(raw.url), username: raw.username.trim(), password: String(raw.password ?? ''), folder: raw.folder?.trim() || FOLDER }
 }
 
 /** Tests: storage.local `__driveTest` = {base, token, debounceMs?} points the sync at a fake Drive. */
@@ -111,7 +98,7 @@ async function webAuth(interactive: boolean, opts: { loginHint?: string; selectA
   if (p.get('state') !== state) throw new Error('登录返回的数据不匹配，请重试')
   const err = p.get('error')
   if (err) {
-    if (err === 'access_denied') throw new NeedAuth('Google 拒绝了授权：如果是「此应用未通过验证 / 正在测试」，需开发者在 Google Cloud 发布应用或把你的邮箱加入测试用户；也可在设置「高级」填入自己的 Google Client ID，或改用坚果云同步。')
+    if (err === 'access_denied') throw new NeedAuth('Google 拒绝了授权：如果是「此应用未通过验证 / 正在测试」，需开发者在 Google Cloud 发布应用或把你的邮箱加入测试用户；也可在设置「高级」填入自己的 Google Client ID。')
     if (/cancel|interaction_required|login_required|consent_required/i.test(err)) throw new NeedAuth('没有完成授权')
     throw new Error(`Google 授权失败：${err}`)
   }
@@ -176,9 +163,8 @@ async function fetchAccountEmail(): Promise<string | undefined> {
 
 interface DriveFile { id: string; name: string; md5Checksum?: string }
 
-/** Minimal remote file backend implemented by both Google Drive and 坚果云 / WebDAV. */
+/** Minimal remote file backend for Google Drive. */
 interface CloudBackend {
-  readonly kind: CloudProvider
   ensureRoot(): Promise<string>
   ensurePagesFolder(root: string): Promise<string>
   listRoot(root: string): Promise<DriveFile[]>
@@ -190,21 +176,22 @@ interface CloudBackend {
   fetchAccountLabel(): Promise<string | undefined>
 }
 
+const isDriveId = (id?: string) => !!id && !id.startsWith('dav:')
+
 const googleBackend: CloudBackend = {
-  kind: 'google',
   ensureRoot: () => ensureFolder(FOLDER, 'root'),
   ensurePagesFolder: (root) => ensureFolder('pages', 'pages', root),
   listRoot: (root) => list(`'${root}' in parents and trashed=false`),
   downloadText: (id) => downloadText(id),
   downloadBlob: async (id) => (await api(`/drive/v3/files/${id}?alt=media`)).blob(),
   upload: async (parent, existing, name, content, mime = 'application/json', isPage = false) => {
-    if (isPage && existing && isGoogleDriveFile(existing.id)) {
+    if (isPage && existing && isDriveId(existing.id)) {
       try { return await upload(parent, existing, name, content, mime) } catch (e) { if (!(e instanceof HttpError && e.status === 404)) throw e }
       return upload(parent, undefined, name, content, mime)
     }
     return upload(parent, existing, name, content, mime)
   },
-  trashFile: async (id) => { if (isGoogleDriveFile(id)) await trashFile(id) },
+  trashFile: async (id) => { if (isDriveId(id)) await trashFile(id) },
   inboxStamp: async () => {
     const res = await api(`/drive/v3/files?spaces=drive&fields=${encodeURIComponent('files(modifiedTime)')}&q=${encodeURIComponent(`name='${INBOX_FILE}' and trashed=false`)}`)
     return (((await res.json()).files ?? []) as { modifiedTime?: string }[]).map((f) => f.modifiedTime).join() || undefined
@@ -212,44 +199,7 @@ const googleBackend: CloudBackend = {
   fetchAccountLabel: () => fetchAccountEmail(),
 }
 
-function webdavBackend(cfg: WebDavConfig): CloudBackend {
-  const client = new WebDavClient(cfg)
-  return {
-    kind: 'webdav',
-    ensureRoot: () => client.ensureDir(client.folder),
-    ensurePagesFolder: (root) => client.ensureDir(`${root}/pages`),
-    listRoot: async (root) => (await client.list(root)).filter((e) => !e.isDir)
-      .map((e): DriveFile => ({ id: e.path, name: e.name, md5Checksum: e.etag || e.lastModified })),
-    downloadText: async (id) => {
-      const text = await client.getText(davPathOf(id))
-      if (text == null) throw new Error('坚果云 / WebDAV 上找不到这个文件')
-      return text
-    },
-    downloadBlob: (id) => client.getBlob(davPathOf(id)),
-    upload: async (parent, existing, name, content, mime = 'application/json', isPage = false) => {
-      const body: string | Blob = content instanceof Blob || typeof content === 'string' ? content : JSON.stringify(content)
-      if (isPage) {
-        const path = existing && isDavFile(existing.id) ? davPathOf(existing.id) : `${parent}/${name}`
-        await client.put(path, body, mime)
-        return davIdOf(path)
-      }
-      const path = `${parent}/${name}`
-      await client.put(path, body, mime)
-      return path
-    },
-    trashFile: async (id) => { if (isDavFile(id)) await client.remove(davPathOf(id)) },
-    inboxStamp: () => client.headStamp(`${client.folder}/${INBOX_FILE}`),
-    fetchAccountLabel: async () => cfg.username,
-  }
-}
-
 async function activeBackend(): Promise<CloudBackend> {
-  const state = await getDriveState()
-  if (state.provider === 'webdav') {
-    const cfg = await getWebDavConfig()
-    if (!cfg?.password) throw new WebDavAuthError('坚果云尚未配置应用密码，请在设置里重新连接')
-    return webdavBackend(cfg)
-  }
   return googleBackend
 }
 
@@ -382,8 +332,6 @@ async function syncPages(backend: CloudBackend, root: string, files: DriveFile[]
   await migratePages()
   const pagesFolder = await backend.ensurePagesFolder(root)
   let firstError: string | undefined
-  const isMine = (id?: string) => backend.kind === 'webdav' ? isDavFile(id) : isGoogleDriveFile(id)
-  const suffix = (id: string) => backend.kind === 'webdav' ? `_${id.slice(0, 8)}` : ''
 
   for (const rec of await listPages()) {
     if (!rec.pending || rec.deleted) continue
@@ -393,24 +341,24 @@ async function syncPages(backend: CloudBackend, root: string, files: DriveFile[]
       const day = art.savedAt.slice(0, 10)
       let fileId: string
       let size: number
-      // Saved again: overwrite its remote file (only reuse an id belonging to this backend).
+      // Saved again: overwrite its Drive file.
       const put = (name: string, body: string | Blob, mime: string) =>
-        backend.upload(pagesFolder, isMine(rec.driveFileId) ? { id: rec.driveFileId!, name } : undefined, name, body, mime, true)
+        backend.upload(pagesFolder, isDriveId(rec.driveFileId) ? { id: rec.driveFileId!, name } : undefined, name, body, mime, true)
       if (art.pdf) {
-        fileId = await put(`${day}_${sanitizeFilename(art.title)}${suffix(rec.id)}.pdf`, art.pdf, 'application/pdf')
+        fileId = await put(`${day}_${sanitizeFilename(art.title)}.pdf`, art.pdf, 'application/pdf')
         size = art.pdf.size
       } else if (art.book) {
         const format = rec.format ?? 'epub'
-        fileId = await put(`${day}_${sanitizeFilename(art.title)}${suffix(rec.id)}.${format}`, art.book, BOOK_MIME[format] ?? 'application/octet-stream')
+        fileId = await put(`${day}_${sanitizeFilename(art.title)}.${format}`, art.book, BOOK_MIME[format] ?? 'application/octet-stream')
         size = art.book.size
       } else {
         const html = buildCleanHtml(art)
-        fileId = await put(`${day}_${sanitizeFilename(art.title)}${suffix(rec.id)}.html`, html, 'text/html')
+        fileId = await put(`${day}_${sanitizeFilename(art.title)}.html`, html, 'text/html')
         size = new TextEncoder().encode(html).length
       }
       await editPages((l) => l.map((p) => p.id === rec.id ? { ...p, driveFileId: fileId, pending: false, uploadError: undefined, size, contentAt: Date.now(), updatedAt: Date.now() } : p))
     } catch (e) {
-      if (e instanceof NeedAuth || e instanceof WebDavAuthError) throw e
+      if (e instanceof NeedAuth) throw e
       const msg = e instanceof Error ? e.message : String(e)
       firstError ??= msg
       await editPages((l) => l.map((p) => p.id === rec.id ? { ...p, uploadError: msg } : p))
@@ -429,8 +377,8 @@ async function syncPages(backend: CloudBackend, root: string, files: DriveFile[]
   for (const rec of merged) {
     if (!rec.deleted) continue
     const mine = local.find((p) => p.id === rec.id)
-    if (rec.driveFileId && isMine(rec.driveFileId) && !mine?.fileTrashed) {
-      try { await backend.trashFile(rec.driveFileId); rec.fileTrashed = true } catch (e) { if (e instanceof NeedAuth || e instanceof WebDavAuthError) throw e; firstError ??= e instanceof Error ? e.message : String(e) }
+    if (rec.driveFileId && isDriveId(rec.driveFileId) && !mine?.fileTrashed) {
+      try { await backend.trashFile(rec.driveFileId); rec.fileTrashed = true } catch (e) { if (e instanceof NeedAuth) throw e; firstError ??= e instanceof Error ? e.message : String(e) }
     } else if (mine?.fileTrashed) rec.fileTrashed = true
     await deleteArticle(rec.id).catch(() => {})
   }
@@ -574,19 +522,13 @@ async function syncReading(backend: CloudBackend, root: string, file: DriveFile 
   if (Object.keys(merged).length && !sameReading(merged, remote)) await backend.upload(root, file, READING_FILE, { version: 1, pos: merged } satisfies ReadingFile)
 }
 
-let lastWebDavPoll = 0
 /**
  * Cheap check (one small request) whether the phone queued a link since we last looked; if so, sync now
- * instead of waiting for the 15-minute sync. On WebDAV (坚果云), throttled to every 10 min to stay well below rate limits.
+ * instead of waiting for the 15-minute sync.
  */
 export async function pollInbox(): Promise<void> {
   const st = await getDriveState()
   if (running || !st.connected) return
-  if (st.provider === 'webdav') {
-    const now = Date.now()
-    if (now - lastWebDavPoll < 10 * 60_000) return
-    lastWebDavPoll = now
-  }
   try {
     const backend = await activeBackend()
     const stamp = await backend.inboxStamp()
@@ -616,7 +558,7 @@ export function syncNow(): Promise<DriveState> {
       const email = (await getDriveState()).email ?? await backend.fetchAccountLabel()
       await setState({ syncing: false, status: '已连接', lastSync: new Date().toISOString(), lastError: undefined, ...(email ? { email } : {}) })
     } catch (e) {
-      if (e instanceof NeedAuth || e instanceof WebDavAuthError) await setState({ syncing: false, status: '需要重新连接', lastError: e instanceof WebDavAuthError ? e.message : '授权已失效或被撤销，请在设置里重新连接。' })
+      if (e instanceof NeedAuth) await setState({ syncing: false, status: '需要重新连接', lastError: '授权已失效或被撤销，请在设置里重新连接。' })
       else await setState({ syncing: false, status: '同步出错', lastError: e instanceof Error ? e.message : String(e) })
     }
     return getDriveState()
@@ -701,44 +643,17 @@ export async function connect(opts?: { mode?: 'chrome' | 'web' }): Promise<Drive
       await token(true, 'web')
     }
     // Temporarily record authMode so fetchAccountEmail() uses the token we just obtained.
-    await setState({ authMode: used, provider: 'google', lastError: undefined })
+    await setState({ authMode: used, lastError: undefined })
     const email = await fetchAccountEmail()
     const accountKey = email ? `google:${email.toLowerCase()}` : 'google'
     await handleAccountChange(accountKey)
-    await setState({ connected: true, provider: 'google', status: '已连接', authMode: used, email, lastError: undefined })
+    await setState({ connected: true, status: '已连接', authMode: used, email, lastError: undefined })
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     const hint = e instanceof NeedAuth ? (msg.includes('Google 拒绝了授权') ? msg : '没有完成授权。')
       : /cancel|did not approve|not signed|user closed/i.test(msg) ? '没有完成授权。'
       : `连接失败：${msg}`
     await setState({ connected: false, status: '未连接', lastError: hint })
-    return getDriveState()
-  }
-  return syncNow()
-}
-
-/** User action (settings page): connect 坚果云 / WebDAV. Validates credentials & creates MarkRead folder, then syncs. */
-export async function connectWebDav(input: WebDavConfig): Promise<DriveState> {
-  const cfg: WebDavConfig = {
-    url: normalizeDavBase(input.url),
-    username: input.username.trim(),
-    password: input.password.trim(),
-    folder: input.folder?.trim() || FOLDER,
-  }
-  if (!cfg.username || !cfg.password) {
-    await setState({ connected: false, status: '未连接', lastError: '请填写坚果云 / WebDAV 账号和应用密码。' })
-    return getDriveState()
-  }
-  try {
-    const client = new WebDavClient(cfg)
-    const root = await client.ensureDir(client.folder)
-    await client.ensureDir(`${root}/pages`)
-    await chrome.storage.local.set({ [WEBDAV_CONFIG_KEY]: cfg })
-    const accountKey = `webdav:${cfg.url.toLowerCase()}|${cfg.username.toLowerCase()}`
-    await handleAccountChange(accountKey)
-    await setState({ connected: true, provider: 'webdav', status: '已连接', email: cfg.username, authMode: undefined, lastError: undefined })
-  } catch (e) {
-    await setState({ connected: false, status: '未连接', lastError: `连接失败：${e instanceof Error ? e.message : String(e)}` })
     return getDriveState()
   }
   return syncNow()
@@ -760,9 +675,6 @@ export async function disconnect(): Promise<DriveState> {
           await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(t)}`, { method: 'POST' }).catch(() => {})
         }
       }
-      // Keep URL & username for convenience, clear stored app password on disconnect.
-      const dav = await getWebDavConfig()
-      if (dav) await chrome.storage.local.set({ [WEBDAV_CONFIG_KEY]: { ...dav, password: '' } })
     }
   } catch { /* nothing cached */ }
   await chrome.storage.local.set({ [STATE_KEY]: { connected: false, status: '未连接' } satisfies DriveState })
