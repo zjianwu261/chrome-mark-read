@@ -109,8 +109,9 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
   const saveTags = act(() => void setTags({ [p.id]: split(draft) }))
 
   const convertible = inListPage() && (p.kind === 'pdf' || (p.kind === 'ebook' && p.format !== 'cbz'))
+  const ocrConvertible = inListPage() && p.kind === 'pdf'
   const hasGoogleFile = isGoogleDriveFile(p.driveFileId)
-  const other = !!original || !!refetch || convertible || hasGoogleFile
+  const other = !!original || !!refetch || convertible || ocrConvertible || hasGoogleFile
   const foldable = isStarred(p) || !!p.archived
   const shelves = shelfNames(pages, [...(empty.star ?? []), ...(empty.archive ?? [])])
   const newShelf = () => {
@@ -156,7 +157,8 @@ export function PageActions({ page: p, pages, brief = false, className = '', onD
             <div className="pa-pop" data-more-menu style={pop}>
               {original && <button type="button" data-original onClick={act(() => void chrome.tabs.create({ url: original }))}>打开原网页 ↗</button>}
               {refetch && <button type="button" data-refetch disabled={refetch.busy} title="重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）" onClick={act(refetch.run)}>重新抓取</button>}
-              {convertible && <button type="button" data-convert onClick={act(() => window.parent.postMessage({ source: 'markread-reader', type: 'convert', id: p.id }, location.origin))}>转成网页</button>}
+              {convertible && <button type="button" data-convert onClick={act(() => window.parent.postMessage({ source: 'markread-reader', type: 'convert', id: p.id }, location.origin))}>{p.kind === 'pdf' ? '转成网页（本地纯文字）' : '转成网页'}</button>}
+              {ocrConvertible && <button type="button" data-convert-ocr title="使用已配置的 Mistral OCR 或 MinerU API 高还原转成 HTML 文章（保留高清插图、表格与数学公式）" onClick={act(() => window.parent.postMessage({ source: 'markread-reader', type: 'convert-ocr', id: p.id }, location.origin))}>OCR 转网页（高还原）</button>}
               {hasGoogleFile && <button type="button" data-drive onClick={act(() => void window.open(`https://drive.google.com/file/d/${p.driveFileId}/view`, '_blank', 'noreferrer'))}>在 Google Drive 中打开 ↗</button>}
               {(foldable || shelf) && <>
                 {other && <hr />}

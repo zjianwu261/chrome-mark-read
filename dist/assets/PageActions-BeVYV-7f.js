@@ -89,8 +89,9 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
   };
   const saveTags = act(() => void setTags({ [p.id]: split(draft) }));
   const convertible = inListPage() && (p.kind === "pdf" || p.kind === "ebook" && p.format !== "cbz");
+  const ocrConvertible = inListPage() && p.kind === "pdf";
   const hasGoogleFile = isGoogleDriveFile(p.driveFileId);
-  const other = !!original || !!refetch || convertible || hasGoogleFile;
+  const other = !!original || !!refetch || convertible || ocrConvertible || hasGoogleFile;
   const foldable = isStarred(p) || !!p.archived;
   const shelves = shelfNames(pages, [...empty.star ?? [], ...empty.archive ?? []]);
   const newShelf = () => {
@@ -182,7 +183,8 @@ function PageActions({ page: p, pages, brief = false, className = "", onDeleted,
       open === "more" && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "pa-pop", "data-more-menu": true, style: pop, children: [
         original && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-original": true, onClick: act(() => void chrome.tabs.create({ url: original })), children: "打开原网页 ↗" }),
         refetch && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-refetch": true, disabled: refetch.busy, title: "重新打开原网页提取正文，覆盖保存的内容（标签、阅读位置、高亮保留）", onClick: act(refetch.run), children: "重新抓取" }),
-        convertible && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-convert": true, onClick: act(() => window.parent.postMessage({ source: "markread-reader", type: "convert", id: p.id }, location.origin)), children: "转成网页" }),
+        convertible && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-convert": true, onClick: act(() => window.parent.postMessage({ source: "markread-reader", type: "convert", id: p.id }, location.origin)), children: p.kind === "pdf" ? "转成网页（本地纯文字）" : "转成网页" }),
+        ocrConvertible && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-convert-ocr": true, title: "使用已配置的 Mistral OCR 或 MinerU API 高还原转成 HTML 文章（保留高清插图、表格与数学公式）", onClick: act(() => window.parent.postMessage({ source: "markread-reader", type: "convert-ocr", id: p.id }, location.origin)), children: "OCR 转网页（高还原）" }),
         hasGoogleFile && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-drive": true, onClick: act(() => void window.open(`https://drive.google.com/file/d/${p.driveFileId}/view`, "_blank", "noreferrer")), children: "在 Google Drive 中打开 ↗" }),
         (foldable || shelf) && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
           other && /* @__PURE__ */ jsxRuntimeExports.jsx("hr", {}),

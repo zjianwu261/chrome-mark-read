@@ -1,7 +1,7 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-CfB4EliF.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./drive-DiInlDW2.js","./pages-Bb27ehRx.js","./idb-ufl7348O.js","./preload-helper-DChMlIcJ.js","./tagQueue-lCHsH8Ym.js","./history-7GHG0gtK.js","./popup-DLecd0r7.css","./bookToHtml-CfB4EliF.js","./view-BDW4FABV.js"])))=>i.map(i=>d[i]);
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { g as getArticle, r as reactExports, j as jsxRuntimeExports, a as articleIds, b as putArticle, c as clientExports } from "./idb-ufl7348O.js";
-import { e as createOllamaProvider, A as AIError, f as createOpenAIProvider, g as createDeepSeekProvider, d as providerLabel, h as fileExcerpt, i as importFiles } from "./drive-DT1wQAFw.js";
+import { k as createOllamaProvider, A as AIError, m as createOpenAIProvider, n as createDeepSeekProvider, j as providerLabel, q as fileExcerpt, i as importFiles } from "./drive-DiInlDW2.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { l as listPages, a as isDocEntry, b as fileBadge, i as isFileEntry, m as migratePages, e as editPages } from "./pages-Bb27ehRx.js";
 import { g as getSettings, p as putHistory } from "./history-7GHG0gtK.js";
@@ -609,7 +609,8 @@ function SavedPages() {
     const onMessage = (e) => {
       const d = e.data;
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "unsaved") unsaved.current = !!d.on;
-      if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "convert" && d.id) convert.current(d.id);
+      if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "convert" && d.id) convert.current(d.id, "local");
+      if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "convert-ocr" && d.id) convert.current(d.id, "ocr");
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "new-note") startNewNote.current();
       if (e.origin === location.origin && d?.source === "markread-reader" && d.type === "note-created" && d.id) {
         unsaved.current = false;
@@ -745,22 +746,45 @@ function SavedPages() {
     if (next.src === current?.src || mayLeave()) setSel(next);
   };
   const [converting, setConverting] = reactExports.useState({});
-  const convertBook = async (p) => {
+  const convertBook = async (p, mode = "local") => {
     const say = (m) => setConverting((c) => ({ ...c, [p.id]: m }));
     say("正在读取…");
     try {
+      let ocrCfg;
+      if (mode === "ocr") {
+        const { loadOcrConfig } = await __vitePreload(async () => {
+          const { loadOcrConfig: loadOcrConfig2 } = await import("./drive-DiInlDW2.js").then((n) => n.t);
+          return { loadOcrConfig: loadOcrConfig2 };
+        }, true ? __vite__mapDeps([0,1,2,3,4,5,6]) : void 0, import.meta.url);
+        ocrCfg = await loadOcrConfig();
+        if (!ocrCfg) {
+          setConverting((c) => {
+            const { [p.id]: _, ...rest } = c;
+            return rest;
+          });
+          setNotice("尚未配置 PDF OCR 服务：请点左栏顶部 ⚙ 设置，在「PDF 高还原转网页（OCR）」填入 Mistral OCR 或 MinerU API Key。");
+          return;
+        }
+      }
       let art = await getArticle(p.id).catch(() => void 0);
       const fileOf = (a) => p.kind === "pdf" ? a?.pdf : a?.book;
       if (!fileOf(art)) {
         const res = await chrome.runtime.sendMessage({ type: "PAGE_DOWNLOAD", id: p.id }).catch(() => void 0);
-        if (!res?.ok) throw new Error(res?.error ?? "文件不在这台电脑上，也没能从 Google Drive 下载。");
+        if (!res?.ok) throw new Error(res?.error ?? "文件不在这台电脑上，也没能从云端下载。");
         art = await getArticle(p.id).catch(() => void 0);
       }
       const file = fileOf(art);
       if (!file) throw new Error("找不到这个文件。");
       const progress2 = (done, total) => say(`正在转换 ${done}/${total}…`);
       let out;
-      if (p.kind === "pdf") {
+      if (p.kind === "pdf" && mode === "ocr" && ocrCfg) {
+        const { pdfToArticleViaOcr } = await __vitePreload(async () => {
+          const { pdfToArticleViaOcr: pdfToArticleViaOcr2 } = await import("./drive-DiInlDW2.js").then((n) => n.t);
+          return { pdfToArticleViaOcr: pdfToArticleViaOcr2 };
+        }, true ? __vite__mapDeps([0,1,2,3,4,5,6]) : void 0, import.meta.url);
+        const r = await pdfToArticleViaOcr(file, p.title, ocrCfg, say);
+        out = { title: r.title, byline: "", content: r.content, chapters: r.pages };
+      } else if (p.kind === "pdf") {
         const { pdfToArticle } = await __vitePreload(async () => {
           const { pdfToArticle: pdfToArticle2 } = await import("./pdfToHtml-Drmv-kbw.js");
           return { pdfToArticle: pdfToArticle2 };
@@ -771,7 +795,7 @@ function SavedPages() {
         const { bookToArticle } = await __vitePreload(async () => {
           const { bookToArticle: bookToArticle2 } = await import("./bookToHtml-CfB4EliF.js");
           return { bookToArticle: bookToArticle2 };
-        }, true ? __vite__mapDeps([0,1,2]) : void 0, import.meta.url);
+        }, true ? __vite__mapDeps([7,8,3]) : void 0, import.meta.url);
         out = await bookToArticle(file, p.format ?? "epub", p.title, progress2);
       }
       if (!out.chapters || !out.content.trim()) throw new Error("没有读出任何正文。");
@@ -779,14 +803,15 @@ function SavedPages() {
       const savedAt = (/* @__PURE__ */ new Date()).toISOString();
       const url = `markread://book/${id}`;
       const title = p.title || out.title;
-      await putArticle({ id, title, url, siteName: p.kind === "pdf" ? "PDF · 网页版" : "电子书 · 网页版", byline: out.byline, content: out.content, savedAt });
-      await editPages((l) => [{ id, title, url, siteName: p.kind === "pdf" ? "PDF · 网页版" : "电子书 · 网页版", byline: out.byline || void 0, savedAt, size: new Blob([out.content]).size, pending: true, ...tagsOf(p).length ? { tags: tagsOf(p) } : {}, updatedAt: Date.now() }, ...l]);
+      const siteName = p.kind === "pdf" ? mode === "ocr" ? "PDF · OCR 网页版" : "PDF · 网页版" : "电子书 · 网页版";
+      await putArticle({ id, title, url, siteName, byline: out.byline, content: out.content, savedAt });
+      await editPages((l) => [{ id, title, url, siteName, byline: out.byline || void 0, savedAt, size: new Blob([out.content]).size, pending: true, ...tagsOf(p).length ? { tags: tagsOf(p) } : {}, updatedAt: Date.now() }, ...l]);
       await tagNew([id]);
       setConverting((c) => {
         const { [p.id]: _, ...rest } = c;
         return rest;
       });
-      setNotice(`已转成网页：「${title}」（${out.chapters} ${p.kind === "pdf" ? "页" : "章"}）。原来的${p.kind === "pdf" ? " PDF" : "电子书"}保留，可以对比后删掉不要的那个。`);
+      setNotice(`已${mode === "ocr" ? "通过 OCR " : ""}转成网页：「${title}」（${out.chapters} ${p.kind === "pdf" ? "页" : "章"}）。原来的${p.kind === "pdf" ? " PDF" : "电子书"}保留，可以对比后删掉不要的那个。`);
       openReader(url, title, id);
       void chrome.runtime.sendMessage({ type: "DRIVE_SYNC_NOW" }).catch(() => {
       });
@@ -794,9 +819,9 @@ function SavedPages() {
       say(`转成网页失败：${e instanceof Error ? e.message : String(e)}`);
     }
   };
-  convert.current = (id) => {
+  convert.current = (id, mode = "local") => {
     const p = (pages ?? []).find((x) => x.id === id);
-    if (p && (!converting[id] || converting[id].includes("失败"))) void convertBook(p);
+    if (p && (!converting[id] || converting[id].includes("失败"))) void convertBook(p, mode);
   };
   const openById = async (id) => {
     const p = (await listPages()).find((x) => x.id === id);

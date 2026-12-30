@@ -3,7 +3,7 @@ import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_
 import { O as Overlayer } from "./view-BDW4FABV.js";
 import { B as BOOK_MIME } from "./pages-Bb27ehRx.js";
 import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-fj1d-2ZB.js";
-import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-Bh041yWY.js";
+import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-BeVYV-7f.js";
 import { p as posKey } from "./webdav-LizOKVou.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, s as savePrefs } from "./ResizeHandle-OKOPF5f7.js";
 import "./preload-helper-DChMlIcJ.js";

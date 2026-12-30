@@ -1,20 +1,36 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { IMPORT_ACCEPT, importFiles, type ImportResult } from '../shared/importFiles'
+import { OCR_CONFIG_KEY, loadOcrConfig, ocrProviderLabel, type OcrConfig } from '../shared/ocr'
 import { openSavedPages } from '../shared/openSaved'
 
-/** 导入 PDF / 电子书 / HTML: pick or drop files; they show up in 稍后阅读. */
+/** 导入 PDF / 电子书 / HTML: pick or drop files; optionally convert PDFs straight to HTML via OCR. */
 export function ImportSection() {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState('')
   const [over, setOver] = useState(false)
   const [result, setResult] = useState<ImportResult>()
+  const [ocrCfg, setOcrCfg] = useState<OcrConfig>()
+  const [pdfOcr, setPdfOcr] = useState(false)
+
+  useEffect(() => {
+    const load = () => void loadOcrConfig().then((cfg) => {
+      setOcrCfg(cfg)
+      if (!cfg) setPdfOcr(false)
+    })
+    load()
+    const onChanged = (c: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && c[OCR_CONFIG_KEY]) load()
+    }
+    chrome.storage.onChanged.addListener(onChanged)
+    return () => chrome.storage.onChanged.removeListener(onChanged)
+  }, [])
 
   const run = async (files: FileList | File[]) => {
     if (busy || !files.length) return
     setResult(undefined)
     setBusy('正在导入…')
     try {
-      setResult(await importFiles(files, undefined, setBusy))
+      setResult(await importFiles(files, undefined, setBusy, { pdfOcr: pdfOcr && !!ocrCfg }))
     } catch (e) {
       setResult({ message: `导入失败：${e instanceof Error ? e.message : String(e)}`, failed: true })
     } finally {
@@ -30,6 +46,14 @@ export function ImportSection() {
   return (
     <section className="mb-4 rounded-2xl border border-gray-200 bg-white p-5" data-import>
       <h2 className="mb-3 text-sm font-semibold">导入 PDF / 电子书 / HTML</h2>
+      <label className={`mb-3 flex items-start gap-2 text-xs ${ocrCfg ? 'text-gray-700' : 'text-gray-400'}`}>
+        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#2563EB]" disabled={!ocrCfg || !!busy}
+          checked={pdfOcr && !!ocrCfg} onChange={(e) => setPdfOcr(e.target.checked)} />
+        <span>
+          导入 PDF 时直接用 <strong>{ocrCfg ? ocrProviderLabel(ocrCfg.provider) : 'OCR'}</strong> 转成高还原 HTML 文章（保留图片、表格、公式，直接支持一键重点词汇标注）
+          {!ocrCfg && ' — 请先在下方填写 Mistral OCR 或 MinerU API Key'}
+        </span>
+      </label>
       <button disabled={!!busy} onClick={() => input.current?.click()}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true) } }}
         onDragLeave={() => setOver(false)}

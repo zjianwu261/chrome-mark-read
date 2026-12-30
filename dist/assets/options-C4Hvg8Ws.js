@@ -1,6 +1,6 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { r as reactExports, j as jsxRuntimeExports, a as articleIds, g as getArticle, L as LOCAL_HL_PREFIX, T as TOMBSTONES_KEY, b as putArticle, c as clientExports } from "./idb-ufl7348O.js";
-import { b as buildCleanHtml, p as parsePageHtml, I as IMPORT_ACCEPT, i as importFiles, C as CUSTOM_CLIENT_ID_KEY, W as WEBDAV_CONFIG_KEY, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, c as OLLAMA_BASE_URL, d as providerLabel } from "./drive-DT1wQAFw.js";
+import { b as buildCleanHtml, a as buildZip, r as readZip, p as parsePageHtml, o as ocrProviderLabel, I as IMPORT_ACCEPT, l as loadOcrConfig, O as OCR_CONFIG_KEY, i as importFiles, M as MINERU_MODELS, c as MISTRAL_OCR_MODEL, d as MINERU_BASE, e as MISTRAL_OCR_BASE, s as saveOcrConfig, C as CUSTOM_CLIENT_ID_KEY, W as WEBDAV_CONFIG_KEY, D as DEEPSEEK_MODELS, f as OPENAI_MODELS, g as OLLAMA_MODELS, h as OLLAMA_BASE_URL, j as providerLabel } from "./drive-DiInlDW2.js";
 import { l as listHistory, m as mergeHistory, p as putHistory, s as softDeleteHistory, H as HISTORY_REV_KEY, g as getSettings, d as defaultActions, a as saveSettings } from "./history-7GHG0gtK.js";
 import { l as listPages, n as normalizePage, B as BOOK_MIME, e as editPages, i as isFileEntry, f as findSamePage } from "./pages-Bb27ehRx.js";
 import { S as SHELVES_KEY, R as READ_POS_PREFIX, J as JIANGUOYUN_URL } from "./webdav-LizOKVou.js";
@@ -241,136 +241,6 @@ function mergeReading(a, b) {
     if (!e || !(Number(e.at) > 0)) continue;
     const cur = out[id];
     if (!cur || e.at > cur.at) out[id] = { ratio: Number(e.ratio) || 0, at: Number(e.at) };
-  }
-  return out;
-}
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
-    t[i] = c >>> 0;
-  }
-  return t;
-})();
-function crc32(data) {
-  let c = 4294967295;
-  for (let i = 0; i < data.length; i++) c = CRC_TABLE[(c ^ data[i]) & 255] ^ c >>> 8;
-  return (c ^ 4294967295) >>> 0;
-}
-const enc = new TextEncoder();
-const dec$1 = new TextDecoder();
-function buildZip(entries) {
-  const locals = [];
-  const centrals = [];
-  let offset = 0;
-  for (const e of entries) {
-    const nameBytes = enc.encode(e.name.replace(/^\/+/, ""));
-    const data = typeof e.data === "string" ? enc.encode(e.data) : e.data;
-    const crc = crc32(data);
-    const size = data.length;
-    const local = new Uint8Array(30 + nameBytes.length);
-    const lv = new DataView(local.buffer);
-    lv.setUint32(0, 67324752, true);
-    lv.setUint16(4, 20, true);
-    lv.setUint16(6, 2048, true);
-    lv.setUint16(8, 0, true);
-    lv.setUint16(10, 0, true);
-    lv.setUint16(12, 0, true);
-    lv.setUint32(14, crc, true);
-    lv.setUint32(18, size, true);
-    lv.setUint32(22, size, true);
-    lv.setUint16(26, nameBytes.length, true);
-    lv.setUint16(28, 0, true);
-    local.set(nameBytes, 30);
-    locals.push(local, data);
-    const central = new Uint8Array(46 + nameBytes.length);
-    const cv = new DataView(central.buffer);
-    cv.setUint32(0, 33639248, true);
-    cv.setUint16(4, 20, true);
-    cv.setUint16(6, 20, true);
-    cv.setUint16(8, 2048, true);
-    cv.setUint16(10, 0, true);
-    cv.setUint16(12, 0, true);
-    cv.setUint16(14, 0, true);
-    cv.setUint32(16, crc, true);
-    cv.setUint32(20, size, true);
-    cv.setUint32(24, size, true);
-    cv.setUint16(28, nameBytes.length, true);
-    cv.setUint16(30, 0, true);
-    cv.setUint16(32, 0, true);
-    cv.setUint16(34, 0, true);
-    cv.setUint16(36, 0, true);
-    cv.setUint32(38, 0, true);
-    cv.setUint32(42, offset, true);
-    central.set(nameBytes, 46);
-    centrals.push(central);
-    offset += local.length + data.length;
-  }
-  const cdStart = offset;
-  let cdSize = 0;
-  for (const c of centrals) cdSize += c.length;
-  const eocd = new Uint8Array(22);
-  const ev = new DataView(eocd.buffer);
-  ev.setUint32(0, 101010256, true);
-  ev.setUint16(4, 0, true);
-  ev.setUint16(6, 0, true);
-  ev.setUint16(8, entries.length, true);
-  ev.setUint16(10, entries.length, true);
-  ev.setUint32(12, cdSize, true);
-  ev.setUint32(16, cdStart, true);
-  ev.setUint16(20, 0, true);
-  const total = cdStart + cdSize + eocd.length;
-  const out = new Uint8Array(total);
-  let pos = 0;
-  for (const part of [...locals, ...centrals, eocd]) {
-    out.set(part, pos);
-    pos += part.length;
-  }
-  return out;
-}
-async function inflateRaw(compressed) {
-  const ds = new DecompressionStream("deflate-raw");
-  const writer = ds.writable.getWriter();
-  void writer.write(new Uint8Array(compressed)).then(() => writer.close());
-  const res = new Response(ds.readable);
-  return new Uint8Array(await res.arrayBuffer());
-}
-async function readZip(input2) {
-  const buf = input2 instanceof Uint8Array ? input2 : new Uint8Array(input2);
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  let eocdPos = -1;
-  const minPos = Math.max(0, buf.length - 65557);
-  for (let i = buf.length - 22; i >= minPos; i--) {
-    if (view.getUint32(i, true) === 101010256) {
-      eocdPos = i;
-      break;
-    }
-  }
-  if (eocdPos < 0) throw new Error("文件不是有效的 ZIP 压缩包");
-  const totalEntries = view.getUint16(eocdPos + 10, true);
-  const cdOffset = view.getUint32(eocdPos + 16, true);
-  const out = /* @__PURE__ */ new Map();
-  let pos = cdOffset;
-  for (let i = 0; i < totalEntries; i++) {
-    if (pos + 46 > buf.length || view.getUint32(pos, true) !== 33639248) throw new Error("ZIP 目录损坏");
-    const method = view.getUint16(pos + 10, true);
-    const compSize = view.getUint32(pos + 20, true);
-    const nameLen = view.getUint16(pos + 28, true);
-    const extraLen = view.getUint16(pos + 30, true);
-    const commentLen = view.getUint16(pos + 32, true);
-    const localOffset = view.getUint32(pos + 42, true);
-    const name = dec$1.decode(buf.subarray(pos + 46, pos + 46 + nameLen));
-    pos += 46 + nameLen + extraLen + commentLen;
-    if (name.endsWith("/")) continue;
-    if (localOffset + 30 > buf.length || view.getUint32(localOffset, true) !== 67324752) throw new Error("ZIP 文件头损坏");
-    const lNameLen = view.getUint16(localOffset + 26, true);
-    const lExtraLen = view.getUint16(localOffset + 28, true);
-    const dataStart = localOffset + 30 + lNameLen + lExtraLen;
-    const slice = buf.subarray(dataStart, dataStart + compSize);
-    if (method === 0) out.set(name, slice.slice());
-    else if (method === 8) out.set(name, await inflateRaw(slice));
-    else throw new Error(`不支持的 ZIP 压缩方式（${method}）`);
   }
   return out;
 }
@@ -832,12 +702,26 @@ function ImportSection() {
   const [busy, setBusy] = reactExports.useState("");
   const [over, setOver] = reactExports.useState(false);
   const [result, setResult] = reactExports.useState();
+  const [ocrCfg, setOcrCfg] = reactExports.useState();
+  const [pdfOcr, setPdfOcr] = reactExports.useState(false);
+  reactExports.useEffect(() => {
+    const load = () => void loadOcrConfig().then((cfg) => {
+      setOcrCfg(cfg);
+      if (!cfg) setPdfOcr(false);
+    });
+    load();
+    const onChanged = (c, area) => {
+      if (area === "local" && c[OCR_CONFIG_KEY]) load();
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
+  }, []);
   const run = async (files) => {
     if (busy || !files.length) return;
     setResult(void 0);
     setBusy("正在导入…");
     try {
-      setResult(await importFiles(files, void 0, setBusy));
+      setResult(await importFiles(files, void 0, setBusy, { pdfOcr: pdfOcr && !!ocrCfg }));
     } catch (e) {
       setResult({ message: `导入失败：${e instanceof Error ? e.message : String(e)}`, failed: true });
     } finally {
@@ -850,6 +734,24 @@ function ImportSection() {
   };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-4 rounded-2xl border border-gray-200 bg-white p-5", "data-import": true, children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-3 text-sm font-semibold", children: "导入 PDF / 电子书 / HTML" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: `mb-3 flex items-start gap-2 text-xs ${ocrCfg ? "text-gray-700" : "text-gray-400"}`, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "input",
+        {
+          type: "checkbox",
+          className: "mt-0.5 h-4 w-4 accent-[#2563EB]",
+          disabled: !ocrCfg || !!busy,
+          checked: pdfOcr && !!ocrCfg,
+          onChange: (e) => setPdfOcr(e.target.checked)
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "导入 PDF 时直接用 ",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: ocrCfg ? ocrProviderLabel(ocrCfg.provider) : "OCR" }),
+        " 转成高还原 HTML 文章（保留图片、表格、公式，直接支持一键重点词汇标注）",
+        !ocrCfg && " — 请先在下方填写 Mistral OCR 或 MinerU API Key"
+      ] })
+    ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(
       "button",
       {
@@ -891,6 +793,150 @@ function ImportSection() {
       result.lastId && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ml-2 text-[#2563EB] hover:underline", onClick: () => show(result.lastId), children: "去看看 →" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ 以及本地 HTML 文件（可保留内嵌图片与 MathML 公式）。导入后进入稍后阅读 Inbox，HTML 直接作为文章阅读并支持一键重点词汇标注，自动同步到云端。" })
+  ] });
+}
+function OcrSettings() {
+  const [provider, setProvider] = reactExports.useState("mistral");
+  const [apiKey, setApiKey] = reactExports.useState("");
+  const [model, setModel] = reactExports.useState("");
+  const [baseUrl, setBaseUrl] = reactExports.useState("");
+  const [savedCfg, setSavedCfg] = reactExports.useState();
+  const [status, setStatus] = reactExports.useState("");
+  reactExports.useEffect(() => {
+    const sync = async () => {
+      const cfg = await loadOcrConfig();
+      setSavedCfg(cfg);
+      if (cfg) {
+        setProvider(cfg.provider);
+        setApiKey(cfg.apiKey);
+        setModel(cfg.model ?? "");
+        setBaseUrl(cfg.baseUrl ?? "");
+      }
+    };
+    void sync();
+    const onChanged = (c, area) => {
+      if (area === "local" && c[OCR_CONFIG_KEY]) void sync();
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
+  }, []);
+  const switchProvider = (next) => {
+    setProvider(next);
+    setModel("");
+    setBaseUrl("");
+    setStatus("");
+  };
+  const save = async () => {
+    if (!apiKey.trim()) {
+      setStatus("请先填入 API Key / Token");
+      return;
+    }
+    await saveOcrConfig({ provider, apiKey: apiKey.trim(), model: model.trim() || void 0, baseUrl: baseUrl.trim() || void 0 });
+    setStatus(`已保存 ${ocrProviderLabel(provider)} 配置`);
+    setTimeout(() => setStatus(""), 2500);
+  };
+  const clear = async () => {
+    await saveOcrConfig(void 0);
+    setApiKey("");
+    setModel("");
+    setBaseUrl("");
+    setStatus("已清除 OCR 配置");
+    setTimeout(() => setStatus(""), 2500);
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-4 rounded-2xl border border-gray-200 bg-white p-5", "data-ocr-settings": true, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2 flex items-center justify-between gap-2", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "text-sm font-semibold", children: "PDF 高还原转网页（OCR）" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `rounded-full px-2.5 py-0.5 text-xs ${savedCfg ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"}`, children: savedCfg ? `已配置 ${ocrProviderLabel(savedCfg.provider)}` : "未配置" })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mb-3 text-xs leading-relaxed text-gray-500", children: "将外部 PDF（含扫描版、双栏论文、英文期刊）高还原转成 HTML 文章，完整保留高清插图、表格与数学公式（原生 MathML），导入后即可直接一键标注英文重点词汇。凭据仅保存在本机。" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mb-3 grid grid-cols-2 gap-2.5", children: [
+      ["mistral", "Mistral OCR", "速度快、单次直出图文公式（console.mistral.ai）"],
+      ["mineru", "MinerU 官方 API", "学术论文 / 复杂表格公式极强（mineru.net）"]
+    ].map(([id, name, desc]) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+      "button",
+      {
+        type: "button",
+        onClick: () => switchProvider(id),
+        className: `rounded-xl border-2 p-3 text-left transition ${provider === id ? "border-[#2563EB] bg-[#EFF4FE]" : "border-gray-200 hover:border-gray-300"}`,
+        children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-sm font-semibold", children: name }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "mt-0.5 text-xs text-gray-500", children: desc })
+        ]
+      },
+      id
+    )) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2.5", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "mb-1 block text-xs text-gray-500", children: provider === "mineru" ? "MinerU API Token（在 mineru.net 官网 → API 管理申请）" : "Mistral API Key（在 console.mistral.ai → API Keys 申请）" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "input",
+          {
+            type: "password",
+            value: apiKey,
+            onChange: (e) => setApiKey(e.target.value),
+            placeholder: provider === "mineru" ? "粘贴 MinerU Bearer Token" : "粘贴 Mistral API Key",
+            className: "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-[#2563EB]"
+          }
+        )
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-2.5", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "mb-1 block text-xs text-gray-500", children: "模型版本（可选）" }),
+          provider === "mineru" ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "select",
+            {
+              value: model || "vlm",
+              onChange: (e) => setModel(e.target.value),
+              className: "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2563EB]",
+              children: MINERU_MODELS.map((m) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: m, children: m === "vlm" ? "vlm（高精度视觉，推荐）" : "pipeline（经典版面）" }, m))
+            }
+          ) : /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              type: "text",
+              value: model,
+              onChange: (e) => setModel(e.target.value),
+              placeholder: MISTRAL_OCR_MODEL,
+              className: "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-[#2563EB]"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "mb-1 block text-xs text-gray-500", children: "自定义接口地址（可选）" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              type: "text",
+              value: baseUrl,
+              onChange: (e) => setBaseUrl(e.target.value),
+              placeholder: provider === "mineru" ? MINERU_BASE : MISTRAL_OCR_BASE,
+              className: "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-[#2563EB]"
+            }
+          )
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 pt-1", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            onClick: () => void save(),
+            className: "rounded-lg bg-[#2563EB] px-4 py-1.5 text-sm font-medium text-white hover:bg-[#1D4ED8]",
+            children: "保存 OCR 配置"
+          }
+        ),
+        savedCfg && /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            onClick: () => void clear(),
+            className: "rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-50",
+            children: "清除"
+          }
+        ),
+        status && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-xs text-emerald-600", children: status })
+      ] })
+    ] })
   ] });
 }
 const PROVIDERS = [
@@ -1024,6 +1070,7 @@ function Settings() {
       ] })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(ImportSection, {}),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(OcrSettings, {}),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-4 rounded-2xl border border-gray-200 bg-white p-5", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-3 text-sm font-semibold", children: "模型服务" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-3 gap-3", children: PROVIDERS.map((p) => /* @__PURE__ */ jsxRuntimeExports.jsxs(

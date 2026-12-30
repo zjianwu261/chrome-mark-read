@@ -6,6 +6,7 @@ import { AnkiSettings } from './AnkiSettings'
 import { BackupSection } from './BackupSection'
 import { HistorySection } from './HistorySection'
 import { ImportSection } from './ImportSection'
+import { OcrSettings } from './OcrSettings'
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODELS } from '../ai/deepseek'
 import { OPENAI_BASE_URL, OPENAI_MODELS } from '../ai/openai'
 import { OLLAMA_BASE_URL, OLLAMA_MODELS } from '../ai/ollama'
@@ -158,6 +159,7 @@ export function Settings() {
         </div>
 
         <ImportSection />
+        <OcrSettings />
 
         {/* Provider */}
         <section className="mb-4 rounded-2xl border border-gray-200 bg-white p-5">

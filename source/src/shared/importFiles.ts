@@ -4,6 +4,7 @@ import { fileExcerpt } from './fileExcerpt'
 import { putArticle } from './idb'
 import type { SavedPageEntry } from './messages'
 import { editPages, listPages, normalizeUrl } from './pages'
+import { loadOcrConfig, pdfToArticleViaOcr } from './ocr'
 import { tagNew } from './tagQueue'
 
 /** `accept` for the file picker. */
@@ -153,9 +154,18 @@ export function parseImportedHtml(raw: string, filename: string): ParsedImported
  * - PDFs & e-books are kept as Blobs in IndexedDB and uploaded as-is to Drive/WebDAV.
  * - HTML files are imported directly as native web articles (with TOC, editing, highlights & vocab support).
  */
-export async function importFiles(files: FileList | File[], tags?: string[], onProgress?: (text: string) => void): Promise<ImportResult> {
+export async function importFiles(
+  files: FileList | File[],
+  tags?: string[],
+  onProgress?: (text: string) => void,
+  opts?: { pdfOcr?: boolean },
+): Promise<ImportResult> {
   const list = [...files].filter((f) => isPdf(f) || bookFormat(f.name) || isHtml(f))
   if (!list.length) return { message: '只能导入 PDF、电子书（EPUB / MOBI / AZW3 / FB2 / CBZ）和 HTML 文件。', failed: true }
+  const ocrConfig = opts?.pdfOcr ? await loadOcrConfig() : undefined
+  if (opts?.pdfOcr && list.some(isPdf) && !ocrConfig) {
+    return { message: '尚未配置 PDF OCR 服务：请先在设置页「PDF 高还原转网页（OCR）」填写 Mistral OCR 或 MinerU API Key。', failed: true }
+  }
   const allExisting = (await listPages()).filter((p) => !p.deleted)
   const existingFiles: Pick<SavedPageEntry, 'id' | 'title' | 'size'>[] = allExisting.filter((p) => isFileEntry(p))
   const existingArticles: Pick<SavedPageEntry, 'id' | 'title' | 'size' | 'url'>[] = allExisting.filter((p) => !isFileEntry(p))
@@ -197,6 +207,32 @@ export async function importFiles(files: FileList | File[], tags?: string[], onP
 
     const format = isPdf(f) ? undefined : bookFormat(f.name)
     const title = f.name.replace(/\.[a-z0-9]+$/i, '') || (format ? '电子书' : 'PDF')
+    // Direct PDF -> OCR high-fidelity HTML article import mode
+    if (isPdf(f) && opts?.pdfOcr && ocrConfig) {
+      try {
+        const res = await pdfToArticleViaOcr(f, title, ocrConfig, (m) => onProgress?.(`${i + 1}/${list.length} · ${f.name}：${m}`))
+        const size = new Blob([res.content]).size
+        const dup = existingArticles.find((p) => p.title === res.title && p.size === size)
+        if (dup) { skipped.push(f.name); lastId = dup.id; continue }
+        const id = crypto.randomUUID()
+        const savedAt = new Date().toISOString()
+        const url = `${HTML_URL_PREFIX}${id}`
+        const siteName = 'PDF · OCR 网页版'
+        await putArticle({ id, title: res.title, url, siteName, byline: '', content: res.content, savedAt })
+        await editPages((l) => [{
+          id, title: res.title, url, siteName, savedAt, size, pending: true,
+          ...(tags?.length ? { tags } : {}),
+          updatedAt: Date.now(),
+        }, ...l])
+        existingArticles.push({ id, title: res.title, size, url })
+        lastId = id
+        added.push(id)
+      } catch (e) {
+        errors.push(`「${f.name}」OCR 转换失败：${e instanceof Error ? e.message : String(e)}`)
+      }
+      continue
+    }
+
     const dup = existingFiles.find((p) => p.title === title && p.size === f.size)
     if (dup) { skipped.push(f.name); lastId = dup.id; continue }
     try {

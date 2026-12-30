@@ -99,15 +99,16 @@ export function SavedPages() {
   const locate = useRef(() => {})
   /** Alt+Q / Alt+Shift+Q: Inbox → 读完 → ★ 星标 → 归档 and round again. (Alt+Tab belongs to the system.) */
   const turnView = useRef<(by: 1 | -1) => void>(() => {})
-  /** 「转成网页」 in the bar above a book or PDF. */
-  const convert = useRef<(id: string) => void>(() => {})
+  /** 「转成网页」 in the bar above a book or PDF (mode = 'ocr' uses Mistral OCR / MinerU API). */
+  const convert = useRef<(id: string, mode?: 'local' | 'ocr') => void>(() => {})
   /** 「＋ 新建笔记」 in the bar above an article, book or PDF. */
   const startNewNote = useRef(() => {})
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       const d = e.data as { source?: string; type?: string; id?: string; on?: boolean }
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'unsaved') unsaved.current = !!d.on
-      if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'convert' && d.id) convert.current(d.id)
+      if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'convert' && d.id) convert.current(d.id, 'local')
+      if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'convert-ocr' && d.id) convert.current(d.id, 'ocr')
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'new-note') startNewNote.current()
       if (e.origin === location.origin && d?.source === 'markread-reader' && d.type === 'note-created' && d.id) {
         unsaved.current = false
@@ -235,22 +236,36 @@ export function SavedPages() {
   // Local PDFs and e-books: the file itself goes into IndexedDB (read by the PDF / e-book reader) and is uploaded to Drive as is.
   // 转成网页: an e-book as one saved article (chapters in order, pictures inlined, a 目录 on top); the book stays.
   const [converting, setConverting] = useState<Record<string, string>>({})
-  const convertBook = async (p: SavedPageEntry) => {
+  const convertBook = async (p: SavedPageEntry, mode: 'local' | 'ocr' = 'local') => {
     const say = (m: string) => setConverting((c) => ({ ...c, [p.id]: m }))
     say('正在读取…')
     try {
+      let ocrCfg: Awaited<ReturnType<typeof import('../shared/ocr').loadOcrConfig>>
+      if (mode === 'ocr') {
+        const { loadOcrConfig } = await import('../shared/ocr')
+        ocrCfg = await loadOcrConfig()
+        if (!ocrCfg) {
+          setConverting((c) => { const { [p.id]: _, ...rest } = c; return rest })
+          setNotice('尚未配置 PDF OCR 服务：请点左栏顶部 ⚙ 设置，在「PDF 高还原转网页（OCR）」填入 Mistral OCR 或 MinerU API Key。')
+          return
+        }
+      }
       let art = await getArticle(p.id).catch(() => undefined)
       const fileOf = (a: typeof art) => p.kind === 'pdf' ? a?.pdf : a?.book
       if (!fileOf(art)) {
         const res = await chrome.runtime.sendMessage({ type: 'PAGE_DOWNLOAD', id: p.id }).catch(() => undefined) as { ok: boolean; error?: string } | undefined
-        if (!res?.ok) throw new Error(res?.error ?? '文件不在这台电脑上，也没能从 Google Drive 下载。')
+        if (!res?.ok) throw new Error(res?.error ?? '文件不在这台电脑上，也没能从云端下载。')
         art = await getArticle(p.id).catch(() => undefined)
       }
       const file = fileOf(art)
       if (!file) throw new Error('找不到这个文件。')
       const progress = (done: number, total: number) => say(`正在转换 ${done}/${total}…`)
       let out: { title: string; byline: string; content: string; chapters: number }
-      if (p.kind === 'pdf') {
+      if (p.kind === 'pdf' && mode === 'ocr' && ocrCfg) {
+        const { pdfToArticleViaOcr } = await import('../shared/ocr')
+        const r = await pdfToArticleViaOcr(file, p.title, ocrCfg, say)
+        out = { title: r.title, byline: '', content: r.content, chapters: r.pages }
+      } else if (p.kind === 'pdf') {
         const { pdfToArticle } = await import('../shared/pdfToHtml')
         const r = await pdfToArticle(file, p.title, progress)
         out = { ...r, chapters: r.pages }
@@ -263,11 +278,12 @@ export function SavedPages() {
       const savedAt = new Date().toISOString()
       const url = `markread://book/${id}` // (PDFs too: "book" = converted from a file)
       const title = p.title || out.title
-      await putArticle({ id, title, url, siteName: p.kind === 'pdf' ? 'PDF · 网页版' : '电子书 · 网页版', byline: out.byline, content: out.content, savedAt })
-      await editPages((l) => [{ id, title, url, siteName: p.kind === 'pdf' ? 'PDF · 网页版' : '电子书 · 网页版', byline: out.byline || undefined, savedAt, size: new Blob([out.content]).size, pending: true, ...(tagsOf(p).length ? { tags: tagsOf(p) } : {}), updatedAt: Date.now() }, ...l])
+      const siteName = p.kind === 'pdf' ? (mode === 'ocr' ? 'PDF · OCR 网页版' : 'PDF · 网页版') : '电子书 · 网页版'
+      await putArticle({ id, title, url, siteName, byline: out.byline, content: out.content, savedAt })
+      await editPages((l) => [{ id, title, url, siteName, byline: out.byline || undefined, savedAt, size: new Blob([out.content]).size, pending: true, ...(tagsOf(p).length ? { tags: tagsOf(p) } : {}), updatedAt: Date.now() }, ...l])
       await tagNew([id]) // (has the original's tags when there are any)
       setConverting((c) => { const { [p.id]: _, ...rest } = c; return rest })
-      setNotice(`已转成网页：「${title}」（${out.chapters} ${p.kind === 'pdf' ? '页' : '章'}）。原来的${p.kind === 'pdf' ? ' PDF' : '电子书'}保留，可以对比后删掉不要的那个。`)
+      setNotice(`已${mode === 'ocr' ? '通过 OCR ' : ''}转成网页：「${title}」（${out.chapters} ${p.kind === 'pdf' ? '页' : '章'}）。原来的${p.kind === 'pdf' ? ' PDF' : '电子书'}保留，可以对比后删掉不要的那个。`)
       openReader(url, title, id)
       void chrome.runtime.sendMessage({ type: 'DRIVE_SYNC_NOW' }).catch(() => {})
     } catch (e) {
@@ -275,9 +291,9 @@ export function SavedPages() {
     }
   }
 
-  convert.current = (id) => {
+  convert.current = (id, mode = 'local') => {
     const p = (pages ?? []).find((x) => x.id === id)
-    if (p && (!converting[id] || converting[id].includes('失败'))) void convertBook(p)
+    if (p && (!converting[id] || converting[id].includes('失败'))) void convertBook(p, mode)
   }
 
   /** A saved page's own record in the reader (also right after importing, before the list has reloaded). */
