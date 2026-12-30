@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { IMPORT_ACCEPT, importFiles, type ImportResult } from '../shared/importFiles'
 import { openSavedPages } from '../shared/openSaved'
 
-/** 导入 PDF / 电子书: pick or drop files; they show up in 稍后阅读, tagged 「PDF·书」. */
+/** 导入 PDF / 电子书 / HTML: pick or drop files; they show up in 稍后阅读. */
 export function ImportSection() {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState('')
@@ -29,7 +29,7 @@ export function ImportSection() {
 
   return (
     <section className="mb-4 rounded-2xl border border-gray-200 bg-white p-5" data-import>
-      <h2 className="mb-3 text-sm font-semibold">导入 PDF / 电子书</h2>
+      <h2 className="mb-3 text-sm font-semibold">导入 PDF / 电子书 / HTML</h2>
       <button disabled={!!busy} onClick={() => input.current?.click()}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true) } }}
         onDragLeave={() => setOver(false)}
@@ -45,7 +45,7 @@ export function ImportSection() {
           {result.lastId && <button className="ml-2 text-[#2563EB] hover:underline" onClick={() => show(result.lastId!)}>去看看 →</button>}
         </p>
       )}
-      <p className="mt-3 text-xs text-gray-400">支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ。导入后在稍后阅读的 Inbox 里，自动带「PDF·书」标签；会同步到 Google Drive。</p>
+      <p className="mt-3 text-xs text-gray-400">支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ 以及本地 HTML 文件（可保留内嵌图片与 MathML 公式）。导入后进入稍后阅读 Inbox，HTML 直接作为文章阅读并支持一键重点词汇标注，自动同步到云端。</p>
     </section>
   )
 }

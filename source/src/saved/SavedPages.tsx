@@ -449,7 +449,7 @@ export function SavedPages() {
             </>}
             {/* The dot is the Drive sync state. */}
             <button onClick={() => setSettingsOpen(true)} aria-label="设置" className={`${iconBtn} relative`} data-drive-status
-              title={['设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）', '', `${drive.connected ? providerLabel(drive.provider) : '云同步'}：${drive.status}${drive.email ? `（${drive.email}）` : ''}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ''}`, drive.lastError ?? '', `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join('\n')}>
+              title={['设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书 / HTML、查询记录）', '', `${drive.connected ? providerLabel(drive.provider) : '云同步'}：${drive.status}${drive.email ? `（${drive.email}）` : ''}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ''}`, drive.lastError ?? '', `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join('\n')}>
               ⚙<span className={`absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full ${drive.lastError || !drive.connected ? 'bg-red-500' : drive.syncing ? 'animate-pulse bg-[#2563EB]' : 'bg-emerald-400'}`} aria-hidden />
             </button>
             <button onClick={() => saveLayout({ leftHidden: true })} title="隐藏左栏" aria-label="隐藏左栏" className={iconBtn}>«</button>

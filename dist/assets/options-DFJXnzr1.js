@@ -1,6 +1,6 @@
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { r as reactExports, j as jsxRuntimeExports, a as articleIds, g as getArticle, L as LOCAL_HL_PREFIX, T as TOMBSTONES_KEY, b as putArticle, c as clientExports } from "./idb-ufl7348O.js";
-import { I as IMPORT_ACCEPT, i as importFiles, C as CUSTOM_CLIENT_ID_KEY, W as WEBDAV_CONFIG_KEY, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, b as OLLAMA_BASE_URL, p as providerLabel } from "./drive-B0oHbNJa.js";
+import { b as buildCleanHtml, p as parsePageHtml, I as IMPORT_ACCEPT, i as importFiles, C as CUSTOM_CLIENT_ID_KEY, W as WEBDAV_CONFIG_KEY, D as DEEPSEEK_MODELS, O as OPENAI_MODELS, a as OLLAMA_MODELS, c as OLLAMA_BASE_URL, d as providerLabel } from "./drive-DT1wQAFw.js";
 import { l as listHistory, m as mergeHistory, p as putHistory, s as softDeleteHistory, H as HISTORY_REV_KEY, g as getSettings, d as defaultActions, a as saveSettings } from "./history-7GHG0gtK.js";
 import { l as listPages, n as normalizePage, B as BOOK_MIME, e as editPages, i as isFileEntry, f as findSamePage } from "./pages-Bb27ehRx.js";
 import { S as SHELVES_KEY, R as READ_POS_PREFIX, J as JIANGUOYUN_URL } from "./webdav-LizOKVou.js";
@@ -233,76 +233,6 @@ function AnkiSettings({ settings, update }) {
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-2 text-xs text-gray-400", children: "同一牌组里已经有相同正面的卡片时不会重复添加。改完记得点页面底部的「保存设置」。" })
   ] });
-}
-const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-function buildCleanHtml(a) {
-  const savedAt = new Date(a.savedAt);
-  const metaJson = JSON.stringify({ id: a.id, title: a.title, url: a.url, siteName: a.siteName, byline: a.byline, savedAt: a.savedAt }).replace(/</g, "\\u003c");
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(a.title)}</title>
-<meta name="source-url" content="${escapeHtml(a.url)}">
-<meta name="saved-at" content="${savedAt.toISOString()}">
-<meta name="generator" content="MarkRead">
-<style>
-*{box-sizing:border-box}
-body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.8;color:#1f2328;background:#fcfcfa;margin:0 auto;padding:48px 22px 96px;max-width:740px;font-size:17px}
-h1{font-size:1.7em;line-height:1.3;margin:0 0 12px}
-.meta{font-size:.82em;color:#6b7280;margin-bottom:32px;padding-bottom:16px;border-bottom:1px solid #e5e7eb;line-height:1.7}
-.meta a{color:inherit;word-break:break-all}
-article p{margin:.9em 0}
-article h2{font-size:1.35em;margin:1.7em 0 .6em}
-article h3{font-size:1.15em;margin:1.4em 0 .5em}
-article img,article video{max-width:100%;height:auto;border-radius:6px}
-article a{color:#2563eb}
-article blockquote{margin:1em 0;padding:.4em 1em;border-left:3px solid #d1d5db;color:#4b5563;background:#f6f7f8}
-article pre{background:#f3f4f6;padding:12px 16px;border-radius:8px;overflow-x:auto;font-size:.88em;line-height:1.55}
-article code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
-article :not(pre)>code{background:#f3f4f6;padding:1px 5px;border-radius:4px}
-article table{border-collapse:collapse;display:block;overflow-x:auto;margin:1em 0}
-article th,article td{border:1px solid #d1d5db;padding:6px 10px}
-article figure{margin:1.2em 0}
-article figcaption{font-size:.85em;color:#6b7280;text-align:center}
-@media (prefers-color-scheme:dark){
-body{background:#18181b;color:#e4e4e7}
-.meta{color:#a1a1aa;border-color:#3f3f46}
-article a{color:#60a5fa}
-article blockquote{background:#232326;color:#c4c4c8;border-color:#52525b}
-article pre,article :not(pre)>code{background:#27272a}
-article th,article td{border-color:#3f3f46}
-}
-@media print{body{padding:0;max-width:none}}
-</style>
-</head>
-<body>
-<h1>${escapeHtml(a.title)}</h1>
-<div class="meta">
-${[a.byline, a.siteName].filter(Boolean).map(escapeHtml).join(" · ")}${a.byline || a.siteName ? "<br>" : ""}
-${/^(https?|file):/i.test(a.url) ? `原文：<a href="${escapeHtml(a.url)}">${escapeHtml(a.url)}</a><br>` : ""}
-保存于 ${savedAt.toLocaleString("zh-CN")}
-</div>
-<article id="instaexplain-content">
-${a.content}
-</article>
-<script type="application/json" id="instaexplain-article">${metaJson}<\/script>
-</body>
-</html>
-`;
-}
-function parsePageHtml(html) {
-  const meta = /<script type="application\/json" id="instaexplain-article">([\s\S]*?)<\/script>/.exec(html)?.[1];
-  const open = '<article id="instaexplain-content">';
-  const start = html.indexOf(open);
-  const end = html.lastIndexOf("</article>");
-  if (!meta || start < 0 || end < start) return;
-  try {
-    return { ...JSON.parse(meta), content: html.slice(start + open.length, end).trim() };
-  } catch {
-    return;
-  }
 }
 const MIN_READ = 0.01;
 function mergeReading(a, b) {
@@ -919,7 +849,7 @@ function ImportSection() {
     else void openSavedPages();
   };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "mb-4 rounded-2xl border border-gray-200 bg-white p-5", "data-import": true, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-3 text-sm font-semibold", children: "导入 PDF / 电子书" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "mb-3 text-sm font-semibold", children: "导入 PDF / 电子书 / HTML" }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(
       "button",
       {
@@ -960,7 +890,7 @@ function ImportSection() {
       result.message,
       result.lastId && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "ml-2 text-[#2563EB] hover:underline", onClick: () => show(result.lastId), children: "去看看 →" })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ。导入后在稍后阅读的 Inbox 里，自动带「PDF·书」标签；会同步到 Google Drive。" })
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "mt-3 text-xs text-gray-400", children: "支持 PDF、EPUB、MOBI、AZW3、FB2、CBZ 以及本地 HTML 文件（可保留内嵌图片与 MathML 公式）。导入后进入稍后阅读 Inbox，HTML 直接作为文章阅读并支持一键重点词汇标注，自动同步到云端。" })
   ] });
 }
 const PROVIDERS = [

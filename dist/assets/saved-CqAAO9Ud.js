@@ -1,7 +1,7 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./bookToHtml-CfB4EliF.js","./view-BDW4FABV.js","./preload-helper-DChMlIcJ.js"])))=>i.map(i=>d[i]);
 import "./modulepreload-polyfill-DaKOjhqt.js";
 import { g as getArticle, r as reactExports, j as jsxRuntimeExports, a as articleIds, b as putArticle, c as clientExports } from "./idb-ufl7348O.js";
-import { c as createOllamaProvider, A as AIError, d as createOpenAIProvider, e as createDeepSeekProvider, p as providerLabel, f as fileExcerpt, i as importFiles } from "./drive-B0oHbNJa.js";
+import { e as createOllamaProvider, A as AIError, f as createOpenAIProvider, g as createDeepSeekProvider, d as providerLabel, h as fileExcerpt, i as importFiles } from "./drive-DT1wQAFw.js";
 import { _ as __vitePreload } from "./preload-helper-DChMlIcJ.js";
 import { l as listPages, a as isDocEntry, b as fileBadge, i as isFileEntry, m as migratePages, e as editPages } from "./pages-Bb27ehRx.js";
 import { g as getSettings, p as putHistory } from "./history-7GHG0gtK.js";
@@ -1008,7 +1008,7 @@ function SavedPages() {
               "aria-label": "设置",
               className: `${iconBtn} relative`,
               "data-drive-status": true,
-              title: ["设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书、查询记录）", "", `${drive.connected ? providerLabel(drive.provider) : "云同步"}：${drive.status}${drive.email ? `（${drive.email}）` : ""}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ""}`, drive.lastError ?? "", `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join("\n"),
+              title: ["设置（模型、同步、AI 标签、Anki、导入 PDF / 电子书 / HTML、查询记录）", "", `${drive.connected ? providerLabel(drive.provider) : "云同步"}：${drive.status}${drive.email ? `（${drive.email}）` : ""}${drive.lastSync ? `，上次同步 ${formatDate(drive.lastSync)}` : ""}`, drive.lastError ?? "", `共 ${all.length} 篇，${formatSize(totalSize)}`, `Google 账户同步空间已用 ${syncPercent}%（${formatSize(syncUsed)} / 100 KB）`, `MarkRead v${chrome.runtime.getManifest().version}`].filter((x, i) => x || i === 1).join("\n"),
               children: [
                 "⚙",
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full ${drive.lastError || !drive.connected ? "bg-red-500" : drive.syncing ? "animate-pulse bg-[#2563EB]" : "bg-emerald-400"}`, "aria-hidden": true })
