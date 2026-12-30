@@ -580,6 +580,10 @@
     z-index: 15;
   }
 
+  .z-\[60\] {
+    z-index: 60;
+  }
+
   .container {
     width: 100%;
   }
@@ -972,6 +976,10 @@
     width: 240px;
   }
 
+  .w-\[280px\] {
+    width: 280px;
+  }
+
   .w-\[640px\] {
     width: 640px;
   }
@@ -1272,14 +1280,34 @@
     border-top-right-radius: var(--radius-2xl);
   }
 
+  .rounded-l-lg {
+    border-top-left-radius: var(--radius-lg);
+    border-bottom-left-radius: var(--radius-lg);
+  }
+
   .rounded-l-md {
     border-top-left-radius: var(--radius-md);
     border-bottom-left-radius: var(--radius-md);
   }
 
+  .rounded-l-none {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  .rounded-r-lg {
+    border-top-right-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
+  }
+
   .rounded-r-md {
     border-top-right-radius: var(--radius-md);
     border-bottom-right-radius: var(--radius-md);
+  }
+
+  .rounded-r-none {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
   }
 
   .rounded-b-2xl {
@@ -1591,6 +1619,10 @@
     padding-inline: calc(var(--spacing) * 3);
   }
 
+  .px-3\.5 {
+    padding-inline: calc(var(--spacing) * 3.5);
+  }
+
   .px-4 {
     padding-inline: calc(var(--spacing) * 4);
   }
@@ -1741,6 +1773,10 @@
 
   .pb-\[calc\(env\(safe-area-inset-bottom\)\+8px\)\] {
     padding-bottom: calc(env(safe-area-inset-bottom) + 8px);
+  }
+
+  .pb-\[calc\(env\(safe-area-inset-bottom\)\+16px\)\] {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 16px);
   }
 
   .pb-\[calc\(env\(safe-area-inset-bottom\)\+24px\)\] {
@@ -2062,6 +2098,10 @@
     opacity: .7;
   }
 
+  .opacity-85 {
+    opacity: .85;
+  }
+
   .shadow {
     --tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, #0000001a), 0 1px 2px -1px var(--tw-shadow-color, #0000001a);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
@@ -2321,6 +2361,11 @@
       background-color: #0000;
     }
   }
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
 }
 
 @property --tw-translate-x {

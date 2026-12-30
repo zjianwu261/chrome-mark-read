@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   ExtractArticleRequest, ExtractArticleResponse, HighlightTextRequest, HighlightTextResponse,
 } from '../shared/messages'
@@ -28,6 +28,8 @@ import { savePieces } from './savePieces'
 import { EditBar } from './EditBar'
 import { editedHtml, isEmptyHtml, startEditing } from './editText'
 import { DEFAULT_PREFS, NOTES_WIDTH, WIDTHS, loadPrefs, onPrefsChanged, savePrefs, type Prefs } from '../shared/readerPrefs'
+import { countVocabMarks, isEnglishArticle } from '../shared/vocab'
+import { VocabMenu } from './VocabMenu'
 
 const OPEN_SAVED_KEY = 'readerOpenSaved'
 
@@ -487,7 +489,9 @@ export function Reader() {
       const end = { path: [-1], offset: start.offset + squash(text).length }
       return { id: JSON.stringify([start, end]), mark: { start, end, text, prefix } }
     }
-    const existingId = inside[0]?.[0]
+    const flat = (s?: string) => (s ?? '').replace(/\s+/g, ' ').trim()
+    const exactHit = inside.find(([id]) => flat(marksRef.current.find((m) => m.id === id)?.text) === flat(text))
+    const existingId = exactHit?.[0] ?? inside[0]?.[0]
     const targetOf = (saved: HighlightRecord) => {
       let target = existingId ? saved[existingId] : undefined
       if (!target) { const m = newMark(); target = saved[m.id] ??= m.mark }
@@ -500,9 +504,8 @@ export function Reader() {
     })
     // Explanations belong to exactly the selected text: a word picked inside a longer highlight gets its own
     // mark for them (else it would show / save the longer passage's explanation).
-    const flat = (s?: string) => (s ?? '').replace(/\s+/g, ' ').trim()
     const known = marksRef.current.find((m) => m.id === existingId)
-    const exactId = existingId && flat(known?.text) === flat(text) ? existingId : undefined
+    const exactId = exactHit?.[0]
     const explainTarget = (saved: HighlightRecord) => {
       if (exactId && saved[exactId]) return saved[exactId]
       const m = newMark()
@@ -521,9 +524,10 @@ export function Reader() {
     })
     const explains = exactId ? known?.explain : marksRef.current.find((m) => m.id === newMark().id)?.explain
     if (inside.length) {
+      const toRemove = exactHit ? [exactHit] : inside
       return {
         label: '取消高亮',
-        apply: async () => { await writeMarks((saved) => { for (const [id] of inside) delete saved[id] }) },
+        apply: async () => { await writeMarks((saved) => { for (const [id] of toRemove) delete saved[id] }) },
         note: known?.note,
         setNote, addExplain, removeExplain, explains,
       }
@@ -576,6 +580,17 @@ export function Reader() {
   }
 
   const showBack = !TAB_MODE && !!savedId
+
+  // One-click key vocabulary annotations for English articles.
+  const isEnglish = useMemo(() => (html && !isNewNote ? isEnglishArticle(html.replace(/<[^>]+>/g, ' ')) : false), [html, isNewNote])
+  const vocabCount = useMemo(() => countVocabMarks(marks), [marks])
+  const [vocabNotice, setVocabNotice] = useState<{ kind: 'info' | 'error'; text: string; openSettings?: boolean }>()
+  useEffect(() => { setVocabNotice(undefined) }, [pageUrl])
+  useEffect(() => {
+    if (vocabNotice?.kind !== 'info') return
+    const t = window.setTimeout(() => setVocabNotice(undefined), 5000)
+    return () => clearTimeout(t)
+  }, [vocabNotice])
 
 
   useEffect(() => {
@@ -715,6 +730,10 @@ export function Reader() {
           {articleActions}
         </>}
         {EMBED && <span className="flex-1" />}
+        {shown && !isNewNote && !!pageUrl && (isEnglish || vocabCount > 0) && (
+          <VocabMenu content={content} pageUrl={pageUrl} title={shown.title} vocabCount={vocabCount}
+            brief={brief} className={chip} onStatus={setVocabNotice} />
+        )}
         <NewNoteButton brief={brief} className={chip} />
         <ReadingControls prefs={prefs} onChange={updatePrefs} width={TAB_MODE && vw >= 560} sidebar={sidebarFits} className={chip} />
         {!EMBED && <>
@@ -727,6 +746,16 @@ export function Reader() {
       <div className="flex flex-1 items-start">
       <div className="min-w-0 flex-1 px-5 py-6">
         {refetching && refetching !== REFETCHING && <p role="status" className="mb-3 text-center text-[13px] text-red-600">{refetching}</p>}
+        {vocabNotice && (
+          <div role="status" className={`mx-auto mb-3 flex max-w-2xl items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] ${vocabNotice.kind === 'error' ? 'text-red-600' : ''}`}
+            style={{ borderColor: 'var(--line)', background: 'var(--panel)' }}>
+            <span>{vocabNotice.text}</span>
+            {vocabNotice.openSettings && (
+              <button type="button" className="underline" style={{ color: 'var(--link)' }} onClick={openOptions}>去设置</button>
+            )}
+            <button type="button" className="muted px-1" aria-label="关闭提示" onClick={() => setVocabNotice(undefined)}>✕</button>
+          </div>
+        )}
         {view.kind === 'loading' && <p className="muted py-16 text-center text-sm">{view.message ?? '正在提取正文…'}</p>}
         {view.kind === 'error' && (
           <div className="py-16 text-center text-sm leading-relaxed">

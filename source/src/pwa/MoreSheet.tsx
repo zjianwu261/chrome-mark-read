@@ -8,7 +8,7 @@ import { isGoogleDriveFile } from '../shared/webdav'
 const split = (s: string) => tagsOf({ tags: s.split(/[,，、\s#＃]+/) })
 
 export interface MoreActions {
-  onTags?: (tags: string[]) => void; onShelf?: (shelf: string | undefined) => void; onRefetch?: () => void; onDelete?: () => void
+  onTags?: (tags: string[]) => void; onShelf?: (shelf: string | undefined) => void; onRefetch?: () => void; onDelete?: () => void; onVocab?: () => void
 }
 
 /** Whatever is inside opens the phone's own picker: the folders, a new one, out of the folder. */
@@ -39,7 +39,7 @@ export function ShelfPicker({ page: p, pages, onShelf, className = '', style, ch
 }
 
 /** 「更多」 of the dock: what is needed less often than 读完 / 归档 / 编辑. */
-export function MoreSheet({ page: p, pages, shareUrl, title, onTags, onShelf, onRefetch, onDelete, onClose }: MoreActions & {
+export function MoreSheet({ page: p, pages, shareUrl, title, onTags, onShelf, onRefetch, onDelete, onVocab, onClose }: MoreActions & {
   page: SavedPageEntry; pages: SavedPageEntry[]; shareUrl?: string; title?: string; onClose: () => void
 }) {
   const [draft, setDraft] = useState<string>()
@@ -67,6 +67,7 @@ export function MoreSheet({ page: p, pages, shareUrl, title, onTags, onShelf, on
             <button className="w-full rounded-xl bg-[#2563EB] px-4 py-3 font-medium text-white">保存</button>
           </form>
         ) : <>
+          {onVocab && <button className={row} style={line} onClick={act(onVocab)}>英文重点词汇标注<span className="muted flex-1 text-right text-sm">一键标黄释义</span></button>}
           {onTags && <button className={row} style={line} onClick={() => setDraft(tags.join('，'))}>标签<span className="muted min-w-0 flex-1 truncate text-right text-sm">{tags.map((t) => '#' + t).join(' ') || '还没有'}</span></button>}
           {onShelf && (
             <ShelfPicker page={p} pages={pages} className={row} style={line} onShelf={(v) => act(() => onShelf(v))!()}>

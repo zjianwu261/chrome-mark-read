@@ -2,7 +2,7 @@ import "./modulepreload-polyfill-DaKOjhqt.js";
 import { r as reactExports, j as jsxRuntimeExports, g as getArticle, L as LOCAL_HL_PREFIX, e as editHighlights, d as dropExplain, p as pushExplain, N as NOTE_MAX, c as clientExports } from "./idb-ufl7348O.js";
 import { O as Overlayer } from "./view-BDW4FABV.js";
 import { B as BOOK_MIME } from "./pages-Bb27ehRx.js";
-import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-gG_FftIQ.js";
+import { m as mountToolbar, R as ReadingControls } from "./ReadingControls-fj1d-2ZB.js";
 import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageActions-Bh041yWY.js";
 import { p as posKey } from "./webdav-LizOKVou.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, s as savePrefs } from "./ResizeHandle-OKOPF5f7.js";

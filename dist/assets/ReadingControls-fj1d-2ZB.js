@@ -152,13 +152,21 @@ function caretAtPoint(x, y) {
 function rangeAtPoint(ranges, x, y) {
   const caret = caretAtPoint(x, y);
   if (!caret) return;
+  let best;
+  let bestLen = Infinity;
   for (const [id, r] of ranges) {
     try {
       if (!r.isPointInRange(caret.startContainer, caret.startOffset)) continue;
-      if (Array.from(r.getClientRects()).some((q) => x >= q.left - 1 && x <= q.right + 1 && y >= q.top - 1 && y <= q.bottom + 1)) return [id, r];
+      if (!Array.from(r.getClientRects()).some((q) => x >= q.left - 1 && x <= q.right + 1 && y >= q.top - 1 && y <= q.bottom + 1)) continue;
+      const len = r.toString().length;
+      if (len < bestLen) {
+        best = [id, r];
+        bestLen = len;
+      }
     } catch {
     }
   }
+  return best;
 }
 const SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA"]);
 const squash = (s) => s.replace(/\s+/g, "");

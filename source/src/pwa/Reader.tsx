@@ -12,7 +12,9 @@ import { isDone } from '../shared/readPos'
 import { jumpToBookAnchor, sanitize } from '../shared/sanitize'
 import { StarButton, isStarred } from '../shared/Star'
 import { setTouchLog as setTouchLogOn, touchLogOn } from '../shared/touchLog'
+import { countVocabMarks, isEnglishArticle } from '../shared/vocab'
 import { Annotator, MarksList } from './Annotate'
+import { VocabBar } from './VocabBar'
 import { contentVersion, delKv, getCachedArticle, getKv, putCachedArticle, setKv, type CachedArticle, type Draft } from './cache'
 import { Dock } from './Dock'
 import { FullscreenButton } from './FullscreenButton'
@@ -72,6 +74,7 @@ export function Reader({ id, page, pages, prefs, setPrefs, eink, setEink, onBack
   const content = useRef<HTMLDivElement>(null)
   const [showMarks, setShowMarks] = useState(false)
   const [showMore, setShowMore] = useState(false)
+  const [showVocabSheet, setShowVocabSheet] = useState(false)
 
   // ---- 编辑: change the text itself, as on the computer. What isn't saved yet is kept on this device (the app may be
   // closed, the sign-in may run out): opening the article again offers to go on with it.
@@ -165,12 +168,19 @@ export function Reader({ id, page, pages, prefs, setPrefs, eink, setEink, onBack
   }, [editing, draftKey])
   const url = markUrl(page?.url || article?.url || '')
   const [markCount, setMarkCount] = useState(0)
+  const [vocabCount, setVocabCount] = useState(0)
   useEffect(() => {
     if (!url) return
-    const count = () => setMarkCount(Object.keys(marksFor(url)).length)
+    const count = () => {
+      const m = marksFor(url)
+      setMarkCount(Object.keys(m).length)
+      setVocabCount(countVocabMarks(Object.values(m)))
+    }
     void loadMarks().then(count)
     return onMarks(count)
   }, [url])
+  const isEnglish = useMemo(() => (html && !isNoteEntry(article ?? page ?? {}) ? isEnglishArticle(html.replace(/<[^>]+>/g, ' ')) : false), [html, article, page])
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(undefined), 3000) }
 
   useEffect(() => {
     if (editingRef.current) return // the text on screen is being changed
@@ -358,6 +368,10 @@ export function Reader({ id, page, pages, prefs, setPrefs, eink, setEink, onBack
               {[article.byline, article.siteName, new Date(article.savedAt).toLocaleDateString('zh-CN')].filter(Boolean).join(' · ')}
               {/^https?:/i.test(article.url) && <> · <a href={article.url} target="_blank" rel="noreferrer noopener">原网页</a></>}
             </p>
+            {!editing && url && (isEnglish || vocabCount > 0) && (
+              <VocabBar content={content} url={url} title={article.title} vocabCount={vocabCount}
+                sheetOpen={showVocabSheet} setSheetOpen={setShowVocabSheet} onNeedSettings={onSettings} onToast={showToast} />
+            )}
             <div key={editing ? 'ce' : 'c'} ref={content} data-article-text contentEditable={editing && !edit?.busy || undefined} suppressContentEditableWarning spellCheck={false} dangerouslySetInnerHTML={{ __html: html }} />
             {onShelf && page && !editing && (
               <div className="mt-10 border-t pt-6 text-center" style={{ borderColor: 'var(--line)' }}>
@@ -378,6 +392,7 @@ export function Reader({ id, page, pages, prefs, setPrefs, eink, setEink, onBack
         archived={!!page?.archived} done={done} marks={article ? markCount : undefined} onMarks={() => setShowMarks(true)} onArchive={onArchive} onDone={onDone && (() => onDone(!done))}
         onEdit={article && onSaveText ? () => startEdit(draft) : undefined} onMore={page && (() => setShowMore(true))} />}
       {showMore && page && <MoreSheet page={page} pages={pages} shareUrl={shareUrl} title={article?.title || page.title} onTags={onTags} onShelf={onShelf} onDelete={onDelete}
+        onVocab={article && url && (isEnglish || vocabCount > 0) ? () => setShowVocabSheet(true) : undefined}
         onRefetch={/^https?:/i.test(page.url) ? onRefetch : undefined} onClose={() => setShowMore(false)} />}
       {toast && <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-4 py-2 text-sm text-white">{toast}</div>}
     </div>
