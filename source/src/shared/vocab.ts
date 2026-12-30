@@ -1,21 +1,29 @@
 /**
- * One-click key vocabulary annotation for English articles.
+ * One-click key vocabulary annotation for English articles (two-stage pipeline):
  *
- * Pure helpers (language detection, chunking, prompt construction, resilient JSON parsing,
- * word-boundary DOM positioning, and highlight-record merging) shared by the desktop extension
- * reader and the mobile PWA reader.
+ *   Stage 1 (Pick): Fast AI pass selects key English words/phrases + short verbatim quotes
+ *                   according to the chosen difficulty level (轻松 / 进阶 / 高阶).
+ *   Stage 2 (Explain): Each located word is explained with MarkRead's exact 「解释」 prompt
+ *                   (respecting any custom 「解释」 prompt in settings) and its real surrounding
+ *                   paragraph as context, saved under `action: '解释'` so clicking the yellow
+ *                   dotted highlight is 100% identical to manually selecting the word → 「解释」.
  *
- * Auto-generated vocabulary marks live in the standard highlights store with
- * `ExplainEntry.action === VOCAB_ACTION` so they get the exact same yellow highlight +
- * dotted underline + click-to-explain + pronunciation + cloud sync experience, while still
- * being cleanly countable, regeneratable, and clearable without touching manual highlights.
+ * Auto-generated marks carry `autoVocab: true` on `HighlightMark` (with backward-compat for
+ * legacy `action === '重点词汇'` entries from 0.67.0) so they can be counted, regenerated, or
+ * cleared cleanly without ever touching the user's own manual highlights, notes, or manual 解释.
  */
+import { DEFAULT_ACTIONS, PLACEHOLDER_CONTEXT, PLACEHOLDER_TEXT, renderPrompt } from '../prompts'
 import { squash } from './findText'
 import { dropExplain, pushExplain, type ExplainEntry, type HighlightMark, type HighlightRecord } from './sync'
 import type { ChatMessage } from './types'
 
-export const VOCAB_ACTION = '重点词汇'
+/** Standard action label shared with manual 「解释」 so toolbar blue-dot & popup match identically. */
+export const EXPLAIN_ACTION = '解释'
+/** Legacy action label used in 0.67.0 (kept for backward-compatible counting/clearing). */
+export const LEGACY_VOCAB_ACTION = '重点词汇'
 const LEVEL_KEY = 'mr-vocab-level'
+
+export const DEFAULT_EXPLAIN_PROMPT = DEFAULT_ACTIONS.find((a) => a.id === 'explain')!.prompt
 
 export type VocabLevel = 'easy' | 'standard' | 'hard'
 
@@ -144,18 +152,14 @@ export function splitArticleChunks(text: string, maxChars = 11000, maxChunks = 5
   return chunks
 }
 
-export interface VocabItem {
+/** A key vocabulary word/phrase picked from the article during Stage 1. */
+export interface VocabCandidate {
   word: string
   quote?: string
-  phonetic?: string
-  pos?: string
-  meaning: string
-  contextMeaning?: string
-  usage?: string
-  etymology?: string
 }
 
-export function buildVocabMessages(chunk: string, opts: {
+/** Stage 1 prompt: fast selection of key English words + short verbatim quotes (no long prose). */
+export function buildVocabPickMessages(chunk: string, opts: {
   level: VocabLevel
   title?: string
   alreadyPicked?: string[]
@@ -168,28 +172,22 @@ export function buildVocabMessages(chunk: string, opts: {
     ? (opts.level === 'easy' ? '15 到 22' : opts.level === 'hard' ? '6 到 10' : '10 到 16')
     : info.targetPerChunk
   const skipNote = opts.alreadyPicked?.length
-    ? `\n已解释过、请勿重复挑选的词汇：${opts.alreadyPicked.slice(-80).join(', ')}`
+    ? `\n已挑过、请勿重复挑选的词汇：${opts.alreadyPicked.slice(-80).join(', ')}`
     : ''
   const partNote = totalChunks > 1
     ? `（这是全文的第 ${(opts.chunkIndex ?? 0) + 1}/${totalChunks} 部分）`
     : ''
 
-  const system = `你是擅长英文精读的词汇助教。请阅读给定的英文文章，按指定难度挑出最值得中文读者理解的重点词汇和地道短语，并严格输出一个 JSON 数组（不要任何开场白、结束语或多余文字）。
+  const system = `你是擅长英文精读的词汇助教。请快速阅读给定的英文文章，按指定难度挑出最值得中文读者查词精读的重点词汇和地道短语，并严格只输出一个 JSON 数组（不要解释，不要开场白、结束语或多余文字）。
 
 筛选标准（${info.label}）：
 - ${info.criteria}
 - 数量控制在 ${perChunk} 个左右（短文按实际有价值的词数酌情减少，宁缺毋滥）。
-- 每个词只挑文章中首次或最具代表性的一次出现，不要重复同一词。
+- 按文章中出现的先后顺序列出；每个词只挑首次或最具代表性的一次出现，不要重复同一词。
 
-输出格式：严格合法的 JSON 数组，每项包含以下字段：
+输出格式：严格合法的 JSON 数组，每项仅包含两个字段：
 - "word": 必须逐字照抄原文中出现的准确拼写与词形（保留原文大小写、时态或复数，例如原文是 "undermined" 就写 "undermined"，不要改写成原型；短语也必须与原文连续文字完全一致）
-- "quote": 原文中包含该词的 5~10 个连续英文词片段（逐字照抄，用于精确定位）
-- "phonetic": 英文音标（如 "/juːˈbɪk.wɪ.təs/"；短语可留空字符串）
-- "pos": 词性缩写（如 "n."、"v."、"adj."、"adv."、"phr."）
-- "meaning": 简明准确的中文核心释义（15 字以内）
-- "contextMeaning": 1~2 句清晰的中文，说明该词在这篇文章当前语境中的具体含义或作用
-- "usage": 可选，简短补充一个常见搭配或近义区分（没有必要则省略或留空）
-- "etymology": 可选，仅对值得记忆的单个英文词用 1~2 句给出词根词缀或同根词助记（不确定不要编造，短语留空）`
+- "quote": 原文中包含该词的 5~10 个连续英文词片段（逐字照抄，用于精确定位）`
 
   const user = `${opts.title ? `文章标题：${opts.title}\n` : ''}${partNote}${skipNote}
 
@@ -202,30 +200,34 @@ ${chunk}`
   ]
 }
 
-/** Count how many `"word"` entries have streamed in so far (for live UI progress). */
+/**
+ * Stage 2 prompt: builds the exact same message as manually selecting `text` in MarkRead and
+ * clicking 「解释」 (using the user's own customized `explainPrompt` when provided).
+ */
+export function buildWordExplainMessages(text: string, context: string, explainPrompt = DEFAULT_EXPLAIN_PROMPT): ChatMessage[] {
+  let template = explainPrompt || DEFAULT_EXPLAIN_PROMPT
+  if (!template.includes(PLACEHOLDER_TEXT)) template += '\n\n选中文字\n{{text}}'
+  if (!template.includes(PLACEHOLDER_CONTEXT)) template += '\n\n上下文\n{{context}}'
+  return [{ role: 'user', content: renderPrompt(template, text, context) }]
+}
+
+/** Count how many `"word"` entries have streamed in during Stage 1 (for live UI progress). */
 export function countStreamedVocab(partial: string): number {
   return partial.match(/"word"\s*:\s*"/g)?.length ?? 0
 }
 
-function normalizeItem(raw: unknown): VocabItem | undefined {
+function normalizeCandidate(raw: unknown): VocabCandidate | undefined {
+  if (typeof raw === 'string') {
+    const word = raw.replace(/\s+/g, ' ').trim()
+    if (!word || word.length > 80 || !/[A-Za-z]/.test(word)) return undefined
+    return { word }
+  }
   if (!raw || typeof raw !== 'object') return undefined
   const o = raw as Record<string, unknown>
   const str = (k: string) => (typeof o[k] === 'string' ? o[k].replace(/\s+/g, ' ').trim() : '')
   const word = str('word')
-  const meaning = str('meaning') || str('contextMeaning')
-  if (!word || !meaning || word.length > 80) return undefined
-  // Must contain at least one Latin letter so stray punctuation/numbers are ignored.
-  if (!/[A-Za-z]/.test(word)) return undefined
-  return {
-    word,
-    quote: str('quote') || undefined,
-    phonetic: str('phonetic') || undefined,
-    pos: str('pos') || undefined,
-    meaning,
-    contextMeaning: str('contextMeaning') || undefined,
-    usage: str('usage') || undefined,
-    etymology: str('etymology') || undefined,
-  }
+  if (!word || word.length > 80 || !/[A-Za-z]/.test(word)) return undefined
+  return { word, quote: str('quote') || undefined }
 }
 
 /** Extract complete top-level `{ ... }` objects from a potentially truncated JSON array string. */
@@ -259,10 +261,9 @@ function salvageObjects(text: string): unknown[] {
   return out
 }
 
-/** Resiliently parse the AI response into a deduplicated list of vocabulary items. */
-export function parseVocabResponse(raw: string): VocabItem[] {
+/** Resiliently parse Stage 1's AI response into a deduplicated list of vocabulary candidates. */
+export function parseVocabPickResponse(raw: string): VocabCandidate[] {
   let text = raw.trim()
-  // Strip ```json ... ``` fences if present.
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
   if (fenced) text = fenced[1].trim()
 
@@ -276,7 +277,6 @@ export function parseVocabResponse(raw: string): VocabItem[] {
       const v = JSON.parse(slice)
       if (Array.isArray(v)) parsed = v
     } catch {
-      // Try removing trailing commas before ] or }.
       try {
         const v = JSON.parse(slice.replace(/,\s*([}\]])/g, '$1'))
         if (Array.isArray(v)) parsed = v
@@ -290,9 +290,9 @@ export function parseVocabResponse(raw: string): VocabItem[] {
   }
 
   const seen = new Set<string>()
-  const out: VocabItem[] = []
+  const out: VocabCandidate[] = []
   for (const entry of parsed) {
-    const item = normalizeItem(entry)
+    const item = normalizeCandidate(entry)
     if (!item) continue
     const key = item.word.toLowerCase()
     if (seen.has(key)) continue
@@ -300,24 +300,6 @@ export function parseVocabResponse(raw: string): VocabItem[] {
     out.push(item)
   }
   return out
-}
-
-/** Format a vocabulary item as clean Markdown matching MarkRead's explanation cards. */
-export function formatVocabExplanation(item: VocabItem): string {
-  const headParts: string[] = []
-  if (item.pos) headParts.push(`**${item.pos}**`)
-  if (item.phonetic) headParts.push(`\`${item.phonetic}\``)
-  const lead = headParts.length ? `${headParts.join(' ')} — **${item.meaning}**` : `**${item.meaning}**`
-
-  const lines: string[] = [lead]
-  if (item.contextMeaning && item.contextMeaning !== item.meaning) {
-    lines.push('', item.contextMeaning)
-  }
-  const bullets: string[] = []
-  if (item.usage) bullets.push(`- **用法搭配**：${item.usage}`)
-  if (item.etymology) bullets.push(`- **词源助记**：${item.etymology}`)
-  if (bullets.length) lines.push('', ...bullets)
-  return lines.join('\n')
 }
 
 const isWordChar = (ch: string | undefined) => !!ch && /[A-Za-z0-9]/.test(ch)
@@ -376,22 +358,39 @@ function findQuoteWindow(articleText: string, quote?: string): { from: number; t
   return { from: m.index, to: m.index + m[0].length }
 }
 
+/** Extract the surrounding paragraph around `[start, end)` in `articleText` (matching manual 「解释」 context). */
+function extractParagraphContext(articleText: string, start: number, end: number): string {
+  const prevNl = articleText.lastIndexOf('\n', Math.max(0, start - 1))
+  const nextNl = articleText.indexOf('\n', end)
+  const paraStart = prevNl < 0 ? 0 : prevNl + 1
+  const paraEnd = nextNl < 0 ? articleText.length : nextNl
+  const raw = articleText.slice(paraStart, paraEnd).replace(/\s+/g, ' ').trim()
+  if (raw.length <= 1500) return raw
+  // Very long paragraph: keep ~700 chars on each side of the word.
+  const relStart = start - paraStart
+  const relEnd = end - paraStart
+  const lo = Math.max(0, relStart - 700)
+  const hi = Math.min(paraEnd - paraStart, relEnd + 700)
+  const slice = articleText.slice(paraStart + lo, paraStart + hi).replace(/\s+/g, ' ').trim()
+  return `${lo > 0 ? '…' : ''}${slice}${hi < paraEnd - paraStart ? '…' : ''}`
+}
+
 export interface LocatedVocab {
   id: string
   mark: HighlightMark
-  item: VocabItem
-  explanation: string
+  context: string
+  /** Character position in `articleText` so Stage 2 explains words in natural reading order. */
+  pos: number
 }
 
 /**
- * Locate each extracted vocabulary word inside `articleText` (from `extractRootText`) and build
- * text-anchored `HighlightMark` objects whose `start`/`end` offsets and `prefix` match `TextIndex`
- * identically. Non-overlapping and deduplicated by exact span.
+ * Locate each picked vocabulary word inside `articleText` (from `extractRootText`) and build
+ * text-anchored `HighlightMark` objects + surrounding paragraph `context`.
+ * Returned sorted in natural reading order, non-overlapping and deduplicated.
  */
-export function locateVocabInText(articleText: string, items: VocabItem[]): LocatedVocab[] {
+export function locateVocabInText(articleText: string, items: VocabCandidate[]): LocatedVocab[] {
   if (!articleText || !items.length) return []
 
-  // Precompute cumulative squashed lengths so converting any raw char index -> TextIndex offset is O(1).
   const squashedAt = new Int32Array(articleText.length + 1)
   let sq = 0
   for (let i = 0; i < articleText.length; i++) {
@@ -429,75 +428,127 @@ export function locateVocabInText(articleText: string, items: VocabItem[]): Loca
     const end = { path: [-1], offset: endOffset }
     const id = JSON.stringify([start, end])
     const prefix = articleText.slice(Math.max(0, hit.start - 80), hit.start)
+    const context = extractParagraphContext(articleText, hit.start, hit.end)
 
     out.push({
       id,
-      item,
-      explanation: formatVocabExplanation(item),
+      context,
+      pos: hit.start,
       mark: { start, end, text: matchedText, prefix },
     })
   }
 
-  return out
+  return out.sort((a, b) => a.pos - b.pos)
 }
 
-/** Whether a highlight carries an auto-generated vocabulary explanation. */
-export const hasVocabExplain = (m: { explain?: ExplainEntry[] }): boolean =>
-  !!m.explain?.some((e) => e.action === VOCAB_ACTION)
+/** Whether a highlight was auto-annotated by one-click English vocabulary (including 0.67.0 legacy marks). */
+export const isAutoVocabMark = (m: { autoVocab?: boolean; explain?: ExplainEntry[] }): boolean =>
+  !!m.autoVocab || !!m.explain?.some((e) => e.action === LEGACY_VOCAB_ACTION)
 
-/** Count marks on this page that have a `重点词汇` explanation. */
-export function countVocabMarks(marks: Iterable<{ explain?: ExplainEntry[] }>): number {
+/** Count marks on this page that were auto-annotated by key vocabulary extraction. */
+export function countVocabMarks(marks: Iterable<{ autoVocab?: boolean; explain?: ExplainEntry[] }>): number {
   let n = 0
-  for (const m of marks) if (hasVocabExplain(m)) n++
+  for (const m of marks) if (isAutoVocabMark(m)) n++
   return n
 }
 
 /**
- * Remove all auto-generated `重点词汇` explanations in `saved`.
- * Marks that also carry a user note or another explanation are preserved intact; marks created
- * solely for `重点词汇` are deleted cleanly. Returns the number of vocabulary annotations removed.
+ * Remove all auto-generated vocabulary annotations in `saved`.
+ * - Manual highlights (without `autoVocab` / legacy `重点词汇`) are never touched.
+ * - If the user added a personal `note` or another custom explanation on an auto-vocab mark,
+ *   the mark and user content are kept intact (only the auto-vocab flag / legacy entry is cleared).
+ * - Pure auto-vocab marks are deleted cleanly.
  */
 export function clearVocabMarks(saved: HighlightRecord): number {
   let removed = 0
   for (const [id, m] of Object.entries(saved)) {
-    if (!hasVocabExplain(m)) continue
+    if (!isAutoVocabMark(m)) continue
     removed++
-    const kept = (m.explain ?? []).filter((e) => e.action !== VOCAB_ACTION)
-    if (kept.length) m.explain = kept
-    else delete m.explain
-    if (!m.note && !m.explain?.length) delete saved[id]
+    if (m.autoVocab) {
+      delete m.autoVocab
+      const kept = (m.explain ?? []).filter((e) => e.action !== EXPLAIN_ACTION && e.action !== LEGACY_VOCAB_ACTION)
+      if (kept.length) m.explain = kept
+      else delete m.explain
+      if (!m.note && !m.explain?.length) delete saved[id]
+    } else {
+      // Legacy 0.67.0 mark without `autoVocab` flag: strip only `重点词汇` entries.
+      const kept = (m.explain ?? []).filter((e) => e.action !== LEGACY_VOCAB_ACTION)
+      if (kept.length) m.explain = kept
+      else delete m.explain
+      if (!m.note && !m.explain?.length) delete saved[id]
+    }
   }
   return removed
 }
 
 /**
- * Merge located vocabulary items into a page's `HighlightRecord` in place.
- * Preserves existing manual highlights, notes, and explanations; when `replaceExisting` is true,
- * old auto-generated vocabulary entries are cleared first.
+ * Write one or more explained vocabulary words into a page's `HighlightRecord` in place.
+ * Saves under `action: '解释'` so clicking the word behaves identically to manual 「解释」,
+ * while tagging newly created marks with `autoVocab: true` for clean counting & clearing.
  */
-export function applyVocabMarks(
+export function applyExplainedVocab(
   saved: HighlightRecord,
-  located: LocatedVocab[],
-  opts?: { replaceExisting?: boolean; nowIso?: string },
+  entries: Array<{ loc: LocatedVocab; explanation: string }>,
+  opts?: { nowIso?: string; actionLabel?: string },
 ): { added: number; updated: number } {
-  if (opts?.replaceExisting) clearVocabMarks(saved)
   const at = opts?.nowIso ?? new Date().toISOString()
+  const action = opts?.actionLabel || EXPLAIN_ACTION
   let added = 0
   let updated = 0
 
-  for (const loc of located) {
+  for (const { loc, explanation } of entries) {
+    const cleanText = explanation.trim()
+    if (!cleanText) continue
     const existing = saved[loc.id]
-    const entry: ExplainEntry = { action: VOCAB_ACTION, text: loc.explanation, at }
+    const entry: ExplainEntry = { action, text: cleanText, at }
     if (existing) {
-      // Replace any previous 重点词汇 entry on the same mark while keeping user's note and other explanations.
-      const prevIdx = existing.explain?.findIndex((e) => e.action === VOCAB_ACTION) ?? -1
+      // Never overwrite a manual highlight's existing explanation of the same action; keep manual flag untouched.
+      if (!existing.autoVocab && existing.explain?.some((e) => e.action === action)) continue
+      const prevIdx = existing.explain?.findIndex((e) => e.action === action) ?? -1
       if (prevIdx >= 0) existing.explain = dropExplain(existing.explain, prevIdx)
       existing.explain = pushExplain(existing.explain, entry)
       updated++
     } else {
-      saved[loc.id] = { ...loc.mark, explain: [entry] }
+      saved[loc.id] = { ...loc.mark, autoVocab: true, explain: [entry] }
       added++
     }
   }
   return { added, updated }
+}
+
+/**
+ * Run async tasks over `items` with bounded concurrency, preserving resilience:
+ * - Fatal errors (e.g. missing/invalid API Key, 401/403/404, abort) stop the pool immediately.
+ * - Transient single-word errors do not abort the rest of the batch.
+ */
+export async function runWithConcurrency<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<void>,
+  opts?: { isAborted?: () => boolean; isFatal?: (err: unknown) => boolean },
+): Promise<{ fatalError?: unknown; failedCount: number }> {
+  let cursor = 0
+  let fatalError: unknown
+  let failedCount = 0
+  const max = Math.max(1, Math.min(limit, items.length))
+
+  const next = async () => {
+    while (!fatalError && !opts?.isAborted?.()) {
+      const idx = cursor++
+      if (idx >= items.length) return
+      try {
+        await worker(items[idx], idx)
+      } catch (e) {
+        if (opts?.isAborted?.() || (e instanceof DOMException && e.name === 'AbortError')) return
+        if (opts?.isFatal?.(e)) {
+          fatalError = e
+          return
+        }
+        failedCount++
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: max }, next))
+  return { fatalError, failedCount }
 }

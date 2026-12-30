@@ -76,7 +76,7 @@ export function Reader() {
     ? { kind: 'ready', title: '', html: '<p><br></p>', byline: '', siteName: NOTE_SITE_NAME, url: '' }
     : { kind: 'loading' })
   const [savedId, setSavedId] = useState<string | undefined>(PARAM_SAVED || undefined)
-  const [marks, setMarks] = useState<{ id: string; text: string; prefix?: string; note?: string; explain?: ExplainEntry[] }[]>([])
+  const [marks, setMarks] = useState<{ id: string; text: string; prefix?: string; note?: string; explain?: ExplainEntry[]; autoVocab?: boolean }[]>([])
   const [editing, setEditing] = useState<{ id: string; draft: string }>()
   const content = useRef<HTMLDivElement>(null)
   const loadSeq = useRef(0)
@@ -254,7 +254,7 @@ export function Reader() {
     if (!pageUrl) return setMarks([])
     const key = LOCAL_HL_PREFIX + pageUrl
     const show = (record?: HighlightRecord) =>
-      setMarks(Object.entries(record ?? {}).map(([id, m]) => ({ id, text: m.text, prefix: m.prefix, note: m.note, explain: m.explain })))
+      setMarks(Object.entries(record ?? {}).map(([id, m]) => ({ id, text: m.text, prefix: m.prefix, note: m.note, explain: m.explain, autoVocab: m.autoVocab })))
     void chrome.storage.local.get(key).then((d) => show(d[key]))
     const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area === 'local' && changes[key]) show(changes[key].newValue)

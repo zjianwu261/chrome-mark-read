@@ -10,8 +10,8 @@ import { u as useSavedPage, P as PageActions, N as NewNoteButton } from "./PageA
 import { N as NOTE_SITE_NAME, c as createNote, i as isNoteEntry } from "./notes-DPJVsHj4.js";
 import { D as DEFAULT_PREFS, l as loadPrefs, o as onPrefsChanged, W as WIDTHS, R as ResizeHandle, N as NOTES_WIDTH, s as savePrefs } from "./ResizeHandle-OKOPF5f7.js";
 import { t as tagNew } from "./tagQueue-lCHsH8Ym.js";
+import { D as DEFAULT_ACTIONS, P as PLACEHOLDER_TEXT, b as PLACEHOLDER_CONTEXT, c as renderPrompt, g as getSettings } from "./history-7GHG0gtK.js";
 import "./InlineExplanation-Cb4KkrMJ.js";
-import "./history-7GHG0gtK.js";
 const X_HOST = /^(?:www\.|mobile\.|m\.)?(?:x|twitter)\.com$/i;
 function isXUrl(raw) {
   try {
@@ -1115,8 +1115,10 @@ function EditBar({ root, dirty, busy, error, touch = false, heading = "✎ 正�
     children
   ] });
 }
-const VOCAB_ACTION = "重点词汇";
+const EXPLAIN_ACTION = "解释";
+const LEGACY_VOCAB_ACTION = "重点词汇";
 const LEVEL_KEY = "mr-vocab-level";
+const DEFAULT_EXPLAIN_PROMPT = DEFAULT_ACTIONS.find((a) => a.id === "explain").prompt;
 const VOCAB_LEVELS = {
   easy: {
     id: "easy",
@@ -1246,29 +1248,23 @@ ${piece}` : piece;
   if (current && chunks.length < maxChunks) chunks.push(current);
   return chunks;
 }
-function buildVocabMessages(chunk, opts) {
+function buildVocabPickMessages(chunk, opts) {
   const info = VOCAB_LEVELS[opts.level];
   const totalChunks = opts.chunkCount ?? 1;
   const perChunk = totalChunks > 1 ? opts.level === "easy" ? "15 到 22" : opts.level === "hard" ? "6 到 10" : "10 到 16" : info.targetPerChunk;
   const skipNote = opts.alreadyPicked?.length ? `
-已解释过、请勿重复挑选的词汇：${opts.alreadyPicked.slice(-80).join(", ")}` : "";
+已挑过、请勿重复挑选的词汇：${opts.alreadyPicked.slice(-80).join(", ")}` : "";
   const partNote = totalChunks > 1 ? `（这是全文的第 ${(opts.chunkIndex ?? 0) + 1}/${totalChunks} 部分）` : "";
-  const system = `你是擅长英文精读的词汇助教。请阅读给定的英文文章，按指定难度挑出最值得中文读者理解的重点词汇和地道短语，并严格输出一个 JSON 数组（不要任何开场白、结束语或多余文字）。
+  const system = `你是擅长英文精读的词汇助教。请快速阅读给定的英文文章，按指定难度挑出最值得中文读者查词精读的重点词汇和地道短语，并严格只输出一个 JSON 数组（不要解释，不要开场白、结束语或多余文字）。
 
 筛选标准（${info.label}）：
 - ${info.criteria}
 - 数量控制在 ${perChunk} 个左右（短文按实际有价值的词数酌情减少，宁缺毋滥）。
-- 每个词只挑文章中首次或最具代表性的一次出现，不要重复同一词。
+- 按文章中出现的先后顺序列出；每个词只挑首次或最具代表性的一次出现，不要重复同一词。
 
-输出格式：严格合法的 JSON 数组，每项包含以下字段：
+输出格式：严格合法的 JSON 数组，每项仅包含两个字段：
 - "word": 必须逐字照抄原文中出现的准确拼写与词形（保留原文大小写、时态或复数，例如原文是 "undermined" 就写 "undermined"，不要改写成原型；短语也必须与原文连续文字完全一致）
-- "quote": 原文中包含该词的 5~10 个连续英文词片段（逐字照抄，用于精确定位）
-- "phonetic": 英文音标（如 "/juːˈbɪk.wɪ.təs/"；短语可留空字符串）
-- "pos": 词性缩写（如 "n."、"v."、"adj."、"adv."、"phr."）
-- "meaning": 简明准确的中文核心释义（15 字以内）
-- "contextMeaning": 1~2 句清晰的中文，说明该词在这篇文章当前语境中的具体含义或作用
-- "usage": 可选，简短补充一个常见搭配或近义区分（没有必要则省略或留空）
-- "etymology": 可选，仅对值得记忆的单个英文词用 1~2 句给出词根词缀或同根词助记（不确定不要编造，短语留空）`;
+- "quote": 原文中包含该词的 5~10 个连续英文词片段（逐字照抄，用于精确定位）`;
   const user = `${opts.title ? `文章标题：${opts.title}
 ` : ""}${partNote}${skipNote}
 
@@ -1279,27 +1275,27 @@ ${chunk}`;
     { role: "user", content: user.trim() }
   ];
 }
+function buildWordExplainMessages(text, context, explainPrompt = DEFAULT_EXPLAIN_PROMPT) {
+  let template = explainPrompt || DEFAULT_EXPLAIN_PROMPT;
+  if (!template.includes(PLACEHOLDER_TEXT)) template += "\n\n选中文字\n{{text}}";
+  if (!template.includes(PLACEHOLDER_CONTEXT)) template += "\n\n上下文\n{{context}}";
+  return [{ role: "user", content: renderPrompt(template, text, context) }];
+}
 function countStreamedVocab(partial) {
   return partial.match(/"word"\s*:\s*"/g)?.length ?? 0;
 }
-function normalizeItem(raw) {
+function normalizeCandidate(raw) {
+  if (typeof raw === "string") {
+    const word2 = raw.replace(/\s+/g, " ").trim();
+    if (!word2 || word2.length > 80 || !/[A-Za-z]/.test(word2)) return void 0;
+    return { word: word2 };
+  }
   if (!raw || typeof raw !== "object") return void 0;
   const o = raw;
   const str = (k) => typeof o[k] === "string" ? o[k].replace(/\s+/g, " ").trim() : "";
   const word = str("word");
-  const meaning = str("meaning") || str("contextMeaning");
-  if (!word || !meaning || word.length > 80) return void 0;
-  if (!/[A-Za-z]/.test(word)) return void 0;
-  return {
-    word,
-    quote: str("quote") || void 0,
-    phonetic: str("phonetic") || void 0,
-    pos: str("pos") || void 0,
-    meaning,
-    contextMeaning: str("contextMeaning") || void 0,
-    usage: str("usage") || void 0,
-    etymology: str("etymology") || void 0
-  };
+  if (!word || word.length > 80 || !/[A-Za-z]/.test(word)) return void 0;
+  return { word, quote: str("quote") || void 0 };
 }
 function salvageObjects(text) {
   const out = [];
@@ -1335,7 +1331,7 @@ function salvageObjects(text) {
   }
   return out;
 }
-function parseVocabResponse(raw) {
+function parseVocabPickResponse(raw) {
   let text = raw.trim();
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenced) text = fenced[1].trim();
@@ -1362,7 +1358,7 @@ function parseVocabResponse(raw) {
   const seen = /* @__PURE__ */ new Set();
   const out = [];
   for (const entry of parsed) {
-    const item = normalizeItem(entry);
+    const item = normalizeCandidate(entry);
     if (!item) continue;
     const key = item.word.toLowerCase();
     if (seen.has(key)) continue;
@@ -1370,21 +1366,6 @@ function parseVocabResponse(raw) {
     out.push(item);
   }
   return out;
-}
-function formatVocabExplanation(item) {
-  const headParts = [];
-  if (item.pos) headParts.push(`**${item.pos}**`);
-  if (item.phonetic) headParts.push(`\`${item.phonetic}\``);
-  const lead = headParts.length ? `${headParts.join(" ")} — **${item.meaning}**` : `**${item.meaning}**`;
-  const lines = [lead];
-  if (item.contextMeaning && item.contextMeaning !== item.meaning) {
-    lines.push("", item.contextMeaning);
-  }
-  const bullets = [];
-  if (item.usage) bullets.push(`- **用法搭配**：${item.usage}`);
-  if (item.etymology) bullets.push(`- **词源助记**：${item.etymology}`);
-  if (bullets.length) lines.push("", ...bullets);
-  return lines.join("\n");
 }
 const isWordChar = (ch) => !!ch && /[A-Za-z0-9]/.test(ch);
 function hasWordBoundaries(text, start, end) {
@@ -1430,6 +1411,20 @@ function findQuoteWindow(articleText, quote) {
   if (!m) return null;
   return { from: m.index, to: m.index + m[0].length };
 }
+function extractParagraphContext(articleText, start, end) {
+  const prevNl = articleText.lastIndexOf("\n", Math.max(0, start - 1));
+  const nextNl = articleText.indexOf("\n", end);
+  const paraStart = prevNl < 0 ? 0 : prevNl + 1;
+  const paraEnd = nextNl < 0 ? articleText.length : nextNl;
+  const raw = articleText.slice(paraStart, paraEnd).replace(/\s+/g, " ").trim();
+  if (raw.length <= 1500) return raw;
+  const relStart = start - paraStart;
+  const relEnd = end - paraStart;
+  const lo = Math.max(0, relStart - 700);
+  const hi = Math.min(paraEnd - paraStart, relEnd + 700);
+  const slice = articleText.slice(paraStart + lo, paraStart + hi).replace(/\s+/g, " ").trim();
+  return `${lo > 0 ? "…" : ""}${slice}${hi < paraEnd - paraStart ? "…" : ""}`;
+}
 function locateVocabInText(articleText, items) {
   if (!articleText || !items.length) return [];
   const squashedAt = new Int32Array(articleText.length + 1);
@@ -1460,64 +1455,122 @@ function locateVocabInText(articleText, items) {
     const end = { path: [-1], offset: endOffset };
     const id = JSON.stringify([start, end]);
     const prefix = articleText.slice(Math.max(0, hit.start - 80), hit.start);
+    const context = extractParagraphContext(articleText, hit.start, hit.end);
     out.push({
       id,
-      item,
-      explanation: formatVocabExplanation(item),
+      context,
+      pos: hit.start,
       mark: { start, end, text: matchedText, prefix }
     });
   }
-  return out;
+  return out.sort((a, b) => a.pos - b.pos);
 }
-const hasVocabExplain = (m) => !!m.explain?.some((e) => e.action === VOCAB_ACTION);
+const isAutoVocabMark = (m) => !!m.autoVocab || !!m.explain?.some((e) => e.action === LEGACY_VOCAB_ACTION);
 function countVocabMarks(marks) {
   let n = 0;
-  for (const m of marks) if (hasVocabExplain(m)) n++;
+  for (const m of marks) if (isAutoVocabMark(m)) n++;
   return n;
 }
 function clearVocabMarks(saved) {
   let removed = 0;
   for (const [id, m] of Object.entries(saved)) {
-    if (!hasVocabExplain(m)) continue;
+    if (!isAutoVocabMark(m)) continue;
     removed++;
-    const kept = (m.explain ?? []).filter((e) => e.action !== VOCAB_ACTION);
-    if (kept.length) m.explain = kept;
-    else delete m.explain;
-    if (!m.note && !m.explain?.length) delete saved[id];
+    if (m.autoVocab) {
+      delete m.autoVocab;
+      const kept = (m.explain ?? []).filter((e) => e.action !== EXPLAIN_ACTION && e.action !== LEGACY_VOCAB_ACTION);
+      if (kept.length) m.explain = kept;
+      else delete m.explain;
+      if (!m.note && !m.explain?.length) delete saved[id];
+    } else {
+      const kept = (m.explain ?? []).filter((e) => e.action !== LEGACY_VOCAB_ACTION);
+      if (kept.length) m.explain = kept;
+      else delete m.explain;
+      if (!m.note && !m.explain?.length) delete saved[id];
+    }
   }
   return removed;
 }
-function applyVocabMarks(saved, located, opts) {
-  if (opts?.replaceExisting) clearVocabMarks(saved);
-  const at = opts?.nowIso ?? (/* @__PURE__ */ new Date()).toISOString();
+function applyExplainedVocab(saved, entries, opts) {
+  const at = (/* @__PURE__ */ new Date()).toISOString();
+  const action = EXPLAIN_ACTION;
   let added = 0;
   let updated = 0;
-  for (const loc of located) {
+  for (const { loc, explanation } of entries) {
+    const cleanText = explanation.trim();
+    if (!cleanText) continue;
     const existing = saved[loc.id];
-    const entry = { action: VOCAB_ACTION, text: loc.explanation, at };
+    const entry = { action, text: cleanText, at };
     if (existing) {
-      const prevIdx = existing.explain?.findIndex((e) => e.action === VOCAB_ACTION) ?? -1;
+      if (!existing.autoVocab && existing.explain?.some((e) => e.action === action)) continue;
+      const prevIdx = existing.explain?.findIndex((e) => e.action === action) ?? -1;
       if (prevIdx >= 0) existing.explain = dropExplain(existing.explain, prevIdx);
       existing.explain = pushExplain(existing.explain, entry);
       updated++;
     } else {
-      saved[loc.id] = { ...loc.mark, explain: [entry] };
+      saved[loc.id] = { ...loc.mark, autoVocab: true, explain: [entry] };
       added++;
     }
   }
   return { added, updated };
 }
-function streamChatPromise(messages, onDelta, registerCancel) {
+async function runWithConcurrency(items, limit, worker, opts) {
+  let cursor = 0;
+  let fatalError;
+  let failedCount = 0;
+  const max = Math.max(1, Math.min(limit, items.length));
+  const next = async () => {
+    while (!fatalError && !opts?.isAborted?.()) {
+      const idx = cursor++;
+      if (idx >= items.length) return;
+      try {
+        await worker(items[idx], idx);
+      } catch (e) {
+        if (opts?.isAborted?.() || e instanceof DOMException && e.name === "AbortError") return;
+        if (opts?.isFatal?.(e)) {
+          fatalError = e;
+          return;
+        }
+        failedCount++;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: max }, next));
+  return { fatalError, failedCount };
+}
+const isFatalAiError = (e) => e instanceof Error && /API Key|设置页|401|403|404|无法连接|Ollama/.test(e.message);
+function streamChatPromise(messages, cancels, onDelta) {
   return new Promise((resolve, reject) => {
-    const cancel = streamAiChat(messages, {
-      onDelta,
-      onDone: (full) => resolve(full),
-      onError: (err) => reject(new Error(err))
+    let settled = false;
+    let cancelFn;
+    const cleanup = () => {
+      if (cancelFn) cancels.delete(cancelFn);
+    };
+    const stop = streamAiChat(messages, {
+      onDelta: (chunk) => {
+        onDelta?.(chunk);
+      },
+      onDone: (full) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(full);
+      },
+      onError: (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error(err));
+      }
     });
-    registerCancel(() => {
-      cancel();
+    cancelFn = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      stop();
       reject(new DOMException("Cancelled", "AbortError"));
-    });
+    };
+    cancels.add(cancelFn);
   });
 }
 function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, className = "", onStatus }) {
@@ -1526,13 +1579,16 @@ function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, classNa
   const [at, setAt] = reactExports.useState({ left: 0, top: 0 });
   const [busy, setBusy] = reactExports.useState();
   const box = reactExports.useRef(null);
-  const cancelRef = reactExports.useRef();
+  const cancelsRef = reactExports.useRef(/* @__PURE__ */ new Set());
   const runIdRef = reactExports.useRef(0);
   useDismiss(open, box, () => setOpen(false));
+  const cancelAll = () => {
+    for (const fn of [...cancelsRef.current]) fn();
+    cancelsRef.current.clear();
+  };
   reactExports.useEffect(() => () => {
     runIdRef.current++;
-    cancelRef.current?.();
-    cancelRef.current = void 0;
+    cancelAll();
   }, [pageUrl]);
   const pickLevel = (next) => {
     setLevel(next);
@@ -1549,8 +1605,7 @@ function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, classNa
   };
   const stop = () => {
     runIdRef.current++;
-    cancelRef.current?.();
-    cancelRef.current = void 0;
+    cancelAll();
     setBusy(void 0);
   };
   const run = async (targetLevel = level) => {
@@ -1565,52 +1620,88 @@ function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, classNa
       return;
     }
     const myRun = ++runIdRef.current;
-    const alreadyPicked = [];
-    let totalAnnotated = 0;
-    setBusy({ chunk: 1, total: chunks.length, found: 0 });
+    const aborted = () => runIdRef.current !== myRun;
+    setBusy({ phase: "pick", chunk: 1, totalChunks: chunks.length, picked: 0 });
     try {
+      const settings = await getSettings();
+      if (aborted()) return;
+      const explainPrompt = settings.actions.find((a) => a.id === "explain")?.prompt || DEFAULT_EXPLAIN_PROMPT;
+      const concurrency = settings.provider === "ollama" ? 1 : 4;
+      const candidates = [];
+      const seen = /* @__PURE__ */ new Set();
       for (let i = 0; i < chunks.length; i++) {
-        if (runIdRef.current !== myRun) return;
+        if (aborted()) return;
         let partial = "";
-        setBusy({ chunk: i + 1, total: chunks.length, found: totalAnnotated });
-        const messages = buildVocabMessages(chunks[i], {
+        setBusy({ phase: "pick", chunk: i + 1, totalChunks: chunks.length, picked: candidates.length });
+        const messages = buildVocabPickMessages(chunks[i], {
           level: targetLevel,
           title,
-          alreadyPicked,
+          alreadyPicked: [...seen],
           chunkIndex: i,
           chunkCount: chunks.length
         });
-        const full = await streamChatPromise(
-          messages,
-          (delta) => {
-            if (runIdRef.current !== myRun) return;
-            partial += delta;
-            const n = countStreamedVocab(partial);
-            setBusy((prev) => prev ? { ...prev, found: totalAnnotated + n } : prev);
-          },
-          (fn) => {
-            cancelRef.current = fn;
-          }
-        );
-        if (runIdRef.current !== myRun) return;
-        const parsed = parseVocabResponse(full);
-        for (const item of parsed) alreadyPicked.push(item.word);
-        const located = locateVocabInText(articleText, parsed);
-        if (located.length > 0 || i === 0) {
-          await editHighlights(pageUrl, (saved) => {
-            applyVocabMarks(saved, located, { replaceExisting: i === 0 });
-          });
-          totalAnnotated += located.length;
+        const full = await streamChatPromise(messages, cancelsRef.current, (delta) => {
+          if (aborted()) return;
+          partial += delta;
+          const n = countStreamedVocab(partial);
+          setBusy((prev) => prev?.phase === "pick" ? { ...prev, picked: candidates.length + n } : prev);
+        });
+        if (aborted()) return;
+        for (const item of parseVocabPickResponse(full)) {
+          const key2 = item.word.toLowerCase();
+          if (seen.has(key2)) continue;
+          seen.add(key2);
+          candidates.push(item);
         }
       }
-      if (runIdRef.current !== myRun) return;
-      if (totalAnnotated > 0) {
-        onStatus?.({ kind: "info", text: `已标注 ${totalAnnotated} 个重点词汇（${VOCAB_LEVELS[targetLevel].label}），点击黄色虚线词即可查看解释。` });
-      } else {
+      if (aborted()) return;
+      const located = locateVocabInText(articleText, candidates);
+      if (!located.length) {
         onStatus?.({ kind: "error", text: "未能从当前文章匹配到重点词汇，可以切换为「轻松阅读」重试。" });
+        return;
+      }
+      await editHighlights(pageUrl, (saved) => {
+        clearVocabMarks(saved);
+      });
+      if (aborted()) return;
+      const key = LOCAL_HL_PREFIX + pageUrl;
+      const currentMarks = (await chrome.storage.local.get(key))[key] ?? {};
+      const todo = located.filter((loc) => !currentMarks[loc.id]?.explain?.some((e) => e.action === EXPLAIN_ACTION));
+      if (!todo.length) {
+        onStatus?.({ kind: "info", text: "这些重点词汇你都已经手动解释过了。" });
+        return;
+      }
+      let explainedCount = 0;
+      setBusy({ phase: "explain", done: 0, total: todo.length });
+      const { fatalError, failedCount } = await runWithConcurrency(
+        todo,
+        concurrency,
+        async (loc) => {
+          const msgs = buildWordExplainMessages(loc.mark.text, loc.context, explainPrompt);
+          const answer = await streamChatPromise(msgs, cancelsRef.current);
+          if (aborted()) return;
+          if (answer.trim()) {
+            await editHighlights(pageUrl, (saved) => {
+              applyExplainedVocab(saved, [{ loc, explanation: answer }]);
+            });
+            explainedCount++;
+            setBusy({ phase: "explain", done: explainedCount, total: todo.length });
+          }
+        },
+        { isAborted: aborted, isFatal: isFatalAiError }
+      );
+      if (aborted()) return;
+      if (fatalError) throw fatalError;
+      if (explainedCount > 0) {
+        onStatus?.({
+          kind: "info",
+          text: `已用「解释」标准标注 ${explainedCount} 个重点词汇（${VOCAB_LEVELS[targetLevel].label}）${failedCount ? `，${failedCount} 个跳过` : ""}，点击黄色虚线词即可查看。`
+        });
+      } else {
+        onStatus?.({ kind: "error", text: "重点词汇解释生成失败，请稍后重试。" });
       }
     } catch (e) {
-      if (runIdRef.current !== myRun) return;
+      if (aborted()) return;
       if (e instanceof DOMException && e.name === "AbortError") return;
       const msg = e instanceof Error ? e.message : String(e);
       onStatus?.({
@@ -1620,7 +1711,7 @@ function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, classNa
       });
     } finally {
       if (runIdRef.current === myRun) {
-        cancelRef.current = void 0;
+        cancelAll();
         setBusy(void 0);
       }
     }
@@ -1635,10 +1726,10 @@ function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, classNa
     if (removed > 0) onStatus?.({ kind: "info", text: `已清除 ${removed} 个重点词汇标注（手动高亮与笔记已保留）。` });
   };
   if (busy) {
-    const progress = busy.total > 1 ? `${busy.chunk}/${busy.total}${busy.found ? ` · ${busy.found}词` : ""}` : busy.found ? `已找到 ${busy.found} 词` : "分析中";
+    const label = busy.phase === "pick" ? brief ? `挑词…${busy.picked || ""}` : `挑选重点词${busy.totalChunks > 1 ? ` ${busy.chunk}/${busy.totalChunks}` : ""}${busy.picked ? `（${busy.picked}）` : ""}…` : brief ? `解释 ${busy.done}/${busy.total}` : `正在生成解释 ${busy.done}/${busy.total}…`;
     return /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "inline-flex flex-none items-center gap-1", "data-vocab-busy": true, children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `${className} opacity-85`, style: { color: "var(--link)" }, children: brief ? `词汇…${busy.found || ""}` : `重点词汇（${progress}）…` }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-vocab-stop": true, className, title: "停止提取重点词汇", onClick: stop, children: "停止" })
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `${className} opacity-85`, style: { color: "var(--link)" }, children: label }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "data-vocab-stop": true, className, title: "停止生成（已标黄的词汇会保留）", onClick: stop, children: "停止" })
     ] });
   }
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { ref: box, className: "inline-flex flex-none items-center", "data-vocab-menu": true, children: [
@@ -1661,7 +1752,7 @@ function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, classNa
           type: "button",
           "data-vocab-run": true,
           className: `${className} rounded-r-none border-r-0`,
-          title: `一键标注英文重点词汇（当前难度：${VOCAB_LEVELS[level].label}；结果将标黄加虚线，点击即可看解释）`,
+          title: `一键标注英文重点词汇（当前难度：${VOCAB_LEVELS[level].label}；调用「解释」提示词逐词生成并虚线标黄）`,
           onClick: () => void run(level),
           children: brief ? "词汇" : "重点词汇"
         }
@@ -1696,7 +1787,7 @@ function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, classNa
               " 词"
             ] })
           ] }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted mb-2 text-[12px] leading-snug", children: "自动识别文章重点词并标黄加虚线，点击即可查看释义、音标与词源。" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted mb-2 text-[12px] leading-snug", children: "先挑出重点词汇，再按「解释」提示词逐词生成完整释义与词源并虚线标黄，点击即可查看。" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "space-y-1", children: VOCAB_LEVEL_ORDER.map((id) => {
             const info = VOCAB_LEVELS[id];
             const active = level === id;
@@ -1952,7 +2043,7 @@ function Reader() {
   reactExports.useEffect(() => {
     if (!pageUrl) return setMarks([]);
     const key = LOCAL_HL_PREFIX + pageUrl;
-    const show = (record) => setMarks(Object.entries(record ?? {}).map(([id, m]) => ({ id, text: m.text, prefix: m.prefix, note: m.note, explain: m.explain })));
+    const show = (record) => setMarks(Object.entries(record ?? {}).map(([id, m]) => ({ id, text: m.text, prefix: m.prefix, note: m.note, explain: m.explain, autoVocab: m.autoVocab })));
     void chrome.storage.local.get(key).then((d) => show(d[key]));
     const listener = (changes, area) => {
       if (area === "local" && changes[key]) show(changes[key].newValue);

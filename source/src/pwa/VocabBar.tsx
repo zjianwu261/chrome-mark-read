@@ -1,26 +1,29 @@
 /**
  * Mobile PWA one-click key vocabulary annotation bar + difficulty bottom sheet for English articles.
- * Mirrors the desktop VocabMenu: marks are written into the standard highlights store so they show
- * up as yellow highlights with dotted underlines and open the same explanation / pronunciation sheet.
+ * Mirrors the desktop two-stage pipeline: picks key words, then explains each word using MarkRead's
+ * exact 「解释」 prompt + paragraph context, progressively lighting words up in reading order.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
+  EXPLAIN_ACTION,
   VOCAB_LEVELS,
   VOCAB_LEVEL_ORDER,
-  applyVocabMarks,
-  buildVocabMessages,
+  applyExplainedVocab,
+  buildVocabPickMessages,
   clearVocabMarks,
   countStreamedVocab,
   extractRootText,
   loadVocabLevel,
   locateVocabInText,
-  parseVocabResponse,
+  parseVocabPickResponse,
+  runWithConcurrency,
   saveVocabLevel,
   splitArticleChunks,
+  type VocabCandidate,
   type VocabLevel,
 } from '../shared/vocab'
-import { aiReady, runVocabPrompt } from './ai'
-import { editMarks } from './marks'
+import { aiReady, explain, loadAi, runVocabPrompt } from './ai'
+import { editMarks, marksFor } from './marks'
 
 interface Props {
   content: RefObject<HTMLDivElement | null>
@@ -33,9 +36,16 @@ interface Props {
   onToast: (msg: string) => void
 }
 
+type BusyState =
+  | { phase: 'pick'; chunk: number; totalChunks: number; picked: number }
+  | { phase: 'explain'; done: number; total: number }
+
+const isFatalAiError = (e: unknown) =>
+  e instanceof TypeError || (e instanceof Error && /API Key|设置页|401|403|404|无法连接|Ollama/.test(e.message))
+
 export function VocabBar({ content, url, title, vocabCount, sheetOpen, setSheetOpen, onNeedSettings, onToast }: Props) {
   const [level, setLevel] = useState<VocabLevel>(loadVocabLevel)
-  const [busy, setBusy] = useState<{ chunk: number; total: number; found: number }>()
+  const [busy, setBusy] = useState<BusyState>()
   const [error, setError] = useState<{ text: string; openSettings?: boolean }>()
   const abortRef = useRef<AbortController>()
   const runIdRef = useRef(0)
@@ -77,55 +87,94 @@ export function VocabBar({ content, url, title, vocabCount, sheetOpen, setSheetO
     }
 
     const myRun = ++runIdRef.current
+    const aborted = () => runIdRef.current !== myRun
     const ctrl = new AbortController()
     abortRef.current = ctrl
-    const alreadyPicked: string[] = []
-    let totalAnnotated = 0
-    setBusy({ chunk: 1, total: chunks.length, found: 0 })
+    const concurrency = loadAi().provider === 'ollama' ? 1 : 4
+    setBusy({ phase: 'pick', chunk: 1, totalChunks: chunks.length, picked: 0 })
 
     try {
+      // Stage 1: fast word selection
+      const candidates: VocabCandidate[] = []
+      const seen = new Set<string>()
       for (let i = 0; i < chunks.length; i++) {
-        if (runIdRef.current !== myRun) return
+        if (aborted()) return
         let partial = ''
-        setBusy({ chunk: i + 1, total: chunks.length, found: totalAnnotated })
-        const messages = buildVocabMessages(chunks[i], {
+        setBusy({ phase: 'pick', chunk: i + 1, totalChunks: chunks.length, picked: candidates.length })
+        const messages = buildVocabPickMessages(chunks[i], {
           level: targetLevel,
           title,
-          alreadyPicked,
+          alreadyPicked: [...seen],
           chunkIndex: i,
           chunkCount: chunks.length,
         })
         const full = await runVocabPrompt(
           messages,
           (delta) => {
-            if (runIdRef.current !== myRun) return
+            if (aborted()) return
             partial += delta
             const n = countStreamedVocab(partial)
-            setBusy((prev) => prev ? { ...prev, found: totalAnnotated + n } : prev)
+            setBusy((prev) => prev?.phase === 'pick' ? { ...prev, picked: candidates.length + n } : prev)
           },
           ctrl.signal,
         )
-        if (runIdRef.current !== myRun) return
-
-        const parsed = parseVocabResponse(full)
-        for (const item of parsed) alreadyPicked.push(item.word)
-        const located = locateVocabInText(articleText, parsed)
-        if (located.length > 0 || i === 0) {
-          await editMarks(url, (saved) => {
-            applyVocabMarks(saved, located, { replaceExisting: i === 0 })
-          })
-          totalAnnotated += located.length
+        if (aborted()) return
+        for (const item of parseVocabPickResponse(full)) {
+          const key = item.word.toLowerCase()
+          if (seen.has(key)) continue
+          seen.add(key)
+          candidates.push(item)
         }
       }
 
-      if (runIdRef.current !== myRun) return
-      if (totalAnnotated > 0) {
-        onToast(`已标注 ${totalAnnotated} 个重点词汇，点黄色虚线词看解释`)
-      } else {
+      if (aborted()) return
+      const located = locateVocabInText(articleText, candidates)
+      if (!located.length) {
         setError({ text: '未匹配到重点词汇，可以切换「轻松阅读」重试。' })
+        return
+      }
+
+      await editMarks(url, (saved) => { clearVocabMarks(saved) })
+      if (aborted()) return
+
+      const currentMarks = marksFor(url)
+      const todo = located.filter((loc) => !currentMarks[loc.id]?.explain?.some((e) => e.action === EXPLAIN_ACTION))
+      if (!todo.length) {
+        onToast('这些重点词汇都已经解释过了')
+        return
+      }
+
+      // Stage 2: explain each word with the exact 「解释」 prompt + paragraph context
+      let explainedCount = 0
+      setBusy({ phase: 'explain', done: 0, total: todo.length })
+
+      const { fatalError } = await runWithConcurrency(
+        todo,
+        concurrency,
+        async (loc) => {
+          const answer = await explain(loc.mark.text, loc.context, () => {}, ctrl.signal)
+          if (aborted()) return
+          if (answer.trim()) {
+            await editMarks(url, (saved) => {
+              applyExplainedVocab(saved, [{ loc, explanation: answer }])
+            })
+            explainedCount++
+            setBusy({ phase: 'explain', done: explainedCount, total: todo.length })
+          }
+        },
+        { isAborted: aborted, isFatal: isFatalAiError },
+      )
+
+      if (aborted()) return
+      if (fatalError) throw fatalError
+
+      if (explainedCount > 0) {
+        onToast(`已标注 ${explainedCount} 个重点词汇，点黄色虚线词看解释`)
+      } else {
+        setError({ text: '重点词汇解释生成失败，请稍后重试。' })
       }
     } catch (e) {
-      if (runIdRef.current !== myRun) return
+      if (aborted()) return
       if (e instanceof DOMException && e.name === 'AbortError') return
       const msg = e instanceof TypeError
         ? '连接不上模型服务（网络问题，或服务不允许网页直接调用）。'
@@ -153,7 +202,9 @@ export function VocabBar({ content, url, title, vocabCount, sheetOpen, setSheetO
         {busy ? (
           <>
             <span className="chip inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5" style={{ color: 'var(--link)' }}>
-              正在标注重点词汇{busy.total > 1 ? `（${busy.chunk}/${busy.total}）` : ''}{busy.found ? ` · ${busy.found}词` : '…'}
+              {busy.phase === 'pick'
+                ? `正在挑选重点词汇${busy.totalChunks > 1 ? `（${busy.chunk}/${busy.totalChunks}）` : ''}${busy.picked ? ` · ${busy.picked}词` : '…'}`
+                : `正在生成解释 ${busy.done}/${busy.total}…`}
             </span>
             <button type="button" className="chip rounded-lg px-3 py-1.5" onClick={stop}>停止</button>
           </>
@@ -202,7 +253,7 @@ export function VocabBar({ content, url, title, vocabCount, sheetOpen, setSheetO
               <button type="button" className="muted px-2 text-xl leading-none" aria-label="关闭" onClick={() => setSheetOpen(false)}>×</button>
             </div>
             <p className="muted mb-3 text-[13px] leading-relaxed">
-              挑出文中的重点词汇并标黄加虚线（与手动划词解释一致），点击即可查看释义、音标与词源。
+              先挑出重点词汇，再按「解释」提示词逐词生成完整释义与词源并虚线标黄（与手动划词解释完全一致），点击即可查看。
             </p>
             <div className="space-y-2">
               {VOCAB_LEVEL_ORDER.map((id) => {

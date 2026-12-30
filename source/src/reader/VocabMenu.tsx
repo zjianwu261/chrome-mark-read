@@ -1,25 +1,32 @@
 /**
  * Desktop reader control for one-click key vocabulary annotation on English articles.
- * Clicking the button runs immediately with the remembered difficulty; the caret / done pill
- * opens a compact popover to switch difficulty, regenerate, or clear auto-generated vocab marks.
+ * Stage 1 picks key words at the selected difficulty; Stage 2 explains every word with the
+ * user's own 「解释」 prompt and surrounding paragraph context, lighting words up progressively
+ * in reading order so clicking any word is 100% identical to manually selecting it → 「解释」.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { streamAiChat } from '../shared/messages'
-import { editHighlights } from '../shared/sync'
+import { getSettings } from '../shared/storage'
+import { LOCAL_HL_PREFIX, editHighlights, type HighlightRecord } from '../shared/sync'
 import { useDismiss } from '../shared/useDismiss'
 import {
+  DEFAULT_EXPLAIN_PROMPT,
+  EXPLAIN_ACTION,
   VOCAB_LEVELS,
   VOCAB_LEVEL_ORDER,
-  applyVocabMarks,
-  buildVocabMessages,
+  applyExplainedVocab,
+  buildVocabPickMessages,
+  buildWordExplainMessages,
   clearVocabMarks,
   countStreamedVocab,
   extractRootText,
   loadVocabLevel,
   locateVocabInText,
-  parseVocabResponse,
+  parseVocabPickResponse,
+  runWithConcurrency,
   saveVocabLevel,
   splitArticleChunks,
+  type VocabCandidate,
   type VocabLevel,
 } from '../shared/vocab'
 import type { ChatMessage } from '../shared/types'
@@ -34,21 +41,45 @@ interface Props {
   onStatus?: (notice: { kind: 'info' | 'error'; text: string; openSettings?: boolean } | undefined) => void
 }
 
+type BusyState =
+  | { phase: 'pick'; chunk: number; totalChunks: number; picked: number }
+  | { phase: 'explain'; done: number; total: number }
+
+const isFatalAiError = (e: unknown) =>
+  e instanceof Error && /API Key|设置页|401|403|404|无法连接|Ollama/.test(e.message)
+
 function streamChatPromise(
   messages: ChatMessage[],
-  onDelta: (chunk: string) => void,
-  registerCancel: (fn: () => void) => void,
+  cancels: Set<() => void>,
+  onDelta?: (chunk: string) => void,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const cancel = streamAiChat(messages, {
-      onDelta,
-      onDone: (full) => resolve(full),
-      onError: (err) => reject(new Error(err)),
+    let settled = false
+    let cancelFn: (() => void) | undefined
+    const cleanup = () => { if (cancelFn) cancels.delete(cancelFn) }
+    const stop = streamAiChat(messages, {
+      onDelta: (chunk) => { onDelta?.(chunk) },
+      onDone: (full) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        resolve(full)
+      },
+      onError: (err) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        reject(new Error(err))
+      },
     })
-    registerCancel(() => {
-      cancel()
+    cancelFn = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      stop()
       reject(new DOMException('Cancelled', 'AbortError'))
-    })
+    }
+    cancels.add(cancelFn)
   })
 }
 
@@ -56,18 +87,21 @@ export function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, 
   const [level, setLevel] = useState<VocabLevel>(loadVocabLevel)
   const [open, setOpen] = useState(false)
   const [at, setAt] = useState({ left: 0, top: 0 })
-  const [busy, setBusy] = useState<{ chunk: number; total: number; found: number }>()
+  const [busy, setBusy] = useState<BusyState>()
   const box = useRef<HTMLSpanElement>(null)
-  const cancelRef = useRef<(() => void) | undefined>()
+  const cancelsRef = useRef(new Set<() => void>())
   const runIdRef = useRef(0)
 
   useDismiss(open, box, () => setOpen(false))
 
-  // Cancel any in-flight request if the article changes or component unmounts.
+  const cancelAll = () => {
+    for (const fn of [...cancelsRef.current]) fn()
+    cancelsRef.current.clear()
+  }
+
   useEffect(() => () => {
     runIdRef.current++
-    cancelRef.current?.()
-    cancelRef.current = undefined
+    cancelAll()
   }, [pageUrl])
 
   const pickLevel = (next: VocabLevel) => {
@@ -84,8 +118,7 @@ export function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, 
 
   const stop = () => {
     runIdRef.current++
-    cancelRef.current?.()
-    cancelRef.current = undefined
+    cancelAll()
     setBusy(undefined)
   }
 
@@ -103,53 +136,99 @@ export function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, 
     }
 
     const myRun = ++runIdRef.current
-    const alreadyPicked: string[] = []
-    let totalAnnotated = 0
-    setBusy({ chunk: 1, total: chunks.length, found: 0 })
+    const aborted = () => runIdRef.current !== myRun
+    setBusy({ phase: 'pick', chunk: 1, totalChunks: chunks.length, picked: 0 })
 
     try {
+      const settings = await getSettings()
+      if (aborted()) return
+      const explainPrompt = settings.actions.find((a) => a.id === 'explain')?.prompt || DEFAULT_EXPLAIN_PROMPT
+      const concurrency = settings.provider === 'ollama' ? 1 : 4
+
+      // Stage 1: fast word selection
+      const candidates: VocabCandidate[] = []
+      const seen = new Set<string>()
       for (let i = 0; i < chunks.length; i++) {
-        if (runIdRef.current !== myRun) return
+        if (aborted()) return
         let partial = ''
-        setBusy({ chunk: i + 1, total: chunks.length, found: totalAnnotated })
-        const messages = buildVocabMessages(chunks[i], {
+        setBusy({ phase: 'pick', chunk: i + 1, totalChunks: chunks.length, picked: candidates.length })
+        const messages = buildVocabPickMessages(chunks[i], {
           level: targetLevel,
           title,
-          alreadyPicked,
+          alreadyPicked: [...seen],
           chunkIndex: i,
           chunkCount: chunks.length,
         })
-        const full = await streamChatPromise(
-          messages,
-          (delta) => {
-            if (runIdRef.current !== myRun) return
-            partial += delta
-            const n = countStreamedVocab(partial)
-            setBusy((prev) => prev ? { ...prev, found: totalAnnotated + n } : prev)
-          },
-          (fn) => { cancelRef.current = fn },
-        )
-        if (runIdRef.current !== myRun) return
-
-        const parsed = parseVocabResponse(full)
-        for (const item of parsed) alreadyPicked.push(item.word)
-        const located = locateVocabInText(articleText, parsed)
-        if (located.length > 0 || i === 0) {
-          await editHighlights(pageUrl, (saved) => {
-            applyVocabMarks(saved, located, { replaceExisting: i === 0 })
-          })
-          totalAnnotated += located.length
+        const full = await streamChatPromise(messages, cancelsRef.current, (delta) => {
+          if (aborted()) return
+          partial += delta
+          const n = countStreamedVocab(partial)
+          setBusy((prev) => prev?.phase === 'pick' ? { ...prev, picked: candidates.length + n } : prev)
+        })
+        if (aborted()) return
+        for (const item of parseVocabPickResponse(full)) {
+          const key = item.word.toLowerCase()
+          if (seen.has(key)) continue
+          seen.add(key)
+          candidates.push(item)
         }
       }
 
-      if (runIdRef.current !== myRun) return
-      if (totalAnnotated > 0) {
-        onStatus?.({ kind: 'info', text: `已标注 ${totalAnnotated} 个重点词汇（${VOCAB_LEVELS[targetLevel].label}），点击黄色虚线词即可查看解释。` })
-      } else {
+      if (aborted()) return
+      const located = locateVocabInText(articleText, candidates)
+      if (!located.length) {
         onStatus?.({ kind: 'error', text: '未能从当前文章匹配到重点词汇，可以切换为「轻松阅读」重试。' })
+        return
+      }
+
+      // Clear previous auto-generated vocab marks first (preserving manual highlights/notes/explanations).
+      await editHighlights(pageUrl, (saved) => { clearVocabMarks(saved) })
+      if (aborted()) return
+
+      // Skip words that already carry a user's manual 「解释」 so we never duplicate or waste tokens.
+      const key = LOCAL_HL_PREFIX + pageUrl
+      const currentMarks = ((await chrome.storage.local.get(key))[key] ?? {}) as HighlightRecord
+      const todo = located.filter((loc) => !currentMarks[loc.id]?.explain?.some((e) => e.action === EXPLAIN_ACTION))
+      if (!todo.length) {
+        onStatus?.({ kind: 'info', text: '这些重点词汇你都已经手动解释过了。' })
+        return
+      }
+
+      // Stage 2: explain each word with the exact 「解释」 prompt + paragraph context, progressively in reading order.
+      let explainedCount = 0
+      setBusy({ phase: 'explain', done: 0, total: todo.length })
+
+      const { fatalError, failedCount } = await runWithConcurrency(
+        todo,
+        concurrency,
+        async (loc) => {
+          const msgs = buildWordExplainMessages(loc.mark.text, loc.context, explainPrompt)
+          const answer = await streamChatPromise(msgs, cancelsRef.current)
+          if (aborted()) return
+          if (answer.trim()) {
+            await editHighlights(pageUrl, (saved) => {
+              applyExplainedVocab(saved, [{ loc, explanation: answer }])
+            })
+            explainedCount++
+            setBusy({ phase: 'explain', done: explainedCount, total: todo.length })
+          }
+        },
+        { isAborted: aborted, isFatal: isFatalAiError },
+      )
+
+      if (aborted()) return
+      if (fatalError) throw fatalError
+
+      if (explainedCount > 0) {
+        onStatus?.({
+          kind: 'info',
+          text: `已用「解释」标准标注 ${explainedCount} 个重点词汇（${VOCAB_LEVELS[targetLevel].label}）${failedCount ? `，${failedCount} 个跳过` : ''}，点击黄色虚线词即可查看。`,
+        })
+      } else {
+        onStatus?.({ kind: 'error', text: '重点词汇解释生成失败，请稍后重试。' })
       }
     } catch (e) {
-      if (runIdRef.current !== myRun) return
+      if (aborted()) return
       if (e instanceof DOMException && e.name === 'AbortError') return
       const msg = e instanceof Error ? e.message : String(e)
       onStatus?.({
@@ -159,7 +238,7 @@ export function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, 
       })
     } finally {
       if (runIdRef.current === myRun) {
-        cancelRef.current = undefined
+        cancelAll()
         setBusy(undefined)
       }
     }
@@ -174,15 +253,13 @@ export function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, 
   }
 
   if (busy) {
-    const progress = busy.total > 1
-      ? `${busy.chunk}/${busy.total}${busy.found ? ` · ${busy.found}词` : ''}`
-      : (busy.found ? `已找到 ${busy.found} 词` : '分析中')
+    const label = busy.phase === 'pick'
+      ? (brief ? `挑词…${busy.picked || ''}` : `挑选重点词${busy.totalChunks > 1 ? ` ${busy.chunk}/${busy.totalChunks}` : ''}${busy.picked ? `（${busy.picked}）` : ''}…`)
+      : (brief ? `解释 ${busy.done}/${busy.total}` : `正在生成解释 ${busy.done}/${busy.total}…`)
     return (
       <span className="inline-flex flex-none items-center gap-1" data-vocab-busy>
-        <span className={`${className} opacity-85`} style={{ color: 'var(--link)' }}>
-          {brief ? `词汇…${busy.found || ''}` : `重点词汇（${progress}）…`}
-        </span>
-        <button type="button" data-vocab-stop className={className} title="停止提取重点词汇" onClick={stop}>停止</button>
+        <span className={`${className} opacity-85`} style={{ color: 'var(--link)' }}>{label}</span>
+        <button type="button" data-vocab-stop className={className} title="停止生成（已标黄的词汇会保留）" onClick={stop}>停止</button>
       </span>
     )
   }
@@ -199,7 +276,7 @@ export function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, 
       ) : (
         <>
           <button type="button" data-vocab-run className={`${className} rounded-r-none border-r-0`}
-            title={`一键标注英文重点词汇（当前难度：${VOCAB_LEVELS[level].label}；结果将标黄加虚线，点击即可看解释）`}
+            title={`一键标注英文重点词汇（当前难度：${VOCAB_LEVELS[level].label}；调用「解释」提示词逐词生成并虚线标黄）`}
             onClick={() => void run(level)}>
             {brief ? '词汇' : '重点词汇'}
           </button>
@@ -221,7 +298,7 @@ export function VocabMenu({ content, pageUrl, title, vocabCount, brief = false, 
             {vocabCount > 0 && <span className="muted text-[12px]">已标 {vocabCount} 词</span>}
           </div>
           <p className="muted mb-2 text-[12px] leading-snug">
-            自动识别文章重点词并标黄加虚线，点击即可查看释义、音标与词源。
+            先挑出重点词汇，再按「解释」提示词逐词生成完整释义与词源并虚线标黄，点击即可查看。
           </p>
           <div className="space-y-1">
             {VOCAB_LEVEL_ORDER.map((id) => {

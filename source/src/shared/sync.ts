@@ -21,6 +21,8 @@ export interface HighlightMark {
   note?: string
   /** Saved explanations; the synced copy may have them shortened (see `trunc`). */
   explain?: ExplainEntry[]
+  /** Auto-annotated by one-click English vocabulary extraction (lets clear/regenerate leave manual highlights untouched). */
+  autoVocab?: boolean
   /** Only in the synced copy: explanations were shortened/dropped to fit the sync quota. */
   trunc?: boolean
   /** ms; stamped on every local edit so Drive sync can tell which side is newer. */
@@ -123,7 +125,7 @@ function sameRecord(a: HighlightRecord | undefined, b: HighlightRecord | undefin
   const kb = Object.keys(b ?? {}).sort()
   return ka.length === kb.length && ka.every((k, i) => k === kb[i]
     && (a![k].note ?? '') === (b![k].note ?? '') && a![k].text === b![k].text && (a![k].prefix ?? '') === (b![k].prefix ?? '')
-    && !!a![k].trunc === !!b![k].trunc && explainKey(a![k]) === explainKey(b![k]))
+    && !!a![k].autoVocab === !!b![k].autoVocab && !!a![k].trunc === !!b![k].trunc && explainKey(a![k]) === explainKey(b![k]))
 }
 
 const byteLength = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length
